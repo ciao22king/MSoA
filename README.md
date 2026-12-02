@@ -325,4 +325,4 @@ curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/uninstall.sh |
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE).
