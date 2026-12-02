@@ -1,0 +1,28 @@
+#!/bin/bash
+# Minimal lipo stand-in for the MSoA test suite.
+case "$1" in
+  -archs)
+    echo "${MSOA_TEST_ARCHS:-x86_64}"
+    exit 0
+    ;;
+  -thin)
+    arch="$2"
+    input="$3"
+    shift 3
+    out=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -output)
+          shift
+          out="${1:-}"
+          ;;
+      esac
+      shift
+    done
+    [ -n "$out" ] || exit 1
+    cp "$input" "$out" || exit 1
+    printf 'lipo -thin %s %s -output %s\n' "$arch" "$input" "$out" >>"${MSOA_TEST_LOG:-/dev/null}"
+    exit 0
+    ;;
+esac
+exit 1

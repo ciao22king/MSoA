@@ -1,0 +1,8 @@
+#!/bin/bash
+# Minimal sw_vers stand-in for the MSoA test suite.
+case "$1" in
+  -productVersion) echo "${MSOA_OS_VERSION:-10.15.7}" ;;
+  -buildVersion) echo "${MSOA_OS_BUILD:-19H2}" ;;
+  -productName) echo "macOS" ;;
+  *) echo "ProductName:		macOS" ;;
+esac

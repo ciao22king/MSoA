@@ -1,0 +1,3 @@
+#!/bin/bash
+# Minimal xattr stand-in for the MSoA test suite.
+exit 0

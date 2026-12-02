@@ -1,0 +1,7 @@
+#!/bin/bash
+# Reports Darwin so the CLI's macOS guard passes in the test suite.
+case "$1" in
+  -s) echo "Darwin" ;;
+  -m) echo "${MSOA_ARCH:-x86_64}" ;;
+  *) /usr/bin/uname "$@" ;;
+esac

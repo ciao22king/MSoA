@@ -1,0 +1,3 @@
+#!/bin/bash
+# Minimal pkgutil stand-in for the MSoA test suite.
+exit 1

@@ -1,0 +1,328 @@
+# MSoA — More Support of Apps
+
+**Run an app that was built for a newer macOS on the macOS you actually have.**
+
+MSoA is a command line tool for macOS. Point it at a `.app`, `.dmg`, `.zip` or
+`.pkg`, and it produces a copy of the app that can pass the launch gate on your
+system — for example, an app that says *"requires macOS 12"* on a Mac running
+macOS 10.15 Catalina.
+
+It detects your macOS version automatically, works out what the app really
+needs, lifts the version gate, rebinds third-party libraries you supply,
+re-signs the bundle and tells you honestly when something cannot be fixed.
+
+No virtual machine, no kernel extensions, no sudo.
+
+## Requirements
+
+- macOS 10.13 or newer. The code is Bash 3.2 compatible, so it runs on the
+  `/bin/bash` that ships with macOS: no Homebrew, Python or Node runtime.
+- `perl`, which ships with macOS, for the Mach-O `minos` patcher.
+- Command Line Tools for `otool`, `lipo` and `install_name_tool`
+  (`xcode-select --install`). Without them MSoA still translates, but skips
+  dependency analysis and says so.
+- No sudo, no SIP changes, no root access.
+
+---
+
+## Install with curl
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/install.sh | bash
+```
+
+The installer picks `/usr/local` when it is writable and falls back to
+`~/.local`, links `msoa` into `<prefix>/bin` and prints a `PATH` hint if needed.
+
+From a checkout:
+
+```sh
+git clone https://github.com/ciao22king/MSoA.git
+cd MSoA
+./install.sh --prefix "$HOME/.local"
+```
+
+Then:
+
+```sh
+msoa doctor
+```
+
+## Quick start
+
+```sh
+# 1. What does this app actually need?
+msoa scan ~/Downloads/SomeApp.dmg
+
+# 2. Translate it for this Mac
+msoa translate ~/Downloads/SomeApp.dmg
+
+# 3. Launch the translated copy
+open ~/Applications/MSoA/SomeApp.app
+```
+
+`translate` writes to `~/Applications/MSoA` by default; use `--output DIR` to
+choose somewhere else. The original file is never modified.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `msoa detect` | Show this Mac's macOS version, codename, architecture, SIP, Rosetta |
+| `msoa hardware` | The detected machine and how translation is tuned for it |
+| `msoa doctor` | Check every tool MSoA needs (ditto, codesign, hdiutil, otool, PlistBuddy…) |
+| `msoa scan <input>` | Read-only compatibility report and a verdict |
+| `msoa inspect <input>` | Full report: bundles, Mach-O payloads, min OS, SDK, dependencies |
+| `msoa translate <input>` | Produce a translated copy |
+| `msoa install <input>` | **The whole job in one command**: lower the gates, optimise for this Mac, install into `/Applications`, drop the installer (`--keep-source` keeps it) |
+| `msoa run <input>` | Translate, optimise for this Mac and launch |
+| `msoa revert <app>` | Undo a translation, restoring the original `Info.plist` files |
+| `msoa history` | Past translations and where their reports live |
+| `msoa frameworks` | Where MSoA looks for replacement frameworks |
+| `msoa self-update` | Reinstall the latest version from GitHub |
+| `msoa uninstall [--purge]` | Remove MSoA |
+
+### translate options
+
+```
+--target <version>     Gate the app at this macOS version instead of the current one
+--format app|dmg|auto  Rebuild the result as .app or .dmg (default: like the input)
+--output, -o <dir>     Where to write the result
+--frameworks <dir>     Extra directory with replacement frameworks/dylibs
+--optimize             Thin universal payloads to this Mac's architecture
+                       (install and run do this already)
+--no-optimize          Keep universal payloads
+--jobs <n>             Signing workers (default: one per core, max 8)
+--replace              Delete the original higher-version file once the new
+                       artifact exists and verifies
+--keep-source          Never delete the original (default for translate/run)
+--force, -f            Replace an existing output
+--dry-run, -n          Analyse and report, write nothing
+--no-sign              Do not re-sign ad-hoc (the app probably will not launch)
+--keep-quarantine      Leave the com.apple.quarantine attribute in place
+--strict               Fail on unresolved dependencies or a failed signature
+```
+
+### One command does everything
+
+`msoa install` is the everyday path. It lowers both launch gates, optimises the
+bundle for this Mac, puts it in `/Applications` (or `~/Applications` when
+`/Applications` is not writable) and removes the installer, in one run:
+
+```sh
+msoa install ~/Downloads/SomeApp-12.dmg
+# -> /Applications/SomeApp.app, optimised for this Mac, installer gone
+```
+
+The individual steps stay available when you want to look before you leap:
+`msoa scan` first, `msoa translate` with `--optimize` and `--replace` by hand,
+or `--no-optimize` to keep universal payloads.
+
+### One artifact at a time
+
+By default the original stays where it is, so a failed translation can never
+cost you the download. Pass `--replace` to keep only the translated artifact:
+
+```sh
+msoa translate ~/Downloads/SomeApp-12.dmg --replace
+# writes ~/Applications/MSoA/SomeApp-macOS-10.15.7.dmg and deletes SomeApp-12.dmg
+
+msoa install ~/Downloads/SomeApp-12.dmg
+# writes /Applications/SomeApp.app and deletes SomeApp-12.dmg
+```
+
+Replacement happens **after** the new artifact is built and verified, is refused
+for system paths, for the output itself, and for anything that contains the
+output. It never runs with `--no-sign`, or when the translated bundle fails
+`codesign --verify`: in that case the original stays and MSoA says why.
+`--keep-source` turns replacement off again.
+
+## How translation works
+
+`msoa translate` runs a fixed pipeline and logs every step to a report in
+`~/Library/Application Support/MSoA/reports`:
+
+1. **Stage the input.** A `.dmg` is mounted read-only with `hdiutil`; `.zip` is
+   expanded with `ditto`; `.pkg` is expanded with `pkgutil --expand-full`. The
+   app bundle inside is located.
+2. **Analyse.** `Info.plist`, `LSMinimumSystemVersion`, the executable's
+   `LC_BUILD_VERSION` (`minos`/`sdk`), architectures, every Mach-O payload and
+   every linked library.
+3. **Check the architecture.** A binary with no slice for your Mac cannot be
+   translated. On Apple Silicon, x86_64-only apps are accepted when Rosetta 2
+   is installed.
+4. **Copy.** The bundle is copied with `ditto`, so the original stays untouched.
+5. **Lower the gates.** There are two, and both have to go:
+   - `LSMinimumSystemVersion`, which LaunchServices checks, is set to your macOS
+     version in the main bundle and in every nested bundle (helpers, `.appex`,
+     `.xpc`, embedded frameworks); `LSMinimumSystemVersionByArchitecture` is
+     removed. The original plist is kept as `Info.plist.msoa-orig`.
+   - The Mach-O `minos` (deployment target), which dyld checks before running
+     anything, is lowered in every executable, dylib and framework with
+     `lib/msoa/macho-minos.pl` (32/64-bit, both endiannesses, universal
+     binaries). The original values are recorded in `Contents/.msoa-manifest`.
+
+   `msoa revert` restores both.
+6. **Repair dependencies.** Third-party libraries the app links but this Mac
+   does not have are looked up in the framework packs, copied into
+   `Contents/Frameworks`, and the load commands are rewritten with
+   `install_name_tool` to point at the copy that travels with the app.
+7. **Re-sign, verify, clean up.** Every Mach-O payload, nested bundle and the
+   outer bundle are signed ad-hoc (`codesign --force --sign -`), because
+   modifying a bundle invalidates its signature. The quarantine flag is cleared,
+   `codesign --verify --deep --strict` confirms the result, and the app is
+   registered with LaunchServices.
+8. **Packaging.** With `--format dmg` — the default when the input is a `.dmg` —
+   the translated bundle is rebuilt as `<App>-macOS-<version>.dmg` with
+   `hdiutil create -format UDZO -fs HFS+`, including the conventional
+   `/Applications` symlink, and the image is checked with `hdiutil verify`.
+   With `--replace` the original, higher-version file is deleted only after the
+   new artifact exists and verifies, so exactly one artifact is left.
+
+The whole run is summarised in the terminal and in the report file.
+
+## Hardware awareness
+
+MSoA reads the machine it runs on instead of assuming: model, chip, logical
+cores, memory, GPU and Metal support, free space on the working volume, the CPU
+feature set and whether Rosetta 2 is installed.
+
+```sh
+msoa hardware
+```
+
+What that changes during a translation:
+
+- **Workers.** Patching, signing and verification fan out over the available
+  cores (one worker per core, capped at 8). `--jobs N` overrides it.
+- **Thinning.** `lipo -thin` drops the architectures this Mac cannot run,
+  turning a universal binary into a single-slice app: smaller, faster to sign,
+  less for dyld to map. `install` and `run` do it automatically; `translate`
+  needs `--optimize`, and `--no-optimize` turns it off anywhere.
+- **Packaging.** Disk images are built with LZFSE (`ULFO`), which is faster than
+  zlib on every Mac that supports it, with `UDZO` as the fallback.
+- **Disk space.** Before copying, the free space on the working volume is checked
+  and MSoA warns when roughly 3× the app size is not available.
+- **Honest hardware notes.** `scan` and `inspect` warn when an app links Metal on
+  a Mac whose GPU does not report Metal support, or when it ships an `x86_64h`
+  slice and the CPU reports no AVX2.
+
+Everything the probes return can be overridden for testing through
+`MSOA_HW_MODEL`, `MSOA_HW_CHIP`, `MSOA_HW_CORES`, `MSOA_HW_RAM_BYTES`,
+`MSOA_HW_GPU`, `MSOA_HW_METAL`, `MSOA_HW_AVX2`, `MSOA_HW_DISK_FREE_KB`
+and `MSOAg_JOBS`.
+
+## Framework packs
+
+Some apps link libraries Apple never shipped with your macOS — Sparkle builds
+for newer SDKs, custom dylibs, backported frameworks. MSoA does not download
+anything on its own; you supply the libraries and it wires them in.
+
+```sh
+mkdir -p ~/.msoa/frameworks
+# accepted layouts:
+#   ~/.msoa/frameworks/Sparkle.framework/Versions/A/Sparkle
+#   ~/.msoa/frameworks/libfoo.1.dylib
+#   ~/.msoa/frameworks/12.0/...   (subdirectories are searched too)
+
+msoa translate SomeApp.app --frameworks ~/my-backports
+```
+
+Use `msoa scan` first: it lists exactly which libraries are missing.
+
+## Version support
+
+MSoA does not map one version to another — it removes the gate and reports the
+truth about the rest. The same build runs on every macOS that `/bin/bash`
+supports, which covers macOS 10.13 High Sierra and newer, including Catalina,
+Big Sur, Monterey, Ventura, Sonoma, Sequoia and Tahoe.
+
+| Your macOS | Can open an app gated at a newer release? | What may still stop it |
+| --- | --- | --- |
+| 10.15 Catalina | Yes, gate 11–15+ is lifted | Missing system frameworks/APIs, arm64-only builds |
+| 11 Big Sur | Yes | APIs added in 12+, arm64-only builds on Intel |
+| 12 Monterey | Yes | APIs added in 13+ |
+| 13 Ventura | Yes | APIs added in 14+ |
+| 14+ Sonoma | Yes | Usually already supported by the app |
+
+Apple Silicon and Intel are handled separately: an arm64-only app cannot run on
+an Intel Mac, and an x86_64-only app on Apple Silicon needs Rosetta 2
+(`softwareupdate --install-rosetta`).
+
+## Limits — read this before opening an issue
+
+MSoA is honest about what translation can and cannot do.
+
+- **It cannot add APIs your macOS never had.** If an app calls a framework that
+  first shipped in macOS 12 (SwiftUI 2, ScreenCaptureKit, Charts, AppIntents…)
+  the gates will open and the app may still crash on launch or later with
+  `Symbol not found`. `msoa scan` reports system frameworks this Mac does not
+  have, and `msoa inspect` shows the SDK each payload was built against.
+- **Kernel extensions, System Extensions, DriverKit and virtualisation apps**
+  cannot be translated. They need OS-level support.
+- **Signing is ad-hoc.** The translated copy is not notarised. macOS accepts it
+  locally, but Gatekeeper may ask you to right-click → Open the first time. MSoA
+  clears the quarantine attribute by default.
+- **App Store apps** are licensed to the Apple ID that bought them; translate
+  only software you are allowed to run.
+- **`--target` above your macOS** is allowed but pointless for local use — the
+  result will not launch on your Mac; it is only useful to prepare a bundle for
+  another machine.
+- **`.pkg` installers** are only expanded to extract the `.app` payload; MSoA
+  does not run installer scripts.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `otool: command not found` | `xcode-select --install` (Command Line Tools) |
+| App opens then quits immediately | `msoa inspect` the app: a missing system framework or API is the usual cause |
+| `missing dependencies` warning | Add the libraries to `~/.msoa/frameworks` and retranslate with `--force` |
+| "app is damaged" from Gatekeeper | `xattr -dr com.apple.quarantine /path/to/App.app`, or right-click → Open |
+| Nothing happens on `open` | Check `msoa history`, read the newest report; try launching from Terminal to see stderr |
+| hdiutil cannot mount the image | Open the `.dmg` in Finder once, or drag the app out and pass the `.app` instead |
+
+## Development
+
+The test suite stubs the macOS tools (`hdiutil`, `otool`, `codesign`,
+`PlistBuddy`…) so the whole pipeline can be exercised anywhere:
+
+```sh
+./tests/smoke.sh
+```
+
+Layout:
+
+```
+bin/msoa              entry point
+lib/msoa/00-common.sh logging, version math, paths
+lib/msoa/10-detect.sh host detection
+lib/msoa/20-bundle.sh Info.plist and Mach-O helpers
+lib/msoa/30-dmg.sh    dmg/zip/pkg staging
+lib/msoa/40-inspect.sh analysis, scan, inspect
+lib/msoa/50-translate.sh the pipeline, install, run, revert
+lib/msoa/60-report.sh report files and history
+lib/msoa/90-cli.sh    commands and dispatch
+data/frameworks.tsv   advisory framework → macOS table
+tests/                stubs and smoke test
+```
+
+Everything is Bash 3.2 compatible on purpose: that is the `/bin/bash` shipped
+with macOS, so no Homebrew, Python or Node runtime is required.
+
+## Uninstall
+
+```sh
+msoa uninstall          # keeps your reports
+msoa uninstall --purge  # removes reports too
+```
+
+Or without the CLI:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/uninstall.sh | bash
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,48 @@
+#!/bin/bash
+#
+# MSoA — More Support of Apps
+#
+# Run apps and installers that were built for a newer macOS on the macOS
+# version you actually have.
+#
+# MIT licensed. See LICENSE.
+
+set -o pipefail
+
+MSOAg_VERSION="1.0.0"
+MSOAg_PROGRAM="msoa"
+
+msoa_self_path() {
+  local src="${BASH_SOURCE[0]}" dir
+  while [ -L "$src" ]; do
+    dir=$(cd -P "$(dirname "$src")" >/dev/null 2>&1 && pwd)
+    src=$(readlink "$src")
+    case "$src" in
+      /*) ;;
+      *) src="$dir/$src" ;;
+    esac
+  done
+  cd -P "$(dirname "$src")" >/dev/null 2>&1 && pwd
+}
+
+MSOAg_BIN_DIR=$(msoa_self_path)
+MSOAg_ROOT=$(cd "$MSOAg_BIN_DIR/.." >/dev/null 2>&1 && pwd)
+MSOAg_LIB="$MSOAg_ROOT/lib/msoa"
+MSOAg_DATA="$MSOAg_ROOT/data"
+MSOAg_PREFIX=$(cd "$MSOAg_ROOT/../.." >/dev/null 2>&1 && pwd)
+
+if [ ! -d "$MSOAg_LIB" ]; then
+  echo "msoa: installation looks incomplete (missing $MSOAg_LIB)" >&2
+  echo "msoa: reinstall with:" >&2
+  echo "      curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/install.sh | bash" >&2
+  exit 78
+fi
+
+for _msoa_lib in "$MSOAg_LIB"/*.sh; do
+  [ -r "$_msoa_lib" ] || continue
+  # shellcheck source=/dev/null
+  . "$_msoa_lib"
+done
+unset _msoa_lib
+
+msoa_main "$@"

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Minimal PlistBuddy stand-in for the MSoA test suite."""
+
+import plistlib
+import sys
+
+
+def load(path):
+    with open(path, "rb") as handle:
+        return plistlib.load(handle)
+
+
+def save(path, data):
+    with open(path, "wb") as handle:
+        plistlib.dump(data, handle, fmt=plistlib.FMT_XML)
+
+
+def main(argv):
+    command = None
+    path = None
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "-c":
+            command = argv[index + 1]
+            index += 2
+            continue
+        if arg.startswith("-"):
+            index += 1
+            continue
+        path = arg
+        index += 1
+
+    if not command or not path:
+        print("Usage: PlistBuddy -c 'Command :Key' file", file=sys.stderr)
+        return 1
+
+    verb, _, rest = command.partition(" ")
+    rest = rest.strip()
+
+    try:
+        data = load(path)
+    except Exception:
+        print("File Doesn't Exist, Will Create: %s" % path, file=sys.stderr)
+        return 1
+
+    if verb == "Print":
+        node = data
+        for part in [p for p in rest.split(":") if p]:
+            if isinstance(node, dict) and part in node:
+                node = node[part]
+            else:
+                print('Print: Entry, "%s", Does Not Exist' % rest, file=sys.stderr)
+                return 1
+        if isinstance(node, bool):
+            print("true" if node else "false")
+        elif isinstance(node, (dict, list)):
+            print(node)
+        else:
+            print(node)
+        return 0
+
+    tokens = rest.split(" ")
+    key_part = tokens[0]
+    if verb == "Add" and len(tokens) >= 3:
+        # PlistBuddy syntax: Add :Key string value (the type token is skipped)
+        value = " ".join(tokens[2:])
+    else:
+        value = " ".join(tokens[1:])
+    keys = [p for p in key_part.split(":") if p]
+    if not keys:
+        return 1
+
+    if verb == "Delete":
+        node = data
+        for part in keys[:-1]:
+            node = node.get(part, {})
+        if isinstance(node, dict) and keys[-1] in node:
+            del node[keys[-1]]
+            save(path, data)
+            return 0
+        return 1
+
+    if verb in ("Set", "Add"):
+        node = data
+        for part in keys[:-1]:
+            if not isinstance(node.get(part), dict):
+                node[part] = {}
+            node = node[part]
+        node[keys[-1]] = value
+        save(path, data)
+        return 0
+
+    print("Unsupported command: %s" % verb, file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

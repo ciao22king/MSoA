@@ -1,0 +1,148 @@
+#!/bin/bash
+#
+# MSoA installer.
+#
+#   curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/install.sh | bash
+#   ./install.sh --prefix "$HOME/.local"
+#
+# Installs the CLI into <prefix>/share/msoa and links <prefix>/bin/msoa.
+
+set -o pipefail
+
+MSOA_REPO="${MSOA_REPO:-ciao22king/MSoA}"
+MSOA_REF="${MSOA_REF:-main}"
+MSOA_PREFIX="${MSOA_PREFIX:-}"
+
+say() { printf '%s\n' "$*"; }
+err() { printf 'msoa-install: %s\n' "$*" >&2; }
+die() { err "$*"; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1; }
+
+usage() {
+  cat <<'EOF'
+MSoA installer
+
+Usage:
+  install.sh [--prefix DIR] [--ref REF]
+
+Environment:
+  MSOA_PREFIX  installation prefix (default: /usr/local when writable, else ~/.local)
+  MSOA_REPO    GitHub repository (default: ciao22king/MSoA)
+  MSOA_REF     branch or tag (default: main)
+  MSOA_TARBALL local tarball to install instead of downloading
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --prefix)
+      shift
+      MSOA_PREFIX="${1:-}"
+      [ -n "$MSOA_PREFIX" ] || die "--prefix needs a directory"
+      ;;
+    --prefix=*) MSOA_PREFIX="${1#*=}" ;;
+    --ref)
+      shift
+      MSOA_REF="${1:-main}"
+      ;;
+    --ref=*) MSOA_REF="${1#*=}" ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      err "unknown argument: $1"
+      usage >&2
+      exit 64
+      ;;
+  esac
+  shift
+done
+
+[ "$(uname -s)" = "Darwin" ] || die "MSoA runs on macOS only (this host is $(uname -s))"
+need curl || die "curl is required"
+need tar || die "tar is required"
+
+# Where the source comes from: this checkout, a local tarball, or GitHub.
+here=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]:-}" ]; then
+  here=$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+fi
+
+work=""
+cleanup() {
+  if [ -n "$work" ] && [ -d "$work" ]; then
+    rm -rf "$work"
+  fi
+}
+trap cleanup EXIT INT TERM
+
+src=""
+if [ -n "$here" ] && [ -f "$here/bin/msoa" ]; then
+  src="$here"
+  say "Installing from this checkout: $src"
+else
+  work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-install.XXXXXX") || die "cannot create a temporary directory"
+  if [ -n "${MSOA_TARBALL:-}" ]; then
+    [ -f "$MSOA_TARBALL" ] || die "no such tarball: $MSOA_TARBALL"
+    cp "$MSOA_TARBALL" "$work/source.tar.gz" || die "could not read $MSOA_TARBALL"
+  else
+    url="https://codeload.github.com/$MSOA_REPO/tar.gz/refs/heads/$MSOA_REF"
+    say "Downloading $MSOA_REPO ($MSOA_REF)"
+    if ! curl -fsSL "$url" -o "$work/source.tar.gz"; then
+      url="https://github.com/$MSOA_REPO/archive/refs/heads/$MSOA_REF.tar.gz"
+      curl -fsSL "$url" -o "$work/source.tar.gz" || die "download failed: $url"
+    fi
+  fi
+  tar -xzf "$work/source.tar.gz" -C "$work" || die "could not unpack the download"
+  src=$(find "$work" -maxdepth 2 -type f -path '*/bin/msoa' 2>/dev/null | head -n 1)
+  [ -n "$src" ] || die "the download does not look like MSoA (bin/msoa is missing)"
+  src=$(cd -P "$(dirname "$src")/.." && pwd)
+fi
+
+if [ -z "$MSOA_PREFIX" ]; then
+  if [ -w /usr/local ] || [ -w /usr/local/bin ]; then
+    MSOA_PREFIX=/usr/local
+  else
+    MSOA_PREFIX="$HOME/.local"
+  fi
+fi
+
+lib="$MSOA_PREFIX/share/msoa"
+say "Installing to $lib"
+mkdir -p "$MSOA_PREFIX/share" "$MSOA_PREFIX/bin" || die "cannot create $MSOA_PREFIX"
+
+if [ -e "$lib" ]; then
+  rm -rf "$lib" || die "cannot replace $lib"
+fi
+
+if need ditto; then
+  ditto "$src" "$lib" || die "copy failed"
+else
+  cp -R "$src/." "$lib/" || die "copy failed"
+fi
+rm -rf "$lib/.git" 2>/dev/null || true
+chmod +x "$lib/bin/msoa" || die "could not make $lib/bin/msoa executable"
+
+if ! ln -sfn "$lib/bin/msoa" "$MSOA_PREFIX/bin/msoa"; then
+  die "could not create $MSOA_PREFIX/bin/msoa"
+fi
+
+say ""
+say "Installed:"
+"$MSOA_PREFIX/bin/msoa" version || die "installation verification failed"
+
+case ":$PATH:" in
+  *":$MSOA_PREFIX/bin:"*) ;;
+  *)
+    say ""
+    say "Add MSoA to your PATH:"
+    say "  echo 'export PATH=\"$MSOA_PREFIX/bin:\$PATH\"' >> ~/.zshrc"
+    say "  source ~/.zshrc"
+    ;;
+esac
+
+say ""
+say "Next:"
+say "  msoa doctor"
+say "  msoa translate ~/Downloads/SomeApp.dmg"

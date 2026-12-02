@@ -1,0 +1,3 @@
+#!/bin/bash
+# Minimal xcode-select stand-in for the MSoA test suite.
+echo "/Library/Developer/CommandLineTools"

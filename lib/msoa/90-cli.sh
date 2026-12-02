@@ -1,0 +1,288 @@
+# shellcheck shell=bash
+#
+# MSoA — command line surface.
+
+msoa_cmd_version() {
+  printf 'msoa %s\n' "$MSOAg_VERSION"
+  printf 'MSoA - More Support of Apps\n'
+  if [ "$(uname -s)" = "Darwin" ]; then
+    printf 'host: %s\n' "$(msoa_describe_host)"
+  fi
+}
+
+msoa_cmd_help() {
+  local topic="${1:-}"
+  if [ "$topic" = "translate" ] || [ "$topic" = "install" ] || [ "$topic" = "run" ]; then
+    cat <<'EOF'
+msoa translate <app|dmg|zip|pkg> [options]
+
+Produces a copy of the app that can pass the launch gate on this macOS.
+
+Options:
+  --target <version>     Gate the app at this macOS version (default: current)
+  --format app|dmg|auto  Rebuild the result as .app or .dmg (default: like the input)
+  --output, -o <dir>     Where to write the result (default: ~/Applications/MSoA)
+  --frameworks <dir>     Extra directory with replacement frameworks/dylibs
+  --optimize             Thin universal payloads to this Mac's architecture
+                         (install and run do this already)
+  --no-optimize          Keep universal payloads
+  --jobs <n>             Signing workers (default: one per core, max 8)
+  --replace              Delete the original higher-version file once the new
+                         artifact exists and verifies
+  --keep-source          Never delete the original (default for translate/run)
+                         (install deletes it unless you pass this)
+  --force, -f            Replace an existing output
+  --dry-run, -n          Analyse and report, write nothing
+  --no-sign              Do not re-sign ad-hoc (the app will probably not launch)
+  --keep-quarantine      Leave the com.apple.quarantine attribute in place
+  --strict               Fail on unresolved dependencies or a failed signature
+EOF
+    return 0
+  fi
+
+  cat <<'EOF'
+msoa - More Support of Apps
+
+Run an app or installer built for a newer macOS on the macOS you actually have.
+
+Usage:
+  msoa <command> [options]
+
+Commands:
+  detect                     This Mac's macOS version, codename and architecture
+  hardware                   What MSoA detected and how it tunes translation
+  doctor                     Check that every tool MSoA needs is present
+  scan <app|dmg|zip|pkg>     Report whether an app can run here, change nothing
+  inspect <app|dmg|zip|pkg>  Full report: versions, architectures, dependencies
+  translate <input>          Produce a copy that can launch on this macOS
+  install <input>            One command: translate, optimise for this Mac,
+                             install into /Applications, drop the installer
+  run <input>                Translate, optimise, then launch
+  revert <app>               Undo a translation (restores the original Info.plists)
+  history                    Past translations and their reports
+  frameworks                 Where MSoA looks for replacement frameworks
+  self-update                Reinstall the latest MSoA from GitHub
+  uninstall [--purge]        Remove MSoA from this Mac
+  version                    Print the MSoA version
+  help [command]             This text
+
+translate options:
+  --target <version>     Gate the app at this macOS version instead of the current one
+  --format app|dmg|auto  Rebuild the result as .app or .dmg (default: like the input)
+  --output, -o <dir>     Where to write the result (default: ~/Applications/MSoA)
+  --frameworks <dir>     Extra directory with replacement frameworks/dylibs
+  --optimize             Thin universal payloads to this Mac's architecture
+                         (install and run do this already)
+  --no-optimize          Keep universal payloads
+  --jobs <n>             Signing workers (default: one per core, max 8)
+  --replace              Delete the original higher-version file after success
+  --keep-source          Never delete the original (default for translate/run)
+                         (install deletes it unless you pass this)
+  --force, -f            Replace an existing output
+  --dry-run, -n          Show what would happen, write nothing
+  --no-sign              Do not re-sign ad-hoc (the app probably will not launch)
+  --keep-quarantine      Leave the com.apple.quarantine attribute in place
+  --strict               Fail on unresolved dependencies or a failed signature
+
+Examples:
+  msoa install ~/Downloads/SomeApp-12.dmg   # usually the only one you need
+  msoa scan ~/Downloads/SomeApp.dmg
+  msoa translate ~/Downloads/SomeApp.dmg
+  msoa run ~/Downloads/SomeApp.dmg
+  msoa translate ~/Downloads/SomeApp-12.dmg --replace
+  msoa translate Old.app --target 10.15.7 --frameworks ~/frameworks
+  msoa translate App.app --format dmg
+
+Translation lifts the version gate, rebinds third-party libraries you supply and
+re-signs the bundle. It cannot add APIs that your macOS never had.
+EOF
+}
+
+msoa_cmd_detect() {
+  local v
+  v=$(msoa_os_version)
+  msoa_heading "MSoA detect"
+  msoa_field "os" "$(msoa_os_name) $v ($(msoa_codename "$v"))"
+  msoa_field "build" "$(msoa_os_build)"
+  msoa_field "arch" "$(msoa_host_arch)"
+  msoa_field "sip" "$(msoa_sip_status)"
+  if [ "$(msoa_host_arch)" = "arm64" ]; then
+    if msoa_rosetta_available; then
+      msoa_field "rosetta 2" "available"
+    else
+      msoa_field "rosetta 2" "missing (softwareupdate --install-rosetta)"
+    fi
+  fi
+  msoa_field "developer tools" "$(msoa_developer_tools)"
+  msoa_field "output dir" "$MSOAg_DEFAULT_OUTPUT"
+  msoa_field "framework packs" "$MSOAg_FW_DIRS"
+}
+
+msoa_cmd_hardware() {
+  msoa_heading "MSoA hardware"
+  msoa_hw_summary
+  msoa_step "tuning for this Mac"
+  msoa_hw_tuning
+}
+
+msoa_cmd_doctor() {
+  local missing=0 tool dir n
+
+  msoa_heading "MSoA doctor"
+  msoa_field "msoa" "$MSOAg_VERSION"
+  msoa_field "root" "$MSOAg_ROOT"
+  msoa_field "host" "$(msoa_describe_host)"
+
+  msoa_step "hardware"
+  msoa_hw_summary
+
+  msoa_step "required tools"
+  for tool in ditto codesign hdiutil xattr file find perl; do
+    if msoa_have "$tool"; then
+      msoa_ok "$tool"
+    else
+      msoa_warn "$tool is missing"
+      missing=$((missing + 1))
+    fi
+  done
+  if [ -x "$(msoa_plistbuddy)" ]; then
+    msoa_ok "PlistBuddy"
+  else
+    msoa_warn "PlistBuddy is missing ($(msoa_plistbuddy))"
+    missing=$((missing + 1))
+  fi
+
+  msoa_step "dependency analysis"
+  if msoa_have otool && msoa_have lipo && msoa_have install_name_tool; then
+    msoa_ok "otool, lipo and install_name_tool"
+  else
+    msoa_warn "Command Line Tools are incomplete: run xcode-select --install"
+  fi
+
+  msoa_step "framework packs"
+  printf '%s' "$MSOAg_FW_DIRS" | tr ':' '\n' | while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    case "$dir" in
+      "~/"*) dir="$HOME/${dir#\~/}" ;;
+    esac
+    if [ -d "$dir" ]; then
+      n=$(find "$dir" -maxdepth 4 -type d -name '*.framework' 2>/dev/null | wc -l | tr -d ' ')
+      msoa_ok "$dir ($n framework(s))"
+    else
+      msoa_note "$dir (not created yet)"
+    fi
+  done
+
+  msoa_step "notes"
+  if [ "$(msoa_sip_status)" = "enabled" ]; then
+    msoa_note "SIP is on: MSoA does not need it off. It never touches /System."
+  fi
+  msoa_note "translated apps live in $MSOAg_DEFAULT_OUTPUT"
+  msoa_note "reports live in $MSOAg_STATE_DIR/reports"
+
+  if [ "$missing" -gt 0 ]; then
+    msoa_warn "$missing required tool(s) missing"
+    return 1
+  fi
+  msoa_ok "MSoA is ready"
+  return 0
+}
+
+msoa_cmd_frameworks() {
+  local dir n
+  msoa_heading "MSoA framework packs"
+  msoa_say "  Some apps link libraries Apple never shipped with your macOS."
+  msoa_say "  Put compatible builds in a pack directory and MSoA rebinds them"
+  msoa_say "  into the translated bundle automatically."
+  msoa_say ""
+  printf '%s' "$MSOAg_FW_DIRS" | tr ':' '\n' | while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    case "$dir" in
+      "~/"*) dir="$HOME/${dir#\~/}" ;;
+    esac
+    if [ -d "$dir" ]; then
+      n=$(find "$dir" -maxdepth 4 -type d -name '*.framework' 2>/dev/null | wc -l | tr -d ' ')
+      printf '  %s %s (%s framework(s))\n' "$(msoa_paint green '[+]')" "$dir" "$n"
+    else
+      printf '  %s %s (missing)\n' "$(msoa_paint dim '[ ]')" "$dir"
+    fi
+  done
+  msoa_say ""
+  msoa_say "  Layout accepted inside a pack:"
+  msoa_say "    <pack>/Foo.framework/Versions/A/Foo"
+  msoa_say "    <pack>/libbar.1.dylib"
+  msoa_say ""
+  msoa_say "  Add one with:  msoa translate App.app --frameworks /path/to/pack"
+  msoa_say "  or drop it in: mkdir -p ~/.msoa/frameworks"
+}
+
+msoa_cmd_self_update() {
+  local repo="${MSOA_REPO:-ciao22king/MSoA}" ref="${MSOA_REF:-main}" url
+  msoa_require_macos
+  msoa_have curl || msoa_die "curl is required to update"
+  url="https://raw.githubusercontent.com/$repo/$ref/install.sh"
+  msoa_say "Updating MSoA from $repo ($ref)"
+  if ! curl -fsSL "$url" | MSOA_PREFIX="$MSOAg_PREFIX" bash; then
+    msoa_die "update failed; reinstall manually with the curl command from the README"
+  fi
+}
+
+msoa_cmd_uninstall() {
+  local purge=0 lib="$MSOAg_ROOT" bin
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --purge) purge=1 ;;
+      *) msoa_die "unknown option: $1" ;;
+    esac
+    shift
+  done
+
+  case "$lib" in
+    */share/msoa) ;;
+    *) msoa_die "refusing to uninstall: this is a source checkout, not an installation ($lib)" ;;
+  esac
+
+  bin="$MSOAg_PREFIX/bin/msoa"
+  msoa_say "Removing $lib"
+  rm -rf "$lib" || msoa_die "could not remove $lib"
+  if [ -f "$bin" ] || [ -L "$bin" ]; then
+    rm -f "$bin" || msoa_die "could not remove $bin"
+  fi
+  if [ "$purge" = "1" ]; then
+    rm -rf "$MSOAg_STATE_DIR" 2>/dev/null || true
+    msoa_say "Removed reports in $MSOAg_STATE_DIR"
+  else
+    msoa_say "Kept reports in $MSOAg_STATE_DIR (use --purge to remove them)"
+  fi
+  msoa_say "MSoA uninstalled."
+}
+
+msoa_main() {
+  local cmd="${1:-help}"
+  [ $# -gt 0 ] && shift
+
+  trap 'msoa_cleanup_run' EXIT INT TERM
+
+  case "$cmd" in
+    version | --version | -V | info) msoa_cmd_version "$@" ;;
+    help | --help | -h) msoa_cmd_help "$@" ;;
+    detect) msoa_cmd_detect "$@" ;;
+    hardware | hw) msoa_cmd_hardware "$@" ;;
+    doctor) msoa_cmd_doctor "$@" ;;
+    scan) msoa_cmd_scan "$@" ;;
+    inspect) msoa_cmd_inspect "$@" ;;
+    translate | patch) msoa_cmd_translate "$@" ;;
+    install) msoa_cmd_install "$@" ;;
+    run) msoa_cmd_run "$@" ;;
+    revert) msoa_cmd_revert "$@" ;;
+    history) msoa_cmd_history "$@" ;;
+    frameworks) msoa_cmd_frameworks "$@" ;;
+    self-update | update) msoa_cmd_self_update "$@" ;;
+    uninstall) msoa_cmd_uninstall "$@" ;;
+    *)
+      msoa_err "unknown command: $cmd"
+      msoa_cmd_help >&2
+      exit 64
+      ;;
+  esac
+}

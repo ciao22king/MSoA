@@ -1,0 +1,51 @@
+#!/bin/bash
+# Minimal hdiutil stand-in for the MSoA test suite.
+# attach  - mounts MSOA_TEST_DMG_PAYLOAD into the requested mountpoint
+# detach  - succeeds
+# create  - writes the requested output path
+# verify  - succeeds when the image file exists
+printf 'hdiutil %s\n' "$*" >>"${MSOA_TEST_LOG:-/dev/null}"
+
+cmd="$1"
+
+case "$cmd" in
+  attach)
+    mountpoint=""
+    previous=""
+    for arg in "$@"; do
+      if [ "$previous" = "-mountpoint" ]; then
+        mountpoint="$arg"
+      fi
+      previous="$arg"
+    done
+    [ -n "$mountpoint" ] || exit 1
+    mkdir -p "$mountpoint" || exit 1
+    if [ -n "${MSOA_TEST_DMG_PAYLOAD:-}" ] && [ -d "$MSOA_TEST_DMG_PAYLOAD" ]; then
+      cp -R "$MSOA_TEST_DMG_PAYLOAD"/. "$mountpoint"/ || exit 1
+    fi
+    exit 0
+    ;;
+  detach)
+    exit 0
+    ;;
+  create)
+    out=""
+    for arg in "$@"; do
+      out="$arg"
+    done
+    [ -n "$out" ] || exit 1
+    mkdir -p "$(dirname "$out")" 2>/dev/null
+    printf 'fake disk image\n' >"$out" || exit 1
+    exit 0
+    ;;
+  verify)
+    out=""
+    for arg in "$@"; do
+      out="$arg"
+    done
+    [ -f "$out" ] && exit 0
+    exit 1
+    ;;
+esac
+
+exit 1

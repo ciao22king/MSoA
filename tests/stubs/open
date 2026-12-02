@@ -1,0 +1,4 @@
+#!/bin/bash
+# Logs open calls so tests can assert on them.
+printf 'open %s\n' "$*" >>"${MSOA_TEST_LOG:-/dev/null}"
+exit 0

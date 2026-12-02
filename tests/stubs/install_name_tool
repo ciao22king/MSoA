@@ -1,0 +1,4 @@
+#!/bin/bash
+# Logs install_name_tool calls so tests can assert on them.
+printf 'install_name_tool %s\n' "$*" >>"${MSOA_TEST_LOG:-/dev/null}"
+exit 0

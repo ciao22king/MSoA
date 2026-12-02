@@ -1,0 +1,22 @@
+# Framework	Minimum macOS	What it is
+# Advisory table used by MSoA to explain a missing system framework.
+# It is best effort, not a complete API map.
+SwiftUI	10.15	Declarative user interface
+Combine	10.15	Reactive publisher framework
+CryptoKit	10.15	Modern cryptography
+AuthenticationServices	10.15	Web authentication, Sign in with Apple
+RealityKit	10.15	Reality and AR rendering
+QuickLookThumbnailing	10.15	Thumbnail providers
+Network	10.14	Low-level networking
+CoreML	10.13	Machine learning models
+Vision	10.13	Computer vision
+FileProvider	11.0	File provider extension API
+UniformTypeIdentifiers	11.0	UTType identifiers
+WidgetKit	11.0	Home screen and Notification Center widgets
+Virtualization	11.0	Virtual machine framework
+MetalFX	12.0	GPU upscaling and temporal antialiasing
+StoreKit	12.0	StoreKit 2 symbols
+ScreenCaptureKit	12.3	Screen capture
+AppIntents	13.0	App intents and shortcuts
+Charts	13.0	Swift Charts
+SensitiveContentAnalysis	14.0	On-device content analysis

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Logs codesign calls so tests can assert on them.
+printf 'codesign %s\n' "$*" >>"${MSOA_TEST_LOG:-/dev/null}"
+exit 0

@@ -1,0 +1,19 @@
+#!/bin/bash
+# Minimal ditto stand-in for the MSoA test suite (copies paths recursively).
+if [ "$1" = "-x" ] || [ "$1" = "--extattr" ] || [ "$1" = "--noqtn" ]; then
+  echo "ditto: unsupported flag in the test stub: $1" >&2
+  exit 1
+fi
+src="$1"
+dst="$2"
+[ -n "$src" ] && [ -n "$dst" ] || exit 1
+mkdir -p "$(dirname "$dst")" 2>/dev/null
+if [ -d "$src" ]; then
+  if [ -d "$dst" ]; then
+    cp -R "$src"/. "$dst"/
+  else
+    cp -R "$src" "$dst"
+  fi
+else
+  cp "$src" "$dst"
+fi
