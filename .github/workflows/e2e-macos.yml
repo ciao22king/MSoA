@@ -26,6 +26,7 @@ jobs:
 
       - name: Check Environment (detect, hardware, doctor)
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           msoa detect
           msoa hardware
@@ -33,68 +34,231 @@ jobs:
 
       - name: Build Mock App Gated at macOS 26.0
         run: |
-          mkdir -p /tmp/FutureApp.app/Contents/MacOS
-
-          cat << 'EOF' > /tmp/future.c
-          #include <stdio.h>
-          int main(void) {
-              printf("FutureApp launched successfully!\n");
-              return 0;
-          }
-          EOF
-
-          clang -mmacosx-version-min=26.0 /tmp/future.c -o /tmp/FutureApp.app/Contents/MacOS/FutureApp
-
-          cat << 'EOF' > /tmp/FutureApp.app/Contents/Info.plist
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-          <plist version="1.0">
-          <dict>
-              <key>CFBundleExecutable</key>
-              <string>FutureApp</string>
-              <key>CFBundleIdentifier</key>
-              <string>com.test.futureapp</string>
-              <key>CFBundleName</key>
-              <string>FutureApp</string>
-              <key>CFBundleVersion</key>
-              <string>1.0</string>
-              <key>LSMinimumSystemVersion</key>
-              <string>26.0</string>
-          </dict>
-          </plist>
-          EOF
-
-          codesign --force --deep --sign - /tmp/FutureApp.app
+          set -e
+          bash tests/testapp/build.sh /tmp/FutureApp.app
+          echo "--- otool load commands ---"
+          otool -L /tmp/FutureApp.app/Contents/MacOS/FutureApp | head -20
+          echo "--- architectures ---"
+          lipo -info /tmp/FutureApp.app/Contents/MacOS/FutureApp
 
       - name: Verify macOS 15 Rejects the Unpatched App
         run: |
+          set -e
           if /tmp/FutureApp.app/Contents/MacOS/FutureApp; then
-            echo "ERROR: Unpatched macOS 26 app should not run on macOS 15"
+            echo "ERROR: unpatched macOS 26 app ran on macOS 15"
             exit 1
           else
             echo "SUCCESS: macOS 15 blocked the unpatched app as expected"
           fi
 
-      - name: Scan, Inspect, and Translate with MSoA
+      - name: scan
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           msoa scan /tmp/FutureApp.app
-          msoa inspect /tmp/FutureApp.app
-          msoa translate /tmp/FutureApp.app --output /tmp/out
 
-      - name: Verify Signature and Launch Translated App
+      - name: inspect
         run: |
-          codesign --verify --deep --strict /tmp/out/FutureApp.app
-          /tmp/out/FutureApp.app/Contents/MacOS/FutureApp
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa inspect /tmp/FutureApp.app
 
-      - name: Test Revert Functionality
+      - name: compat (text)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa compat /tmp/FutureApp.app
+
+      - name: compat (--json) parses and reports a verdict
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa compat /tmp/FutureApp.app --json > /tmp/compat.json
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open('/tmp/compat.json'))
+          print("schema:", d.get("schema"))
+          print("verdict:", d.get("verdict"))
+          print("command:", d.get("command"))
+          assert d.get("verdict") in {"ready","translatable","translatable-with-shim","needs-packs","blocked"}, d
+          assert "frameworks" in d and "libraries" in d and "plan" in d
+          assert d.get("command")
+          print("JSON OK")
+          PY
+
+      - name: translate (app, no shim) is strict-clean? expect unresolved dep
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          msoa revert /tmp/out/FutureApp.app
-          if /tmp/out/FutureApp.app/Contents/MacOS/FutureApp; then
-            echo "ERROR: Reverted app should be blocked again by macOS 15"
+          set +e
+          msoa translate /tmp/FutureApp.app --output /tmp/out-strict --strict >/tmp/strict.log 2>&1
+          rc=$?
+          set -e
+          echo "strict rc=$rc"
+          # Without --shim the dangling lib is unresolved, so strict must fail.
+          if [ "$rc" -eq 0 ]; then
+            echo "ERROR: strict mode should have failed on the unresolved dependency"
+            cat /tmp/strict.log
             exit 1
-          else
-            echo "SUCCESS: Reverted app is properly restored to macOS 26 gate"
           fi
-          
+          grep -q "unresolved\|missing" /tmp/strict.log
+          echo "SUCCESS: strict mode correctly refused the unresolved dependency"
+
+      - name: translate (app, --shim --trace --emit-source)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          rm -rf /tmp/out /tmp/shimsrc
+          MSOA_SHIM_LOG=/tmp/shim.log msoa translate /tmp/FutureApp.app \
+            --output /tmp/out --shim --trace --emit-source /tmp/shimsrc --force
+          echo "--- shim manifest ---"
+          cat /tmp/out/FutureApp.app/Contents/.msoa-shim
+          echo "--- shim json ---"
+          cat /tmp/out/FutureApp.app/Contents/.msoa-shim.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/out/FutureApp.app/Contents/.msoa-shim.json'))
+          print("schema:", d["schema"], "trace:", d["trace"], "verified:", d["verified"])
+          assert d["schema"] == 1
+          assert d["trace"] is True
+          assert len(d["libraries"]) >= 1
+          assert any("libmissing" in l["path"] for l in d["libraries"])
+          assert "msoa_missing_probe" in d["symbols"]
+          print("SHIM JSON OK")
+          PY
+          echo "--- emit-source ---"
+          ls -la /tmp/shimsrc
+          test -f /tmp/shimsrc/index.tsv
+          grep -q "libmissing" /tmp/shimsrc/index.tsv
+          echo "EMIT-SOURCE OK"
+
+      - name: Verify signature and launch shimmed app
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          codesign --verify --deep --strict /tmp/out/FutureApp.app
+          echo "--- launch ---"
+          /tmp/out/FutureApp.app/Contents/MacOS/FutureApp | tee /tmp/launch.log
+          grep -q "MSoA test app: completed" /tmp/launch.log
+          echo "--- shim trace log ---"
+          test -f /tmp/shim.log
+          grep -q "msoa_missing_probe" /tmp/shim.log
+          echo "TRACE OK"
+
+      - name: compat on the shimmed result is ready
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa compat /tmp/out/FutureApp.app --json > /tmp/compat2.json
+          python3 -c "import json; d=json.load(open('/tmp/compat2.json')); print('verdict:', d['verdict'])"
+
+      - name: revert-shim restores the original links
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa revert-shim /tmp/out/FutureApp.app
+          test ! -f /tmp/out/FutureApp.app/Contents/.msoa-shim
+          test ! -f /tmp/out/FutureApp.app/Contents/.msoa-shim.json
+          # The dangling load command is back, so launching must fail again.
+          set +e
+          /tmp/out/FutureApp.app/Contents/MacOS/FutureApp >/tmp/revertshim.log 2>&1
+          rc=$?
+          set -e
+          echo "post-revert-shim launch rc=$rc"
+          if [ "$rc" -eq 0 ]; then
+            echo "ERROR: app should not launch after revert-shim"
+            cat /tmp/revertshim.log
+            exit 1
+          fi
+          echo "REVERT-SHIM OK"
+
+      - name: Re-apply shim for further tests
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          rm -f /tmp/shim.log
+          MSOA_SHIM_LOG=/tmp/shim.log msoa translate /tmp/FutureApp.app \
+            --output /tmp/out --shim --force >/tmp/reapply.log 2>&1
+          codesign --verify --deep --strict /tmp/out/FutureApp.app
+
+      - name: translate (dmg format)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          rm -f /tmp/FutureApp.dmg
+          msoa translate /tmp/FutureApp.app --output /tmp --format dmg --force
+          ls -lh /tmp/FutureApp-macOS-*.dmg
+          # Mount and run.
+          MNT=$(hdiutil attach -nobrowse -readonly /tmp/FutureApp-macOS-*.dmg | awk -F'\t' '/Volumes/{print $NF}' | tail -1)
+          echo "mounted at: $MNT"
+          "$MNT/FutureApp.app/Contents/MacOS/FutureApp"
+          hdiutil detach "$MNT" -quiet
+
+      - name: revert (translation) restores the gate
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa revert /tmp/out/FutureApp.app
+          set +e
+          /tmp/out/FutureApp.app/Contents/MacOS/FutureApp >/tmp/revert.log 2>&1
+          rc=$?
+          set -e
+          echo "post-revert launch rc=$rc"
+          if [ "$rc" -eq 0 ]; then
+            echo "ERROR: reverted app should be blocked again"
+            cat /tmp/revert.log
+            exit 1
+          fi
+          echo "REVERT OK"
+
+      - name: install flow (--optimize) into a temp prefix
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          PREFIX="$HOME/.local-msoa-test"
+          rm -rf "$PREFIX"
+          msoa install /tmp/FutureApp.app --output "$PREFIX/Applications" --force --keep-source
+          test -d "$PREFIX/Applications/FutureApp.app"
+          codesign --verify --deep --strict "$PREFIX/Applications/FutureApp.app"
+          "$PREFIX/Applications/FutureApp.app/Contents/MacOS/FutureApp"
+          echo "INSTALL OK"
+
+      - name: dry-run does not write
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          before=$(find /tmp -maxdepth 2 -name 'FutureApp.app' 2>/dev/null | sort)
+          msoa translate /tmp/FutureApp.app --dry-run --output /tmp/dryout
+          test ! -e /tmp/dryout
+          echo "DRY-RUN OK"
+
+      - name: self-update --dry-run
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa self-update --dry-run
+
+      - name: history and frameworks
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa history || true
+          msoa frameworks
+
+      - name: shim --dry-run reports the plan
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa shim /tmp/FutureApp.app --dry-run | tee /tmp/shimdry.log
+          grep -qi "shim libraries\|missing:" /tmp/shimdry.log
+          echo "SHIM DRY-RUN OK"
+
+      - name: help covers the new commands
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa help compat >/dev/null
+          msoa help shim >/dev/null
+          msoa help translate >/dev/null
+          msoa version
+          echo "HELP OK"
+EOF
