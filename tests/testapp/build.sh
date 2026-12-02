@@ -8,7 +8,7 @@
 #
 # Usage:  build.sh [output.app]
 set -euo pipefail
-trap 'echo "BUILD FAILED at line $LINENO" >&2' ERR
+trap 'echo "::error file=tests/testapp/build.sh,line=$LINENO::Build failed at line $LINENO"; echo "BUILD FAILED at line $LINENO" >&2' ERR
 
 OUT="${1:-/tmp/FutureApp.app}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/msoa-testapp.XXXXXX")"
