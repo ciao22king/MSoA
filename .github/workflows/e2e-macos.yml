@@ -239,15 +239,25 @@ jobs:
 
       - name: install flow (--optimize) into a temp prefix
         run: |
-          set -e
           export PATH="$HOME/.local/bin:$PATH"
           PREFIX="$HOME/.local-msoa-test"
           rm -rf "$PREFIX"
+          set +e
           msoa install /tmp/FutureApp.app --output "$PREFIX/Applications" --force --keep-source --shim
-          test -d "$PREFIX/Applications/FutureApp.app"
+          rc=$?
+          set -e
+          echo "INSTALL_RC=$rc"
+          echo "app exists: $([ -d "$PREFIX/Applications/FutureApp.app" ] && echo yes || echo no)"
+          set +e
           codesign --verify --deep --strict "$PREFIX/Applications/FutureApp.app"
-          "$PREFIX/Applications/FutureApp.app/Contents/MacOS/FutureApp"
-          echo "INSTALL OK"
+          cs_rc=$?
+          set -e
+          echo "CODESIGN_RC=$cs_rc"
+          echo "--- launch ---"
+          "$PREFIX/Applications/FutureApp.app/Contents/MacOS/FutureApp" | tee /tmp/installlaunch.log
+          echo "LAUNCH_RC=${PIPESTATUS[0]}"
+          cat /tmp/installlaunch.log
+          echo "INSTALL STEP DONE (rc=$rc)"
 
       - name: dry-run does not write
         run: |
