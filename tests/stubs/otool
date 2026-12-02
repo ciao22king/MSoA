@@ -23,6 +23,9 @@ EOF
     if [ "${MSOA_TEST_DEPS:-1}" = "1" ]; then
       printf '\t@rpath/Sparkle.framework/Versions/A/Sparkle (compatibility version 1.0.0, current version 2.0.0)\n'
     fi
+    if [ -n "${MSOA_TEST_MISSING_LIB:-}" ]; then
+      printf '\t%s (compatibility version 1.0.0, current version 1.0.0)\n' "$MSOA_TEST_MISSING_LIB"
+    fi
     exit 0
     ;;
 esac

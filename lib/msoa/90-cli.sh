@@ -39,6 +39,35 @@ Options:
   --no-sign              Do not re-sign ad-hoc (the app will probably not launch)
   --keep-quarantine      Leave the com.apple.quarantine attribute in place
   --strict               Fail on unresolved dependencies or a failed signature
+  --shim                 Build stub dylibs for system libraries this macOS does
+                         not have, so the app starts instead of failing to load
+EOF
+    return 0
+  fi
+
+  if [ "$topic" = "shim" ] || [ "$topic" = "revert-shim" ]; then
+    cat <<'EOF'
+msoa shim <app> [--dry-run]
+msoa revert-shim <app>
+
+When an app links a system library this macOS never shipped, dyld stops before
+main(): "Library not loaded: /System/Library/Frameworks/Charts.framework/...".
+Lowering the deployment target cannot help, because the library is not there.
+
+shim builds a stand-in dylib for every missing library, with the same role in
+the load commands, exporting the symbols the app asks for as stubs that return
+NULL. The load commands are rewritten to @rpath, the frameworks rpath is added
+and the bundle is re-signed. The app then starts: code paths that never touch the
+missing API work, the ones that do get a null result.
+
+Every stubbed library and symbol is printed and recorded in
+Contents/.msoa-shim. This is not a backport: Apple's implementation does not
+exist on your macOS, so a feature that needs it stays broken.
+
+Options:
+  --dry-run, -n          List what would be stubbed, build nothing
+
+revert-shim restores the original load commands and deletes the stub dylibs.
 EOF
     return 0
   fi
@@ -111,6 +140,9 @@ Commands:
   install <input>            One command: translate, optimise for this Mac,
                              install into /Applications, drop the installer
   run <input>                Translate, optimise, then launch
+  shim <app>                 Stub system libraries this macOS lacks so the app
+                             starts (those features then get NULL)
+  revert-shim <app>          Put the original library links back
   update <app|name>          Update an app to its newest usable version
   update-all                 Update every app MSoA has translated
   sysupdate                  Refresh the compatibility table and adapt the
@@ -140,6 +172,8 @@ translate options:
   --no-sign              Do not re-sign ad-hoc (the app probably will not launch)
   --keep-quarantine      Leave the com.apple.quarantine attribute in place
   --strict               Fail on unresolved dependencies or a failed signature
+  --shim                 Build stub dylibs for system libraries this macOS does
+                         not have, so the app starts instead of failing to load
 
 Examples:
   msoa install ~/Downloads/SomeApp-12.dmg   # usually the only one you need
@@ -385,7 +419,7 @@ msoa_main() {
   case "$cmd" in
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
       scan | inspect | translate | patch | install | run | revert | history | \
-      frameworks | self-update | update | uninstall) ;;
+      frameworks | self-update | update | shim | revert-shim | uninstall) ;;
     *)
       for _msoa_arg in "$@"; do
         if [ "$_msoa_arg" = "--update" ]; then
@@ -407,6 +441,8 @@ msoa_main() {
     translate | patch) msoa_cmd_translate "$@" ;;
     install) msoa_cmd_install "$@" ;;
     run) msoa_cmd_run "$@" ;;
+    shim) msoa_cmd_shim "$@" ;;
+    revert-shim | unshim) msoa_cmd_revert_shim "$@" ;;
     update | --update) msoa_cmd_update "$@" ;;
     update-all | --update-all) msoa_cmd_update_all "$@" ;;
     sysupdate | --sysupdate) msoa_cmd_sysupdate "$@" ;;

@@ -68,6 +68,7 @@ supports and still run that one app.
 - Command Line Tools for `otool`, `lipo` and `install_name_tool`
   (`xcode-select --install`). Without them MSoA still translates, but skips
   dependency analysis and says so.
+- `clang`, from those same Command Line Tools, only for `msoa shim` / `--shim`.
 - No sudo, no SIP changes, no root access.
 
 ---
@@ -129,6 +130,7 @@ choose somewhere else. The original file is never modified.
 | `msoa revert <app>` | Undo a translation, restoring the original `Info.plist` files |
 | `msoa history` | Past translations and where their reports live |
 | `msoa frameworks` | Where MSoA looks for replacement frameworks |
+| `msoa shim <app>` | Stub the system libraries this macOS lacks so the app starts (`revert-shim` undoes it) |
 | `msoa --selfupdate` | Install the newest GitHub release (also `msoa self-update`) |
 | `msoa version` | Print the installed version, which is the release tag |
 | `msoa uninstall [--purge]` | Remove MSoA |
@@ -152,6 +154,7 @@ choose somewhere else. The original file is never modified.
 --no-sign              Do not re-sign ad-hoc (the app probably will not launch)
 --keep-quarantine      Leave the com.apple.quarantine attribute in place
 --strict               Fail on unresolved dependencies or a failed signature
+--shim                 Stub the system libraries this macOS lacks (see the shim section)
 ```
 
 ### One command does everything
@@ -332,6 +335,34 @@ msoa translate SomeApp.app --frameworks ~/my-backports
 
 Use `msoa scan` first: it lists exactly which libraries are missing.
 
+## Forcing an app onto the APIs your macOS has (shim)
+
+When an app links a system library your macOS never shipped, dyld stops before
+`main()`: `Library not loaded: /System/Library/Frameworks/Charts.framework/…`.
+Lowering the deployment target cannot help — the library is not there.
+
+`msoa shim` is the blunt answer. For every missing library it builds a stand-in
+dylib that takes over that library's role in the load commands, exporting the
+symbols the app asks for as stubs that return NULL. It rewrites those load
+commands to `@rpath`, adds the frameworks rpath and re-signs the bundle.
+
+```sh
+msoa shim /Applications/SomeApp.app --dry-run   # what would be stubbed
+msoa shim /Applications/SomeApp.app            # build the stubs, re-sign
+msoa revert-shim /Applications/SomeApp.app     # put the original links back
+```
+
+`msoa translate … --shim` does the same inside a translation, before signing, and
+`msoa shim` works on whatever MSoA already installed. The app then launches: code
+paths that never touch the missing API work, the ones that do get a null result.
+
+Every stubbed library and symbol is printed and recorded in
+`Contents/.msoa-shim`, and nothing is stubbed silently. This is **not a
+backport**: Apple's implementation is not there, so a feature that depends on it
+stays broken — usually an empty screen, sometimes a crash on that one path. It
+turns "refuses to launch" into "launches, this feature missing", and nothing
+more.
+
 ## Version support
 
 MSoA does not map one version to another — it removes the gate and reports the
@@ -404,6 +435,7 @@ lib/msoa/20-bundle.sh Info.plist and Mach-O helpers
 lib/msoa/30-dmg.sh    dmg/zip/pkg staging
 lib/msoa/40-inspect.sh analysis, scan, inspect
 lib/msoa/50-translate.sh the pipeline, install, run, revert
+lib/msoa/55-shim.sh   stub dylibs for system libraries this macOS lacks
 lib/msoa/60-report.sh report files and history
 lib/msoa/70-update.sh update, update-all, sysupdate, app registry
 lib/msoa/90-cli.sh    commands and dispatch

@@ -93,6 +93,8 @@ msoa_parse_translate_opts() {
         MSOAg_OPT_JOBS="$1"
         ;;
       --jobs=*) MSOAg_OPT_JOBS="${1#*=}" ;;
+      --shim) MSOAg_OPT_SHIM=1 ;;
+      --no-shim) MSOAg_OPT_SHIM=0 ;;
       --replace) MSOAg_OPT_REPLACE=1 ;;
       --keep-source)
         MSOAg_OPT_KEEP_SOURCE=1
@@ -555,6 +557,13 @@ msoa_translate() {
     fi
   else
     msoa_ok "every third-party dependency resolves (${MSOAg_REPAIRED} rebound)"
+  fi
+
+  # The expert move: stand in for system libraries this macOS never shipped so
+  # the app starts instead of dying at load time. Opt-in, and always announced.
+  if [ "$MSOAg_OPT_SHIM" = "1" ]; then
+    msoa_step "[5b/8] shimming system libraries this macOS does not have"
+    msoa_shim_apply "$dest_app" "$target" "0" || msoa_warn "the shim could not be applied"
   fi
 
   msoa_step "[6/8] re-signing"

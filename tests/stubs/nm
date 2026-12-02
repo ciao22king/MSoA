@@ -1,0 +1,34 @@
+#!/bin/bash
+# Minimal nm stand-in for the MSoA test suite.
+# Reads sidecar files instead of a Mach-O symbol table and prints lines with the
+# same shape real nm does, so field-based parsing is exercised:
+#   <file>.msoa-def    exported symbols, one per line
+#   <file>.msoa-undef  undefined symbols, one per line
+mode=def
+file=""
+for a in "$@"; do
+  case "$a" in
+    -gU | -U | -Ug) mode=def ;;
+    -gu | -ju | -u | -guU) mode=undef ;;
+    -*) ;;
+    *) file="$a" ;;
+  esac
+done
+[ -n "$file" ] || exit 1
+[ -f "$file" ] || exit 1
+
+if [ "$mode" = "undef" ]; then
+  [ -f "$file.msoa-undef" ] || exit 0
+  while IFS= read -r sym; do
+    [ -n "$sym" ] || continue
+    printf '                 U %s\n' "$sym"
+  done <"$file.msoa-undef"
+  exit 0
+fi
+
+[ -f "$file.msoa-def" ] || exit 0
+while IFS= read -r sym; do
+  [ -n "$sym" ] || continue
+  printf '0000000000000000 T %s\n' "$sym"
+done <"$file.msoa-def"
+exit 0

@@ -579,6 +579,58 @@ contains "$out" "msoa 9.9.9" && tg2=1 || tg2=0
 check "$tg1" "install.sh downloads a release tag"
 check "$tg2" "a tagged download installs with its tag as the version"
 
+# --- shim -----------------------------------------------------------------
+
+shimapp="$work/ShimApp.app"
+mkdir -p "$shimapp/Contents/MacOS"
+cp "$app/Contents/Info.plist" "$shimapp/Contents/Info.plist"
+cp "$app/Contents/MacOS/MyApp" "$shimapp/Contents/MacOS/MyApp"
+chmod +x "$shimapp/Contents/MacOS/MyApp"
+missing_lib="/System/Library/Frameworks/Charts.framework/Versions/A/Charts"
+cat >"$shimapp/Contents/MacOS/MyApp.msoa-undef" <<'EOF'
+_main
+_$s6Charts5ChartVMn
+_OBJC_CLASS_$_NSObject
+_SCStreamCreate
+EOF
+printf '_main\n' >"$shimapp/Contents/MacOS/MyApp.msoa-def"
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_lib" "$MSOA" shim "$shimapp" --dry-run 2>&1)
+contains "$out" "Charts.framework" && sh1=1 || sh1=0
+contains "$out" "dry run" && sh2=1 || sh2=0
+check "$sh1" "shim finds the system library this macOS lacks"
+check "$sh2" "shim --dry-run builds nothing"
+[ ! -e "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh3=1 || sh3=0
+check "$sh3" "the dry run left the bundle alone"
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_lib" "$MSOA" shim "$shimapp" 2>&1)
+contains "$out" "built libmsoa-shim-Charts.dylib" && sh4=1 || sh4=0
+check "$sh4" "shim builds the stub dylib"
+[ -f "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh5=1 || sh5=0
+check "$sh5" "the stub dylib lands in Contents/Frameworks"
+grep -Fq "$(printf 'library\t/System/Library/Frameworks/Charts.framework')" "$shimapp/Contents/.msoa-shim" 2>/dev/null && sh6=1 || sh6=0
+check "$sh6" "the bundle records what was stubbed"
+grep -q 'NSObject' "$shimapp/Contents/.msoa-shim" 2>/dev/null && sh7=0 || sh7=1
+check "$sh7" "runtime symbols (NSObject) are never stubbed"
+grep -q '\-change' "$MSOA_TEST_LOG" && sh8=1 || sh8=0
+check "$sh8" "the load commands are rebound to the stub"
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_lib" "$MSOA" translate "$shimapp" --shim --format app \
+  --output "$work/shimmed" --force 2>&1)
+contains "$out" "5b/8" && sh12=1 || sh12=0
+[ -f "$work/shimmed/ShimApp.app/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh13=1 || sh13=0
+check "$sh12" "translate --shim runs the shim inside the pipeline"
+check "$sh13" "translate --shim ships the stub dylib in the translated copy"
+
+out=$("$MSOA" shim "$shimapp" 2>&1)
+contains "$out" "every system library this app links exists" && sh9=1 || sh9=0
+check "$sh9" "with the stub in place there is nothing left to shim"
+
+"$MSOA" revert-shim "$shimapp" >/dev/null 2>&1 && sh10=1 || sh10=0
+[ ! -e "$shimapp/Contents/.msoa-shim" ] && [ ! -e "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh11=1 || sh11=0
+check "$sh10" "revert-shim runs"
+check "$sh11" "revert-shim removes the stubs and the record"
+
 # --- self-update ----------------------------------------------------------
 
 cat >"$http/latest" <<'JSON'

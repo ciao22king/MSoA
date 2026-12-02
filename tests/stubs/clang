@@ -1,0 +1,18 @@
+#!/bin/bash
+# Minimal clang stand-in for the MSoA test suite.
+# Writes a placeholder where clang would have written the dylib.
+out=""
+want_out=0
+for a in "$@"; do
+  if [ "$want_out" = "1" ]; then
+    out="$a"
+    want_out=0
+    continue
+  fi
+  [ "$a" = "-o" ] && want_out=1
+done
+[ -n "$out" ] || exit 1
+mkdir -p "$(dirname "$out")" 2>/dev/null || true
+printf 'placeholder shim dylib\n' >"$out" || exit 1
+printf 'clang %s\n' "$*" >>"${MSOA_TEST_LOG:-/dev/null}"
+exit 0
