@@ -1,5 +1,12 @@
 [![Apache License 2.0](https://img.shields.io/badge/Apache%20License%202.0-FFFFFF?logo=apache&logoColor=D22128)](#)
 [![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0)](#)
+[![macOS 10.13+](https://img.shields.io/badge/macOS-10.13%2B-4B4B4B?logo=apple&logoColor=white)](#)
+[![Bash 3.2](https://img.shields.io/badge/bash-3.2-4EAA25?logo=gnubash&logoColor=white)](#)
+[![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](#)
+[![No root](https://img.shields.io/badge/root-not%20required-success)](#)
+[![CLI](https://img.shields.io/badge/interface-command%20line-blue)](#)
+[![No VM](https://img.shields.io/badge/virtual%20machine-not%20required-lightgrey)](#)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?logo=github&logoColor=white)](#)
 
 # MSoA — More Support of Apps
 
