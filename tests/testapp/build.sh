@@ -8,6 +8,7 @@
 #
 # Usage:  build.sh [output.app]
 set -euo pipefail
+trap 'echo "BUILD FAILED at line $LINENO" >&2' ERR
 
 OUT="${1:-/tmp/FutureApp.app}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/msoa-testapp.XXXXXX")"
@@ -24,7 +25,6 @@ void msoa_missing_probe(void) { (void)0; }
 EOF
 clang -dynamiclib -mmacosx-version-min=26.0 \
   "$WORK/missing.c" -o "$MISSING_DIR/libmissing.dylib"
-install_name_tool -id "$MISSING_DIR/libmissing.dylib" "$MISSING_DIR/libmissing.dylib"
 
 cat > "$WORK/main.c" <<'EOF'
 #include <stdio.h>
@@ -57,7 +57,7 @@ cat > "$OUT/Contents/Info.plist" <<'EOF'
 </dict>
 </plist>
 EOF
-codesign --force --deep --sign - "$OUT"
+codesign --force --deep --sign - "$OUT" || echo "codesign warning (non-fatal)"
 
 # Remove the library so MSoA observes a dangling, absent dependency.
 rm -rf "$MISSING_DIR"
