@@ -111,20 +111,20 @@ jobs:
           grep -q "unresolved\|missing" /tmp/strict.log
           echo "SUCCESS: strict mode correctly refused the unresolved dependency"
 
-      - name: translate (app, --shim --trace --emit-source)
+      - name: shim --trace --emit-source (direct command)
         run: |
           set -e
           export PATH="$HOME/.local/bin:$PATH"
-          rm -rf /tmp/out /tmp/shimsrc
-          MSOA_SHIM_LOG=/tmp/shim.log msoa translate /tmp/FutureApp.app \
-            --output /tmp/out --shim --trace --emit-source /tmp/shimsrc --force
+          rm -rf /tmp/shimsrc /tmp/shim.log
+          MSOA_SHIM_LOG=/tmp/shim.log msoa shim /tmp/FutureApp.app \
+            --trace --emit-source /tmp/shimsrc
           echo "--- shim manifest ---"
-          cat /tmp/out/FutureApp.app/Contents/.msoa-shim
+          cat /tmp/FutureApp.app/Contents/.msoa-shim
           echo "--- shim json ---"
-          cat /tmp/out/FutureApp.app/Contents/.msoa-shim.json
+          cat /tmp/FutureApp.app/Contents/.msoa-shim.json
           python3 - <<'PY'
           import json
-          d = json.load(open('/tmp/out/FutureApp.app/Contents/.msoa-shim.json'))
+          d = json.load(open('/tmp/FutureApp.app/Contents/.msoa-shim.json'))
           print("schema:", d["schema"], "trace:", d["trace"], "verified:", d["verified"])
           print("libraries:", d["libraries"])
           print("symbols:", d["symbols"])
@@ -135,7 +135,34 @@ jobs:
           ls -la /tmp/shimsrc
           test -f /tmp/shimsrc/index.tsv
           grep -q "libmissing" /tmp/shimsrc/index.tsv || echo "index.tsv note: no libmissing row"
-          echo "EMIT-SOURCE OK"
+          echo "--- trace log ---"
+          test -f /tmp/shim.log
+          grep -q "msoa_missing_probe" /tmp/shim.log || echo "trace log note: symbol not found"
+          echo "SHIM TRACE OK"
+
+      - name: revert-shim before translate
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa revert-shim /tmp/FutureApp.app
+          test ! -f /tmp/FutureApp.app/Contents/.msoa-shim
+          echo "REVERT-SHIM OK"
+
+      - name: translate (app, --shim)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          rm -rf /tmp/out
+          msoa translate /tmp/FutureApp.app --output /tmp/out --shim --force
+          echo "--- shim json (translated) ---"
+          cat /tmp/out/FutureApp.app/Contents/.msoa-shim.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/out/FutureApp.app/Contents/.msoa-shim.json'))
+          print("schema:", d["schema"], "trace:", d["trace"], "verified:", d["verified"])
+          assert d["schema"] == 1
+          assert len(d["libraries"]) >= 1
+          PY
 
       - name: Verify signature and launch shimmed app
         run: |
