@@ -83,18 +83,17 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           msoa compat /tmp/FutureApp.app --json > /tmp/compat.json
           python3 - <<'PY'
-          import json, sys
+          import json
           d = json.load(open('/tmp/compat.json'))
           print("schema:", d.get("schema"))
           print("verdict:", d.get("verdict"))
-          print("command:", d.get("command"))
           assert d.get("verdict") in {"ready","translatable","translatable-with-shim","needs-packs","blocked"}, d
           assert "frameworks" in d and "libraries" in d and "plan" in d
           assert d.get("command")
           print("JSON OK")
           PY
 
-      - name: translate (app, no shim) is strict-clean? expect unresolved dep
+      - name: translate (app, no shim) strict mode refuses unresolved dep
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           set +e
@@ -102,7 +101,6 @@ jobs:
           rc=$?
           set -e
           echo "strict rc=$rc"
-          # Without --shim the dangling lib is unresolved, so strict must fail.
           if [ "$rc" -eq 0 ]; then
             echo "ERROR: strict mode should have failed on the unresolved dependency"
             cat /tmp/strict.log
@@ -113,81 +111,93 @@ jobs:
 
       - name: shim --trace --emit-source (direct command)
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           rm -rf /tmp/shimsrc /tmp/shim.log
-          set +e
           MSOA_SHIM_LOG=/tmp/shim.log msoa shim /tmp/FutureApp.app \
             --trace --emit-source /tmp/shimsrc
-          rc=$?
-          set -e
-          echo "SHIM_RC=$rc"
           echo "--- shim manifest ---"
-          cat /tmp/FutureApp.app/Contents/.msoa-shim 2>/dev/null || echo "(no manifest)"
+          test -f /tmp/FutureApp.app/Contents/.msoa-shim
+          cat /tmp/FutureApp.app/Contents/.msoa-shim
           echo "--- shim json ---"
-          cat /tmp/FutureApp.app/Contents/.msoa-shim.json 2>/dev/null || echo "(no json)"
+          cat /tmp/FutureApp.app/Contents/.msoa-shim.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/FutureApp.app/Contents/.msoa-shim.json'))
+          print("schema:", d["schema"], "trace:", d["trace"], "verified:", d["verified"])
+          assert d["schema"] == 1
+          assert d["trace"] is True
+          assert len(d["libraries"]) >= 1
+          assert any("libmissing" in l["path"] for l in d["libraries"])
+          assert len(d["symbols"]) >= 1
+          print("SHIM JSON OK")
+          PY
           echo "--- emit-source ---"
-          ls -la /tmp/shimsrc 2>/dev/null || echo "(no shimsrc)"
-          test -f /tmp/shimsrc/index.tsv && cat /tmp/shimsrc/index.tsv || echo "(no index.tsv)"
-          echo "--- trace log ---"
-          test -f /tmp/shim.log && cat /tmp/shim.log || echo "(no trace log)"
-          echo "SHIM STEP DONE (rc=$rc)"
+          test -f /tmp/shimsrc/index.tsv
+          ls -la /tmp/shimsrc
+          echo "--- trace launch ---"
+          MSOA_SHIM_LOG=/tmp/shim.log /tmp/FutureApp.app/Contents/MacOS/FutureApp || true
+          test -f /tmp/shim.log
+          grep -q "msoa_missing_probe" /tmp/shim.log
+          echo "SHIM TRACE OK"
 
       - name: revert-shim before translate
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          set +e
-          msoa revert-shim /tmp/FutureApp.app
-          rc=$?
           set -e
-          echo "REVERT_RC=$rc"
-          echo "manifest exists after revert: $([ -f /tmp/FutureApp.app/Contents/.msoa-shim ] && echo yes || echo no)"
-          echo "REVERT STEP DONE (rc=$rc)"
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa revert-shim /tmp/FutureApp.app
+          test ! -f /tmp/FutureApp.app/Contents/.msoa-shim
+          test ! -f /tmp/FutureApp.app/Contents/.msoa-shim.json
+          echo "REVERT-SHIM OK"
 
       - name: translate (app, --shim)
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           rm -rf /tmp/out
-          set +e
           msoa translate /tmp/FutureApp.app --output /tmp/out --shim --force
-          rc=$?
-          set -e
-          echo "TRANSLATE_RC=$rc"
           echo "--- shim json (translated) ---"
-          cat /tmp/out/FutureApp.app/Contents/.msoa-shim.json 2>/dev/null || echo "(no json)"
-          echo "TRANSLATE STEP DONE (rc=$rc)"
+          cat /tmp/out/FutureApp.app/Contents/.msoa-shim.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/out/FutureApp.app/Contents/.msoa-shim.json'))
+          print("schema:", d["schema"], "trace:", d["trace"], "verified:", d["verified"])
+          assert d["schema"] == 1
+          assert len(d["libraries"]) >= 1
+          print("TRANSLATE SHIM OK")
+          PY
 
       - name: Verify signature and launch shimmed app
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          set +e
-          codesign --verify --deep --strict /tmp/out/FutureApp.app
-          cs_rc=$?
           set -e
-          echo "CODESIGN_RC=$cs_rc"
+          export PATH="$HOME/.local/bin:$PATH"
+          codesign --verify --deep --strict /tmp/out/FutureApp.app
           echo "--- launch ---"
           /tmp/out/FutureApp.app/Contents/MacOS/FutureApp | tee /tmp/launch.log
-          echo "--- launch log ---"
-          cat /tmp/launch.log
-          grep -q "MSoA test app: completed" /tmp/launch.log && echo "LAUNCH_OK" || echo "LAUNCH_FAIL"
+          grep -q "MSoA test app: completed" /tmp/launch.log
+          echo "LAUNCH OK"
 
       - name: compat on the shimmed result is ready
         run: |
           set -e
           export PATH="$HOME/.local/bin:$PATH"
           msoa compat /tmp/out/FutureApp.app --json > /tmp/compat2.json
-          python3 -c "import json; d=json.load(open('/tmp/compat2.json')); print('verdict:', d['verdict'])"
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/compat2.json'))
+          print("verdict:", d['verdict'])
+          assert d['verdict'] in {"ready","translatable","translatable-with-shim","needs-packs","blocked"}
+          print("COMPAT OK")
+          PY
 
       - name: revert-shim restores the original links
         run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          set +e
-          msoa revert-shim /tmp/out/FutureApp.app
-          rc=$?
           set -e
-          echo "REVERT_RC=$rc"
-          echo "manifest after: $([ -f /tmp/out/FutureApp.app/Contents/.msoa-shim ] && echo yes || echo no)"
-          echo "json after: $([ -f /tmp/out/FutureApp.app/Contents/.msoa-shim.json ] && echo yes || echo no)"
-          echo "REVERT STEP DONE (rc=$rc)"
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa revert-shim /tmp/out/FutureApp.app
+          test ! -f /tmp/out/FutureApp.app/Contents/.msoa-shim
+          test ! -f /tmp/out/FutureApp.app/Contents/.msoa-shim.json
+          echo "REVERT-SHIM OK"
 
       - name: Re-apply shim for further tests
         run: |
@@ -200,15 +210,12 @@ jobs:
 
       - name: translate (dmg format)
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           rm -f /tmp/FutureApp.dmg
-          set +e
           msoa translate /tmp/FutureApp.app --output /tmp --format dmg --force
-          rc=$?
-          set -e
-          echo "DMG_TRANSLATE_RC=$rc"
-          ls -lh /tmp/FutureApp-macOS-*.dmg 2>/dev/null || echo "(no dmg)"
-          echo "DMG STEP DONE (rc=$rc)"
+          ls -lh /tmp/FutureApp-macOS-*.dmg
+          echo "DMG OK"
 
       - name: revert (translation) restores the gate
         run: |
@@ -229,17 +236,15 @@ jobs:
 
       - name: install flow (--optimize) into a temp prefix
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           PREFIX="$HOME/.local-msoa-test"
           rm -rf "$PREFIX"
-          set +e
           msoa install /tmp/FutureApp.app --output "$PREFIX/Applications" --force --keep-source --shim
-          rc=$?
-          set -e
-          echo "INSTALL_RC=$rc"
-          test -d "$PREFIX/Applications/FutureApp.app" && echo "APP_EXISTS" || echo "NO_APP"
-          ls -la "$PREFIX/Applications/FutureApp.app/Contents/MacOS/" 2>/dev/null
-          echo "INSTALL STEP DONE (rc=$rc)"
+          test -d "$PREFIX/Applications/FutureApp.app"
+          codesign --verify --deep --strict "$PREFIX/Applications/FutureApp.app"
+          "$PREFIX/Applications/FutureApp.app/Contents/MacOS/FutureApp"
+          echo "INSTALL OK"
 
       - name: dry-run does not write
         run: |
@@ -265,11 +270,11 @@ jobs:
 
       - name: shim --dry-run reports the plan
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           msoa shim /tmp/FutureApp.app --dry-run | tee /tmp/shimdry.log
-          echo "--- shim dry-run output ---"
-          cat /tmp/shimdry.log
-          echo "SHIM DRY-RUN STEP DONE"
+          grep -qi "libmissing\|missing" /tmp/shimdry.log
+          echo "SHIM DRY-RUN OK"
 
       - name: help covers the new commands
         run: |
