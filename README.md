@@ -1,3 +1,6 @@
+[![Apache License 2.0](https://img.shields.io/badge/Apache%20License%202.0-FFFFFF?logo=apache&logoColor=D22128)](#)
+[![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0)](#)
+
 # MSoA — More Support of Apps
 
 **Run an app that was built for a newer macOS on the macOS you actually have.**
