@@ -16,6 +16,43 @@ re-signs the bundle and tells you honestly when something cannot be fixed.
 
 No virtual machine, no kernel extensions, no sudo.
 
+## Why MSoA, and not "just use a newer macOS"
+
+The usual answer to an app that says *requires macOS 12* on a Mac running
+Catalina is: install a newer macOS. On a Mac Apple no longer updates, that is not
+an upgrade — it is a hobby project running on the machine you work on.
+
+| Approach | What it costs you |
+| --- | --- |
+| A beta or developer seed | An unfinished OS, weekly churn, apps and drivers that stop working |
+| OpenCore Legacy Patcher or a patched installer on an unsupported Mac | SIP and secure-boot settings changed, root-patched system volume, GPU/Wi-Fi/Bluetooth quirks, security updates become your job |
+| Hackintosh or a virtual machine | A second OS to maintain, no real GPU acceleration, licensing questions |
+| Upgrading a still-supported Mac for one app | A different set of apps and drivers breaks, and the upgrade is one-way |
+| **MSoA** | One app is changed, signed ad-hoc and kept locally; the OS, its updates and every other app are untouched |
+
+The risk is asymmetric. The app is the piece that is out of date on your machine;
+your macOS is the part Apple still signs, patches and supports. MSoA changes the
+app — its `LSMinimumSystemVersion`, its Mach-O deployment target, the libraries it
+links — and leaves the system alone.
+
+What that means in practice:
+
+- **No unsupported OS.** Keep the newest macOS your Mac officially runs: security
+  updates, drivers and firmware keep arriving.
+- **No SIP changes, no root, no kexts.** Nothing is written into `/System` and
+  `msoa` runs as your user.
+- **One app at a time.** If a translation is wrong, the original file was never
+  modified; `--replace` deletes it only after the new artifact verifies.
+- **Reversible.** `msoa revert` restores the `Info.plist` gates and the Mach-O
+  deployment targets it lowered.
+- **Honest.** When the app needs an API your macOS never had, MSoA names it
+  (`msoa scan`, `msoa inspect`) instead of handing you something that crashes
+  somewhere else.
+
+MSoA is not a way to install an OS your Mac does not support, and it does not
+pretend an unsupported Mac is supported. It is a way to keep the OS Apple
+supports and still run that one app.
+
 ## Requirements
 
 - macOS 10.13 or newer. The code is Bash 3.2 compatible, so it runs on the
