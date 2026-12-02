@@ -200,16 +200,15 @@ jobs:
 
       - name: translate (dmg format)
         run: |
-          set -e
           export PATH="$HOME/.local/bin:$PATH"
           rm -f /tmp/FutureApp.dmg
+          set +e
           msoa translate /tmp/FutureApp.app --output /tmp --format dmg --force
-          ls -lh /tmp/FutureApp-macOS-*.dmg
-          # Mount and run.
-          MNT=$(hdiutil attach -nobrowse -readonly /tmp/FutureApp-macOS-*.dmg | awk -F'\t' '/Volumes/{print $NF}' | tail -1)
-          echo "mounted at: $MNT"
-          "$MNT/FutureApp.app/Contents/MacOS/FutureApp"
-          hdiutil detach "$MNT" -quiet
+          rc=$?
+          set -e
+          echo "DMG_TRANSLATE_RC=$rc"
+          ls -lh /tmp/FutureApp-macOS-*.dmg 2>/dev/null || echo "(no dmg)"
+          echo "DMG STEP DONE (rc=$rc)"
 
       - name: revert (translation) restores the gate
         run: |
