@@ -66,8 +66,52 @@ exist on your macOS, so a feature that needs it stays broken.
 
 Options:
   --dry-run, -n          List what would be stubbed, build nothing
+  --trace                Build stubs that report every call they receive:
+                         MSOA_SHIM_LOG=<file> msoa-run  ->  log + stderr
+                         Without that variable the stubs stay silent
+  --emit-source <dir>    Keep the generated C, one file per stub, plus an
+                         index.tsv of library -> stub -> symbol count
 
-revert-shim restores the original load commands and deletes the stub dylibs.
+Each stub exports every stubbed symbol (NULL), so the app resolves regardless of
+which library it expected the symbol from. The result is written to
+Contents/.msoa-shim, Contents/.msoa-shim.json and printed. shim verifies its own
+work: after patching it plans the bundle again and fails loudly if a load command
+still points at a missing library.
+
+revert-shim restores the original load commands and deletes the stub dylibs and
+both manifests.
+EOF
+    return 0
+  fi
+
+  if [ "$topic" = "compat" ] || [ "$topic" = "plan" ]; then
+    cat <<'EOF'
+msoa compat <app|dmg|zip|pkg> [--json]
+
+The step between scan and translate: it says what would make this app run, item
+by item, and the command that does it.
+
+It reads the bundle once and classifies every dependency:
+
+  installed        a system framework this macOS has          nothing to do
+  in the bundle    @rpath / @executable_path                    nothing to do
+  absent           a system framework this macOS never had     the shim can stand in
+  missing          a third-party dylib not in the bundle        needs a framework pack
+
+With that and the launch gate it prints a verdict:
+
+  ready                   it can open as it is
+  translatable            only LSMinimumSystemVersion / Mach-O minos are in the way
+  translatable-with-shim  the gate is patchable, absent libraries need stubs
+  needs-packs             third-party libraries are missing first
+  blocked                 no slice for this Mac's CPU; nothing can fix that
+
+Options:
+  --json                 Print the plan as schema-1 JSON and nothing else,
+                         for scripts, wrappers and bug reports
+
+The JSON carries the same fields: app, host, requires, architectures, gate,
+frameworks[], libraries[], verdict, plan[] and the suggested command.
 EOF
     return 0
   fi
@@ -136,6 +180,8 @@ Commands:
   doctor                     Check that every tool MSoA needs is present
   scan <app|dmg|zip|pkg>     Report whether an app can run here, change nothing
   inspect <app|dmg|zip|pkg>  Full report: versions, architectures, dependencies
+  compat <app|dmg|zip|pkg>   What it would take to run here, and the command
+                             that does it (--json for scripts)
   translate <input>          Produce a copy that can launch on this macOS
   install <input>            One command: translate, optimise for this Mac,
                              install into /Applications, drop the installer
@@ -183,6 +229,7 @@ Examples:
   msoa --sysupdate                          # table + framework packs
   msoa --selfupdate                         # newest MSoA release
   msoa scan ~/Downloads/SomeApp.dmg
+  msoa compat ~/Downloads/SomeApp.dmg      # the plan, before changing anything
   msoa translate ~/Downloads/SomeApp.dmg
   msoa translate Old.app --target 10.15.7 --frameworks ~/frameworks
   msoa translate App.app --format dmg
@@ -418,8 +465,9 @@ msoa_main() {
   # "msoa SomeApp.app --update" means the same as "msoa --update SomeApp.app".
   case "$cmd" in
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
-      scan | inspect | translate | patch | install | run | revert | history | \
-      frameworks | self-update | update | shim | revert-shim | uninstall) ;;
+      scan | inspect | compat | translate | patch | install | run | revert | \
+      history | frameworks | self-update | update | shim | revert-shim | \
+      uninstall) ;;
     *)
       for _msoa_arg in "$@"; do
         if [ "$_msoa_arg" = "--update" ]; then
@@ -438,6 +486,7 @@ msoa_main() {
     doctor) msoa_cmd_doctor "$@" ;;
     scan) msoa_cmd_scan "$@" ;;
     inspect) msoa_cmd_inspect "$@" ;;
+    compat | plan) msoa_cmd_compat "$@" ;;
     translate | patch) msoa_cmd_translate "$@" ;;
     install) msoa_cmd_install "$@" ;;
     run) msoa_cmd_run "$@" ;;

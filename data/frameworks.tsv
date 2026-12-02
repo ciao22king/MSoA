@@ -20,3 +20,10 @@ ScreenCaptureKit	12.3	Screen capture
 AppIntents	13.0	App intents and shortcuts
 Charts	13.0	Swift Charts
 SensitiveContentAnalysis	14.0	On-device content analysis
+SwiftData	14.0	Declarative persistence
+TipKit	14.0	In-app tips
+LinkPresentation	10.15	Rich link previews
+PencilKit	10.15	Drawing and handwriting
+VisionKit	10.15	Document and image capture UI
+SoundAnalysis	10.15	Audio classification
+CoreTransferable	13.0	Drag, drop and share payloads

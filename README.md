@@ -120,6 +120,7 @@ choose somewhere else. The original file is never modified.
 | `msoa hardware` | The detected machine and how translation is tuned for it |
 | `msoa doctor` | Check every tool MSoA needs (ditto, codesign, hdiutil, otool, PlistBuddy…) |
 | `msoa scan <input>` | Read-only compatibility report and a verdict |
+| `msoa compat <input>` | What it would exactly take to run here — gate, absent frameworks, missing dylibs — plus the command that does it (`--json` for scripts) |
 | `msoa inspect <input>` | Full report: bundles, Mach-O payloads, min OS, SDK, dependencies |
 | `msoa translate <input>` | Produce a translated copy |
 | `msoa install <input>` | **The whole job in one command**: lower the gates, optimise for this Mac, install into `/Applications`, drop the installer (`--keep-source` keeps it) |
@@ -335,6 +336,34 @@ msoa translate SomeApp.app --frameworks ~/my-backports
 
 Use `msoa scan` first: it lists exactly which libraries are missing.
 
+## Planning a rescue before touching anything (`msoa compat`)
+
+`msoa scan` gives a verdict. `msoa compat` gives the plan behind it: it reads the
+bundle once, sorts every dependency into *installed*, *inside the bundle*,
+*absent system library the shim can stand in for* and *missing third-party dylib
+that needs a pack*, and names the command that carries the plan out.
+
+```sh
+msoa compat /Applications/SomeApp.app
+msoa compat ~/Downloads/SomeApp.dmg --json
+```
+
+The verdicts are the words `msoa scan` already uses, plus one:
+`translatable-with-shim` means the version gate is patchable but a system
+library is genuinely absent, so a stub is the only way in.
+
+`--json` prints schema 1 and nothing else — app, host, requires, architectures,
+gate, frameworks[], libraries[], verdict, plan[] and command — so a wrapper or a
+support script does not have to parse prose:
+
+```json
+{ "schema": 1, "verdict": "translatable-with-shim",
+  "gate": { "needsPatch": true, "required": "12.0", "host": "10.15.7" },
+  "frameworks": [ { "name": "Charts", "minimum": "13.0", "present": false, "shim": true } ],
+  "plan": ["translate", "shim"],
+  "command": "msoa translate 'SomeApp.app' --shim" }
+```
+
 ## Forcing an app onto the APIs your macOS has (shim)
 
 When an app links a system library your macOS never shipped, dyld stops before
@@ -362,6 +391,33 @@ backport**: Apple's implementation is not there, so a feature that depends on it
 stays broken — usually an empty screen, sometimes a crash on that one path. It
 turns "refuses to launch" into "launches, this feature missing", and nothing
 more.
+### Seeing what the stubs are asked for (`--trace`)
+
+A stub that returns NULL says nothing about which part of the missing API the app
+actually reached. Built with `--trace`, each stub reports the call:
+
+```sh
+msoa shim /Applications/SomeApp.app --trace --emit-source ~/Desktop/msoa-src
+MSOA_SHIM_LOG=~/Desktop/msoa-shim.log open /Applications/SomeApp.app
+cat ~/Desktop/msoa-shim.log        # library<TAB>symbol, one line per call
+```
+
+Without `MSOA_SHIM_LOG` a traced stub costs one `getenv()` per call and prints
+nothing. The log is the difference between "some feature is broken" and
+"`_SCStreamCreate` was called 41 times, so it is the capture path that needs a
+real implementation".
+
+### Auditing the stubs (`--emit-source`, `.msoa-shim.json`)
+
+`--emit-source DIR` keeps the generated C — one file per stub — plus an
+`index.tsv` of library, stub file and symbol count, so a stub can be read
+instead of trusted. Every shimmed bundle also carries
+`Contents/.msoa-shim.json` (schema 1): the libraries replaced, the symbols
+exported, the architecture, the minos, and whether verification passed.
+
+`msoa shim` checks its own work before returning: it plans the patched bundle a
+second time and warns loudly if a load command still points at a library this
+macOS lacks. `revert-shim` removes both manifests and the stub dylibs.
 
 ## Version support
 
@@ -434,6 +490,7 @@ lib/msoa/15-hardware.sh cores, memory, GPU, disk space, worker count
 lib/msoa/20-bundle.sh Info.plist and Mach-O helpers
 lib/msoa/30-dmg.sh    dmg/zip/pkg staging
 lib/msoa/40-inspect.sh analysis, scan, inspect
+lib/msoa/52-compat.sh the plan behind the verdict (compat, --json)
 lib/msoa/50-translate.sh the pipeline, install, run, revert
 lib/msoa/55-shim.sh   stub dylibs for system libraries this macOS lacks
 lib/msoa/60-report.sh report files and history

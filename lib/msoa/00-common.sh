@@ -64,6 +64,27 @@ msoa_step() {
 
 msoa_have() { command -v "$1" >/dev/null 2>&1; }
 
+# msoa_json_escape <text> — safe inside a JSON string literal.
+msoa_json_escape() {
+  local s="$1"
+  s=${s//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\t'/\\t}
+  printf '%s' "$s"
+}
+
+# msoa_shell_quote <text> — safe to paste into a shell command line.
+msoa_shell_quote() {
+  local s="$1"
+  case "$s" in
+    *"'"*)
+      s=${s//\"/\\\"}
+      printf '"%s"\n' "$s"
+      ;;
+    *) printf "'%s'\n" "$s" ;;
+  esac
+}
+
 msoa_require_macos() {
   if [ "$(uname -s)" != "Darwin" ] && [ "${MSOA_ALLOW_UNSUPPORTED:-0}" != "1" ]; then
     msoa_die "MSoA needs macOS; this host is $(uname -s). (Set MSOA_ALLOW_UNSUPPORTED=1 only for development.)"

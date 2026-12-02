@@ -622,12 +622,75 @@ contains "$out" "5b/8" && sh12=1 || sh12=0
 check "$sh12" "translate --shim runs the shim inside the pipeline"
 check "$sh13" "translate --shim ships the stub dylib in the translated copy"
 
+# --- compat: the plan before the change -----------------------------------
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_lib" "$MSOA" compat "$shimapp" 2>&1)
+rc=$?
+contains "$out" "translatable-with-shim" && cp1=1 || cp1=0
+contains "$out" "--shim" && cp2=1 || cp2=0
+contains "$out" "Charts.framework" && cp3=1 || cp3=0
+[ "$rc" -eq 0 ] && cp4=1 || cp4=0
+check "$cp1" "compat gives a verdict for an app that needs stubs"
+check "$cp2" "compat prints the command that carries the plan out"
+check "$cp3" "compat names the missing framework"
+check "$cp4" "compat exits 0"
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_lib" "$MSOA" compat "$shimapp" --json 2>/dev/null)
+printf '%s' "$out" | python3 -c '
+import json, sys
+plan = json.load(sys.stdin)
+assert plan["schema"] == 1, plan
+assert plan["verdict"] == "translatable-with-shim", plan["verdict"]
+assert plan["gate"]["needsPatch"] is True, plan["gate"]
+assert any(f["name"] == "Charts" and f["shim"] is True for f in plan["frameworks"]), plan
+assert "shim" in plan["plan"] and "--shim" in plan["command"], plan
+' 2>/dev/null && cp5=1 || cp5=0
+check "$cp5" "compat --json emits a valid schema-1 plan"
+
+# --- shim --trace / --emit-source -----------------------------------------
+
+traceapp="$work/TraceApp.app"
+cp -R "$app" "$traceapp"
+cat >"$traceapp/Contents/MacOS/MyApp.msoa-undef" <<'EOF'
+_main
+_SCStreamCreate
+EOF
+printf '_main\n' >"$traceapp/Contents/MacOS/MyApp.msoa-def"
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_lib" "$MSOA" shim "$traceapp" \
+  --trace --emit-source "$work/trace-src" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && tr1=1 || tr1=0
+check "$tr1" "shim --trace --emit-source runs"
+
+stub_c="$work/trace-src/libmsoa-shim-Charts.dylib.c"
+grep -q 'msoa_shim_hit' "$stub_c" 2>/dev/null && tr2=1 || tr2=0
+grep -q 'MSOA_SHIM_LOG' "$stub_c" 2>/dev/null && tr3=1 || tr3=0
+check "$tr2" "a traced stub calls the reporter"
+check "$tr3" "a traced stub is gated by MSOA_SHIM_LOG"
+
+[ -s "$work/trace-src/index.tsv" ] && tr5=1 || tr5=0
+check "$tr5" "--emit-source records the stub index"
+
+python3 - "$traceapp/Contents/.msoa-shim.json" <<'PY' 2>/dev/null && tr6=1 || tr6=0
+import json, sys
+plan = json.load(open(sys.argv[1]))
+assert plan["schema"] == 1, plan
+assert plan["trace"] is True, plan
+assert plan["libraries"], plan
+assert any(s.startswith("_SC") for s in plan["symbols"]), plan
+assert all("@" in lib["shim"] for lib in plan["libraries"]), plan
+PY
+check "$tr6" "the JSON manifest records the stubs and the trace build"
+
 out=$("$MSOA" shim "$shimapp" 2>&1)
 contains "$out" "every system library this app links exists" && sh9=1 || sh9=0
 check "$sh9" "with the stub in place there is nothing left to shim"
 
 "$MSOA" revert-shim "$shimapp" >/dev/null 2>&1 && sh10=1 || sh10=0
-[ ! -e "$shimapp/Contents/.msoa-shim" ] && [ ! -e "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh11=1 || sh11=0
+[ ! -e "$shimapp/Contents/.msoa-shim" ] &&
+  [ ! -e "$shimapp/Contents/.msoa-shim.json" ] &&
+  [ ! -e "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh11=1 || sh11=0
 check "$sh10" "revert-shim runs"
 check "$sh11" "revert-shim removes the stubs and the record"
 
