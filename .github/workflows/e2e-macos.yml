@@ -7,7 +7,18 @@ on:
   workflow_dispatch:
 
 jobs:
+  smoke:
+    name: Unit Smoke Tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+
+      - name: Run Unit Smoke Tests
+        run: ./tests/smoke.sh
+
   e2e-test:
+
     strategy:
       fail-fast: false
       matrix:
@@ -17,9 +28,6 @@ jobs:
     steps:
       - name: Checkout MSoA
         uses: actions/checkout@v4
-
-      - name: Run Unit Smoke Tests
-        run: ./tests/smoke.sh
 
       - name: Install MSoA
         run: ./install.sh --prefix "$HOME/.local"
