@@ -135,8 +135,12 @@ check "$pm3" "--set restores the original minos"
 # --- version / detect / doctor -------------------------------------------
 
 out=$("$MSOA" version 2>&1)
-contains "$out" "msoa 1.0.0" && v=1 || v=0
+contains "$out" "msoa " && v=1 || v=0
 check "$v" "msoa version"
+
+out=$(MSOA_VERSION=9.9.9 "$MSOA" version 2>&1)
+contains "$out" "msoa 9.9.9" && v2=1 || v2=0
+check "$v2" "the version can be supplied from outside the CLI"
 
 out=$("$MSOA" detect 2>&1)
 contains "$out" "10.15.7 (Catalina)" && d=1 || d=0
@@ -320,7 +324,7 @@ check "$h" "history lists the translation reports"
 prefix="$work/prefix"
 out=$("$root/install.sh" --prefix "$prefix" 2>&1)
 rc=$?
-contains "$out" "msoa 1.0.0" && ins1=1 || ins1=0
+contains "$out" "msoa " && ins1=1 || ins1=0
 [ "$rc" -eq 0 ] && ins2=1 || ins2=0
 check "$ins1" "install.sh verifies the installation"
 check "$ins2" "install.sh exits 0"
@@ -344,8 +348,20 @@ check "$tb1" "install.sh installs from a downloaded tarball"
 [ -x "$work/prefix2/bin/msoa" ] && tb2=1 || tb2=0
 check "$tb2" "the tarball install links the binary"
 out=$("$work/prefix2/bin/msoa" version 2>&1)
-contains "$out" "msoa 1.0.0" && tb3=1 || tb3=0
+contains "$out" "msoa " && tb3=1 || tb3=0
 check "$tb3" "the tarball install runs"
+
+# the release tag is the version: installing a tag records it, a branch does not
+( cd "$work/no-checkout" && MSOA_REF=v1.2.3 MSOA_TARBALL="$tarball" ./install.sh \
+  --prefix "$work/prefix3" ) >/dev/null 2>&1 && tb4=1 || tb4=0
+out=$("$work/prefix3/bin/msoa" version 2>&1)
+contains "$out" "msoa 1.2.3" && tb5=1 || tb5=0
+check "$tb4" "install.sh accepts a release tag"
+check "$tb5" "the version comes from the release tag (got: $(printf '%s' "$out" | head -n 1))"
+
+out=$("$work/prefix2/bin/msoa" version 2>&1)
+contains "$out" "msoa dev" && tb6=1 || tb6=0
+check "$tb6" "a branch install reports dev"
 
 "$prefix/bin/msoa" uninstall >/dev/null 2>&1 && un1=1 || un1=0
 [ -e "$prefix/bin/msoa" ] && un2=0 || un2=1
@@ -551,6 +567,26 @@ check "$s4" "the original pack library is kept as a backup"
 
 grep -q 'Foo' "$MSOA_TEST_LOG" && s5=1 || s5=0
 check "$s5" "the adapted pack library is re-signed"
+
+# --- self-update ----------------------------------------------------------
+
+cat >"$http/latest" <<'JSON'
+{ "tag_name": "v2.0.0", "name": "MSoA 2.0.0" }
+JSON
+
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" --selfupdate --dry-run 2>&1)
+contains "$out" "v2.0.0" && su1=1 || su1=0
+contains "$out" "dry run" && su2=1 || su2=0
+check "$su1" "--selfupdate finds the latest release"
+check "$su2" "--selfupdate --dry-run installs nothing"
+
+out=$(MSOA_TEST_HTTP="$http" MSOA_VERSION=2.0.0 "$MSOA" --selfupdate 2>&1)
+contains "$out" "already on the latest release" && su3=1 || su3=0
+check "$su3" "an install already on the latest release says so"
+
+out=$(MSOA_TEST_HTTP="$work/empty-http" "$MSOA" --selfupdate --dry-run 2>&1)
+contains "$out" "no published release" && su4=1 || su4=0
+check "$su4" "without a release it falls back to main and says so"
 
 # --- summary --------------------------------------------------------------
 

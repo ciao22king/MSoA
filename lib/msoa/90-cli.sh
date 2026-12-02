@@ -5,6 +5,9 @@
 msoa_cmd_version() {
   printf 'msoa %s\n' "$MSOAg_VERSION"
   printf 'MSoA - More Support of Apps\n'
+  if [ "$MSOAg_VERSION" = "dev" ]; then
+    printf 'version: no release tag installed (msoa --selfupdate installs the latest release)\n'
+  fi
   if [ "$(uname -s)" = "Darwin" ]; then
     printf 'host: %s\n' "$(msoa_describe_host)"
   fi
@@ -93,7 +96,7 @@ Commands:
   revert <app>               Undo a translation (restores the original Info.plists)
   history                    Past translations and their reports
   frameworks                 Where MSoA looks for replacement frameworks
-  self-update                Reinstall the latest MSoA from GitHub
+  self-update                Install the latest GitHub release (also: --selfupdate)
   uninstall [--purge]        Remove MSoA from this Mac
   version                    Print the MSoA version
   help [command]             This text
@@ -256,15 +259,65 @@ msoa_cmd_frameworks() {
   msoa_say "  or drop it in: mkdir -p ~/.msoa/frameworks"
 }
 
+msoa_repo_slug() { printf '%s\n' "${MSOA_REPO:-ciao22king/MSoA}"; }
+
+# Latest published release tag (vX.Y.Z), or nothing when the repo has none.
+msoa_latest_release_tag() {
+  local repo body tag
+  repo=$(msoa_repo_slug)
+  msoa_have curl || return 1
+  body=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null) || return 1
+  tag=$(printf '%s\n' "$body" |
+    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v\{0,1\}[0-9][^"]*\)".*/\1/p' |
+    head -n 1)
+  [ -n "$tag" ] || return 1
+  printf '%s\n' "$tag"
+}
+
 msoa_cmd_self_update() {
-  local repo="${MSOA_REPO:-ciao22king/MSoA}" ref="${MSOA_REF:-main}" url
+  local repo ref url current tag dry=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run | -n) dry=1 ;;
+      -*) msoa_die "unknown option: $1 (see: msoa help)" ;;
+      *) msoa_die "self-update takes no arguments" ;;
+    esac
+    shift
+  done
   msoa_require_macos
   msoa_have curl || msoa_die "curl is required to update"
+
+  repo=$(msoa_repo_slug)
+  current="$MSOAg_VERSION"
+  ref="${MSOA_REF:-main}"
+
+  if tag=$(msoa_latest_release_tag); then
+    ref="$tag"
+    msoa_field "latest release" "$tag"
+    if [ "${tag#v}" = "$current" ]; then
+      msoa_ok "MSoA is already on the latest release ($current)"
+      return 0
+    fi
+  else
+    msoa_warn "no published release found on GitHub; updating from $repo ($ref)"
+  fi
+
   url="https://raw.githubusercontent.com/$repo/$ref/install.sh"
-  msoa_say "Updating MSoA from $repo ($ref)"
-  if ! curl -fsSL "$url" | MSOA_PREFIX="$MSOAg_PREFIX" bash; then
+  msoa_field "installed" "$current"
+  msoa_field "target" "$ref"
+  case "$MSOAg_ROOT" in
+    */share/msoa) ;;
+    *) msoa_note "this is a source checkout: the update installs into $MSOAg_PREFIX" ;;
+  esac
+  if [ "$dry" = "1" ]; then
+    msoa_note "dry run: would run $url with MSOA_REF=$ref"
+    return 0
+  fi
+
+  if ! curl -fsSL "$url" | MSOA_REF="$ref" MSOA_PREFIX="$MSOAg_PREFIX" bash; then
     msoa_die "update failed; reinstall manually with the curl command from the README"
   fi
+  msoa_ok "MSoA updated to ${ref#v}"
 }
 
 msoa_cmd_uninstall() {
@@ -335,7 +388,7 @@ msoa_main() {
     revert) msoa_cmd_revert "$@" ;;
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;
-    self-update | update) msoa_cmd_self_update "$@" ;;
+    self-update | selfupdate | --self-update | --selfupdate) msoa_cmd_self_update "$@" ;;
     uninstall) msoa_cmd_uninstall "$@" ;;
     *)
       msoa_err "unknown command: $cmd"

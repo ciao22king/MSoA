@@ -9,7 +9,6 @@
 
 set -o pipefail
 
-MSOAg_VERSION="1.0.0"
 MSOAg_PROGRAM="msoa"
 
 msoa_self_path() {
@@ -27,6 +26,18 @@ msoa_self_path() {
 
 MSOAg_BIN_DIR=$(msoa_self_path)
 MSOAg_ROOT=$(cd "$MSOAg_BIN_DIR/.." >/dev/null 2>&1 && pwd)
+
+# The version lives in the release, not in this file: install.sh records the tag
+# it installed in VERSION, and a plain checkout (no tag) reports "dev".
+MSOAg_VERSION="${MSOA_VERSION:-}"
+if [ -z "$MSOAg_VERSION" ] && [ -r "$MSOAg_ROOT/VERSION" ]; then
+  IFS= read -r MSOAg_VERSION <"$MSOAg_ROOT/VERSION" || MSOAg_VERSION=""
+fi
+MSOAg_VERSION=$(printf '%s' "$MSOAg_VERSION" | tr -d ' \t\r\n')
+case "$MSOAg_VERSION" in
+  '') MSOAg_VERSION="dev" ;;
+  v[0-9]*) MSOAg_VERSION="${MSOAg_VERSION#v}" ;;
+esac
 MSOAg_LIB="$MSOAg_ROOT/lib/msoa"
 MSOAg_DATA="$MSOAg_ROOT/data"
 MSOAg_PREFIX=$(cd "$MSOAg_ROOT/../.." >/dev/null 2>&1 && pwd)

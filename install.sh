@@ -125,6 +125,13 @@ fi
 rm -rf "$lib/.git" 2>/dev/null || true
 chmod +x "$lib/bin/msoa" || die "could not make $lib/bin/msoa executable"
 
+# The release tag is the version. Record it so `msoa version` can report it;
+# installing from a branch leaves no VERSION file and the CLI reports "dev".
+case "$MSOA_REF" in
+  v[0-9]* | [0-9]*) printf '%s\n' "$MSOA_REF" >"$lib/VERSION" 2>/dev/null || true ;;
+  *) rm -f "$lib/VERSION" 2>/dev/null || true ;;
+esac
+
 if ! ln -sfn "$lib/bin/msoa" "$MSOA_PREFIX/bin/msoa"; then
   die "could not create $MSOA_PREFIX/bin/msoa"
 fi

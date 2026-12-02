@@ -82,7 +82,7 @@ choose somewhere else. The original file is never modified.
 | `msoa revert <app>` | Undo a translation, restoring the original `Info.plist` files |
 | `msoa history` | Past translations and where their reports live |
 | `msoa frameworks` | Where MSoA looks for replacement frameworks |
-| `msoa self-update` | Reinstall the latest version from GitHub |
+| `msoa --selfupdate` | Install the newest GitHub release (also `msoa self-update`) |
 | `msoa uninstall [--purge]` | Remove MSoA |
 
 ### translate options
@@ -172,6 +172,23 @@ It never touches `/System` or Apple's own frameworks — only the packs you put 
 `~/.msoa/frameworks` (or pass with `--frameworks`).
 
 All three accept `--dry-run`.
+
+## Versions and releases
+
+The CLI carries no version number. `install.sh` records the release tag it
+installed in `<prefix>/share/msoa/VERSION` and `msoa version` reads it; a plain
+git checkout has no tag, so it reports `dev`. The number lives where it belongs,
+in the GitHub release tag (`v1.2.3`), and nothing is bumped until a release is
+published.
+
+```sh
+msoa --selfupdate             # install the latest release
+msoa --selfupdate --dry-run   # show what would be installed
+```
+
+`--selfupdate` asks GitHub for `releases/latest`, compares that tag with the
+installed one and reinstalls it through the same `install.sh`. When the
+repository has no release yet it falls back to the `main` branch and says so.
 
 ## How translation works
 
