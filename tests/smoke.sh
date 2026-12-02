@@ -568,6 +568,17 @@ check "$s4" "the original pack library is kept as a backup"
 grep -q 'Foo' "$MSOA_TEST_LOG" && s5=1 || s5=0
 check "$s5" "the adapted pack library is re-signed"
 
+# a release tag is downloaded from codeload as <ref>, not refs/heads/<ref>
+tag_http="$work/http-tag"
+mkdir -p "$tag_http"
+cp "$tarball" "$tag_http/v9.9.9"
+( cd "$work/no-checkout" && MSOA_TEST_HTTP="$tag_http" MSOA_REF=v9.9.9 ./install.sh \
+  --prefix "$work/prefix4" ) >"$work/tag-install.log" 2>&1 && tg1=1 || tg1=0
+out=$("$work/prefix4/bin/msoa" version 2>&1)
+contains "$out" "msoa 9.9.9" && tg2=1 || tg2=0
+check "$tg1" "install.sh downloads a release tag"
+check "$tg2" "a tagged download installs with its tag as the version"
+
 # --- self-update ----------------------------------------------------------
 
 cat >"$http/latest" <<'JSON'

@@ -83,6 +83,7 @@ choose somewhere else. The original file is never modified.
 | `msoa history` | Past translations and where their reports live |
 | `msoa frameworks` | Where MSoA looks for replacement frameworks |
 | `msoa --selfupdate` | Install the newest GitHub release (also `msoa self-update`) |
+| `msoa version` | Print the installed version, which is the release tag |
 | `msoa uninstall [--purge]` | Remove MSoA |
 
 ### translate options
@@ -227,8 +228,9 @@ repository has no release yet it falls back to the `main` branch and says so.
    registered with LaunchServices.
 8. **Packaging.** With `--format dmg` — the default when the input is a `.dmg` —
    the translated bundle is rebuilt as `<App>-macOS-<version>.dmg` with
-   `hdiutil create -format UDZO -fs HFS+`, including the conventional
-   `/Applications` symlink, and the image is checked with `hdiutil verify`.
+   `hdiutil create -fs HFS+` (LZFSE `ULFO`, `UDZO` fallback), including the
+   conventional `/Applications` symlink, and the image is checked with
+   `hdiutil verify`.
    With `--replace` the original, higher-version file is deleted only after the
    new artifact exists and verifies, so exactly one artifact is left.
 
@@ -350,12 +352,15 @@ Layout:
 bin/msoa              entry point
 lib/msoa/00-common.sh logging, version math, paths
 lib/msoa/10-detect.sh host detection
+lib/msoa/15-hardware.sh cores, memory, GPU, disk space, worker count
 lib/msoa/20-bundle.sh Info.plist and Mach-O helpers
 lib/msoa/30-dmg.sh    dmg/zip/pkg staging
 lib/msoa/40-inspect.sh analysis, scan, inspect
 lib/msoa/50-translate.sh the pipeline, install, run, revert
 lib/msoa/60-report.sh report files and history
+lib/msoa/70-update.sh update, update-all, sysupdate, app registry
 lib/msoa/90-cli.sh    commands and dispatch
+lib/msoa/macho-minos.pl the Mach-O minos patcher
 data/frameworks.tsv   advisory framework → macOS table
 tests/                stubs and smoke test
 ```

@@ -31,7 +31,7 @@ msoa_field() {
 
 msoa_analyze() {
   local app="${1%/}"
-  local plist exe bi dep macho fw tmpd host
+  local plist exe bi dep macho fw fwmin tmpd host
 
   AN_APP="$app"
   AN_NAME=""
@@ -126,7 +126,8 @@ msoa_analyze() {
             [ -d "/System/Library/PrivateFrameworks/$fw.framework" ]; then
             continue
           fi
-          AN_ADVISORY="${AN_ADVISORY}${fw} (macOS >= $(msoa_framework_min "$fw" 2>/dev/null || printf '?')) is not installed here
+          fwmin=$(msoa_framework_min "$fw" 2>/dev/null)
+          AN_ADVISORY="${AN_ADVISORY}${fw} (macOS >= ${fwmin:-?}) is not installed here
 "
           continue
         fi

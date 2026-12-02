@@ -43,6 +43,28 @@ EOF
     return 0
   fi
 
+  if [ "$topic" = "self-update" ] || [ "$topic" = "selfupdate" ] || [ "$topic" = "version" ]; then
+    cat <<'EOF'
+msoa self-update [--dry-run]        (also: msoa --selfupdate)
+
+Installs the newest published GitHub release of MSoA.
+
+MSoA carries no version number of its own: install.sh writes the release tag it
+installed to <prefix>/share/msoa/VERSION and `msoa version` reads it. A plain git
+checkout has no tag, so it reports "dev". The number is set by the release, not
+by the code.
+
+self-update asks GitHub for releases/latest, compares that tag with the installed
+one and reinstalls it through the same install.sh, so the binary, the libraries
+and VERSION stay in step. When the repository has no release yet it falls back
+to the main branch and says so.
+
+Options:
+  --dry-run, -n          Show which release would be installed, change nothing
+EOF
+    return 0
+  fi
+
   if [ "$topic" = "update" ] || [ "$topic" = "update-all" ] || [ "$topic" = "sysupdate" ]; then
     cat <<'EOF'
 msoa update <app|name> [--dry-run]
@@ -125,16 +147,16 @@ Examples:
   msoa "/Applications/Some App.app" --update   # the same thing
   msoa --update-all                         # every app MSoA has translated
   msoa --sysupdate                          # table + framework packs
+  msoa --selfupdate                         # newest MSoA release
   msoa scan ~/Downloads/SomeApp.dmg
   msoa translate ~/Downloads/SomeApp.dmg
+  msoa translate Old.app --target 10.15.7 --frameworks ~/frameworks
+  msoa translate App.app --format dmg
   msoa run ~/Downloads/SomeApp.dmg
 
 Updates follow the app's own SUFeedURL (Sparkle). An app without a feed is
-reported as such; download its installer and run msoa install instead. All three
-accept --dry-run.
-  msoa translate ~/Downloads/SomeApp-12.dmg --replace
-  msoa translate Old.app --target 10.15.7 --frameworks ~/frameworks
-  msoa translate App.app --format dmg
+reported as such; download its installer and run msoa install instead. update,
+update-all and sysupdate accept --dry-run.
 
 Translation lifts the version gate, rebinds third-party libraries you supply and
 re-signs the bundle. It cannot add APIs that your macOS never had.
@@ -173,6 +195,9 @@ msoa_cmd_doctor() {
 
   msoa_heading "MSoA doctor"
   msoa_field "msoa" "$MSOAg_VERSION"
+  if [ "$MSOAg_VERSION" = "dev" ]; then
+    msoa_note "no release tag installed (msoa --selfupdate installs the latest release)"
+  fi
   msoa_field "root" "$MSOAg_ROOT"
   msoa_field "host" "$(msoa_describe_host)"
 

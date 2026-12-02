@@ -87,12 +87,20 @@ else
     [ -f "$MSOA_TARBALL" ] || die "no such tarball: $MSOA_TARBALL"
     cp "$MSOA_TARBALL" "$work/source.tar.gz" || die "could not read $MSOA_TARBALL"
   else
-    url="https://codeload.github.com/$MSOA_REPO/tar.gz/refs/heads/$MSOA_REF"
     say "Downloading $MSOA_REPO ($MSOA_REF)"
-    if ! curl -fsSL "$url" -o "$work/source.tar.gz"; then
-      url="https://github.com/$MSOA_REPO/archive/refs/heads/$MSOA_REF.tar.gz"
-      curl -fsSL "$url" -o "$work/source.tar.gz" || die "download failed: $url"
-    fi
+    # MSOA_REF may be a branch or a release tag (--selfupdate passes a tag), so
+    # try codeload first (both), then the tag archive, then the branch archive.
+    got=0
+    for url in \
+      "https://codeload.github.com/$MSOA_REPO/tar.gz/$MSOA_REF" \
+      "https://github.com/$MSOA_REPO/archive/refs/tags/$MSOA_REF.tar.gz" \
+      "https://github.com/$MSOA_REPO/archive/refs/heads/$MSOA_REF.tar.gz"; do
+      if curl -fsSL "$url" -o "$work/source.tar.gz"; then
+        got=1
+        break
+      fi
+    done
+    [ "$got" = "1" ] || die "download failed for $MSOA_REPO ($MSOA_REF)"
   fi
   tar -xzf "$work/source.tar.gz" -C "$work" || die "could not unpack the download"
   # A GitHub tarball unpacks to <work>/<Repo>-<ref>/bin/msoa, three levels down.

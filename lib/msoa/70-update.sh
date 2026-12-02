@@ -526,13 +526,14 @@ msoa_cmd_sysupdate() {
           msoa_note "${f#"$dir"/}: macOS $minos -> $host"
           adapted=$((adapted + 1))
           [ -f "$backup" ] && msoa_note "  backup: ${backup#"$dir"/}"
+          # Only a file that changed needs a new signature.
+          if msoa_have codesign; then
+            codesign --force --sign - "$f" >/dev/null 2>&1 ||
+              msoa_warn "${f#"$dir"/}: re-signing failed"
+          fi
           ;;
         *) fine=$((fine + 1)) ;;
       esac
-      if msoa_have codesign; then
-        codesign --force --sign - "$f" >/dev/null 2>&1 ||
-          msoa_warn "${f#"$dir"/}: re-signing failed"
-      fi
     done < <(msoa_macho_candidates "$dir")
   done <<EOF
 $(printf '%s' "$dirs" | tr ':' '\n')

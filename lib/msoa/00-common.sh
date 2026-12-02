@@ -5,7 +5,7 @@
 # Everything in this file must run on the /bin/bash 3.2 that ships with macOS.
 # That means: no associative arrays, no ${var,,}, no mapfile, no [[ -v ]].
 
-MSOAg_VERSION="${MSOAg_VERSION:-0.0.0}"
+MSOAg_VERSION="${MSOAg_VERSION:-dev}"
 MSOAg_STATE_DIR="${MSOAg_STATE_DIR:-$HOME/Library/Application Support/MSoA}"
 MSOAg_DEFAULT_OUTPUT="${MSOAg_DEFAULT_OUTPUT:-$HOME/Applications/MSoA}"
 MSOAg_FW_DIRS="${MSOAg_FW_DIRS:-$HOME/.msoa/frameworks:$MSOAg_ROOT/frameworks}"
