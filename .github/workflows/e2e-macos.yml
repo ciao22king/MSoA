@@ -261,4 +261,3 @@ jobs:
           msoa help translate >/dev/null
           msoa version
           echo "HELP OK"
-EOF
