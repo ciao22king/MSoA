@@ -330,6 +330,22 @@ out=$("$prefix/bin/msoa" scan "$app" 2>&1)
 contains "$out" "needs-translation" && ins4=1 || ins4=0
 check "$ins4" "the installed copy works"
 
+# the curl | bash path: no checkout next to the script, source comes from a
+# tarball, exactly as the GitHub download lays it out (<Repo>-<ref>/bin/msoa)
+tarball="$work/msoa.tar.gz"
+mkdir -p "$work/tarball-src/MSoA-main" "$work/no-checkout"
+cp -R "$root/bin" "$root/lib" "$work/tarball-src/MSoA-main/"
+tar -czf "$tarball" -C "$work/tarball-src" MSoA-main || exit 1
+cp "$root/install.sh" "$work/no-checkout/install.sh"
+( cd "$work/no-checkout" && MSOA_TARBALL="$tarball" ./install.sh --prefix "$work/prefix2" ) \
+  >"$work/tarball.log" 2>&1 && tb1=1 || tb1=0
+check "$tb1" "install.sh installs from a downloaded tarball"
+[ -x "$work/prefix2/bin/msoa" ] && tb2=1 || tb2=0
+check "$tb2" "the tarball install links the binary"
+out=$("$work/prefix2/bin/msoa" version 2>&1)
+contains "$out" "msoa 1.0.0" && tb3=1 || tb3=0
+check "$tb3" "the tarball install runs"
+
 "$prefix/bin/msoa" uninstall >/dev/null 2>&1 && un1=1 || un1=0
 [ -e "$prefix/bin/msoa" ] && un2=0 || un2=1
 check "$un1" "uninstall runs"

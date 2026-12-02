@@ -95,7 +95,8 @@ else
     fi
   fi
   tar -xzf "$work/source.tar.gz" -C "$work" || die "could not unpack the download"
-  src=$(find "$work" -maxdepth 2 -type f -path '*/bin/msoa' 2>/dev/null | head -n 1)
+  # A GitHub tarball unpacks to <work>/<Repo>-<ref>/bin/msoa, three levels down.
+  src=$(find "$work" -maxdepth 3 -type f -path '*/bin/msoa' 2>/dev/null | head -n 1)
   [ -n "$src" ] || die "the download does not look like MSoA (bin/msoa is missing)"
   src=$(cd -P "$(dirname "$src")/.." && pwd)
 fi
