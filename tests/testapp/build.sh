@@ -22,8 +22,7 @@ cat > "$WORK/missing.c" <<'EOF'
 #include <stdio.h>
 void msoa_missing_probe(void) { (void)0; }
 EOF
-clang -dynamiclib -arch arm64 -arch x86_64 \
-  -mmacosx-version-min=26.0 \
+clang -dynamiclib -mmacosx-version-min=26.0 \
   "$WORK/missing.c" -o "$MISSING_DIR/libmissing.dylib"
 install_name_tool -id "$MISSING_DIR/libmissing.dylib" "$MISSING_DIR/libmissing.dylib"
 
@@ -41,7 +40,7 @@ EOF
 
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS"
-clang -arch arm64 -arch x86_64 -mmacosx-version-min=26.0 \
+clang -mmacosx-version-min=26.0 \
   "$WORK/main.c" -L"$MISSING_DIR" -lmissing \
   -o "$OUT/Contents/MacOS/FutureApp"
 
