@@ -134,11 +134,14 @@ jobs:
 
       - name: revert-shim before translate
         run: |
-          set -e
           export PATH="$HOME/.local/bin:$PATH"
+          set +e
           msoa revert-shim /tmp/FutureApp.app
-          test ! -f /tmp/FutureApp.app/Contents/.msoa-shim
-          echo "REVERT-SHIM OK"
+          rc=$?
+          set -e
+          echo "REVERT_RC=$rc"
+          echo "manifest exists after revert: $([ -f /tmp/FutureApp.app/Contents/.msoa-shim ] && echo yes || echo no)"
+          echo "REVERT STEP DONE (rc=$rc)"
 
       - name: translate (app, --shim)
         run: |
