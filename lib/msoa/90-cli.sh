@@ -40,6 +40,34 @@ EOF
     return 0
   fi
 
+  if [ "$topic" = "update" ] || [ "$topic" = "update-all" ] || [ "$topic" = "sysupdate" ]; then
+    cat <<'EOF'
+msoa update <app|name> [--dry-run]
+msoa update-all [--dry-run]
+msoa sysupdate [--dry-run]
+
+update takes an installed app — a path, a name ("Some App") or a bundle id —
+reads its SUFeedURL (Sparkle), picks the newest release whose minimum macOS this
+Mac satisfies, translates it and swaps it in place. The new build is prepared
+beside the old one and only moved in after it verifies, so a failed update
+leaves the installed app untouched. msoa "/Applications/Some App.app" --update
+is the same command. An app with no feed is reported as such.
+
+update-all does the same for every app MSoA recorded (see: msoa history),
+continues past failures and prints a summary.
+
+sysupdate refreshes the framework compatibility table from the MSoA repository,
+then lowers the deployment target of every library in the framework packs
+(~/.msoa/frameworks by default) that asks for a newer macOS. Originals are kept
+as *.msoa-orig and the adapted copies are signed ad-hoc. Apple's own frameworks
+and /System are never touched.
+
+Options:
+  --dry-run, -n          Show what would happen, download and change nothing
+EOF
+    return 0
+  fi
+
   cat <<'EOF'
 msoa - More Support of Apps
 
@@ -58,6 +86,10 @@ Commands:
   install <input>            One command: translate, optimise for this Mac,
                              install into /Applications, drop the installer
   run <input>                Translate, optimise, then launch
+  update <app|name>          Update an app to its newest usable version
+  update-all                 Update every app MSoA has translated
+  sysupdate                  Refresh the compatibility table and adapt the
+                             framework packs to this macOS
   revert <app>               Undo a translation (restores the original Info.plists)
   history                    Past translations and their reports
   frameworks                 Where MSoA looks for replacement frameworks
@@ -86,9 +118,17 @@ translate options:
 
 Examples:
   msoa install ~/Downloads/SomeApp-12.dmg   # usually the only one you need
+  msoa --update "Some App"                  # newest version, translated
+  msoa "/Applications/Some App.app" --update   # the same thing
+  msoa --update-all                         # every app MSoA has translated
+  msoa --sysupdate                          # table + framework packs
   msoa scan ~/Downloads/SomeApp.dmg
   msoa translate ~/Downloads/SomeApp.dmg
   msoa run ~/Downloads/SomeApp.dmg
+
+Updates follow the app's own SUFeedURL (Sparkle). An app without a feed is
+reported as such; download its installer and run msoa install instead. All three
+accept --dry-run.
   msoa translate ~/Downloads/SomeApp-12.dmg --replace
   msoa translate Old.app --target 10.15.7 --frameworks ~/frameworks
   msoa translate App.app --format dmg
@@ -258,10 +298,25 @@ msoa_cmd_uninstall() {
 }
 
 msoa_main() {
-  local cmd="${1:-help}"
+  local cmd="${1:-help}" _msoa_arg
   [ $# -gt 0 ] && shift
 
   trap 'msoa_cleanup_run' EXIT INT TERM
+
+  # "msoa SomeApp.app --update" means the same as "msoa --update SomeApp.app".
+  case "$cmd" in
+    -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
+      scan | inspect | translate | patch | install | run | revert | history | \
+      frameworks | self-update | update | uninstall) ;;
+    *)
+      for _msoa_arg in "$@"; do
+        if [ "$_msoa_arg" = "--update" ]; then
+          msoa_cmd_update "$cmd" "$@"
+          return $?
+        fi
+      done
+      ;;
+  esac
 
   case "$cmd" in
     version | --version | -V | info) msoa_cmd_version "$@" ;;
@@ -274,6 +329,9 @@ msoa_main() {
     translate | patch) msoa_cmd_translate "$@" ;;
     install) msoa_cmd_install "$@" ;;
     run) msoa_cmd_run "$@" ;;
+    update | --update) msoa_cmd_update "$@" ;;
+    update-all | --update-all) msoa_cmd_update_all "$@" ;;
+    sysupdate | --sysupdate) msoa_cmd_sysupdate "$@" ;;
     revert) msoa_cmd_revert "$@" ;;
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;

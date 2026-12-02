@@ -210,8 +210,18 @@ msoa_dep_framework_name() {
   esac
 }
 
+# The table `msoa sysupdate` refreshes wins over the one shipped with MSoA.
+msoa_framework_table() {
+  if [ -r "$MSOAg_STATE_DIR/frameworks.tsv" ]; then
+    printf '%s\n' "$MSOAg_STATE_DIR/frameworks.tsv"
+    return 0
+  fi
+  printf '%s\n' "$MSOAg_DATA/frameworks.tsv"
+}
+
 msoa_framework_min() { # <FrameworkName> — advisory minimum macOS from the table
-  local table="$MSOAg_DATA/frameworks.tsv" fw minv note
+  local table fw minv note
+  table=$(msoa_framework_table)
   [ -r "$table" ] || return 0
   while IFS='	' read -r fw minv note; do
     case "$fw" in '' | '#'*) continue ;; esac

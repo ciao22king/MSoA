@@ -595,6 +595,9 @@ msoa_translate() {
     msoa_register_app "$dest_app"
   fi
   MSOAg_LAST_FORMAT="$format"
+  if [ "$format" = "app" ]; then
+    msoa_registry_record "$MSOAg_LAST_OUTPUT"
+  fi
 
   if [ "$MSOAg_OPT_REPLACE" = "1" ]; then
     if [ "$can_replace" = "1" ]; then
@@ -615,7 +618,7 @@ msoa_translate() {
   msoa_field "format" "$MSOAg_LAST_FORMAT"
   msoa_field "target" "macOS $target"
   msoa_field "workers" "$MSOAg_JOBS"
-  if [ "$MSOAg_OPT_OPTIMIZE" = "1" ]; then
+  if [ "$MSOAg_OPT_OPTIMIZE" = "1" ] && [ "$MSOAg_THINNED" -gt 0 ]; then
     msoa_field "optimised" "$MSOAg_THINNED payload(s) thinned to $(msoa_host_arch)"
   fi
   [ -n "$MSOAg_LAST_REPORT" ] && msoa_field "report" "$MSOAg_LAST_REPORT"
@@ -627,14 +630,16 @@ msoa_translate() {
     msoa_say "  One command does the whole job:  msoa install <input>"
     msoa_say "  (lowers the gates, optimises for this Mac, installs, drops the installer)"
   fi
-  msoa_say "  Launch it with:  open \"$MSOAg_LAST_OUTPUT\""
+  if [ "$MSOAg_COMMAND" != "update" ]; then
+    msoa_say "  Launch it with:  open \"$MSOAg_LAST_OUTPUT\""
+  fi
   if [ -n "$MSOAg_UNRESOLVED" ]; then
     msoa_say "  It may still fail to launch: unresolved libraries are listed above."
   elif [ "$verdict" = "ready" ] || [ "$verdict" = "needs-translation" ]; then
     msoa_say "  If it crashes anyway, this Mac is missing an API the app uses."
     msoa_say "  That is a hard limit of translation, not a bug: run msoa inspect for details."
   fi
-  if [ "$format" = "app" ]; then
+  if [ "$format" = "app" ] && [ "$MSOAg_COMMAND" != "update" ]; then
     msoa_say "  Undo the changes with:  msoa revert \"$MSOAg_LAST_OUTPUT\""
   fi
   return 0

@@ -76,6 +76,9 @@ choose somewhere else. The original file is never modified.
 | `msoa translate <input>` | Produce a translated copy |
 | `msoa install <input>` | **The whole job in one command**: lower the gates, optimise for this Mac, install into `/Applications`, drop the installer (`--keep-source` keeps it) |
 | `msoa run <input>` | Translate, optimise for this Mac and launch |
+| `msoa update <app\|name>` | Update an app to its newest version this macOS can run (also `msoa App.app --update`) |
+| `msoa update-all` | The same for every app MSoA has translated |
+| `msoa sysupdate` | Refresh the compatibility table and adapt the framework packs to this macOS |
 | `msoa revert <app>` | Undo a translation, restoring the original `Info.plist` files |
 | `msoa history` | Past translations and where their reports live |
 | `msoa frameworks` | Where MSoA looks for replacement frameworks |
@@ -136,6 +139,39 @@ for system paths, for the output itself, and for anything that contains the
 output. It never runs with `--no-sign`, or when the translated bundle fails
 `codesign --verify`: in that case the original stays and MSoA says why.
 `--keep-source` turns replacement off again.
+
+## Updating apps and packs
+
+Three commands keep a translated library current once it is installed.
+
+```sh
+msoa --update "Some App"              # newest version, translated, in place
+msoa "/Applications/Some App.app" --update   # the same thing
+msoa --update-all                     # every app MSoA has translated
+msoa --sysupdate                      # table + framework packs
+```
+
+`update` reads the app's own `SUFeedURL` (Sparkle, which most Mac apps publish),
+takes the **highest release whose `sparkle:minimumSystemVersion` this macOS
+satisfies**, downloads it, translates it and swaps it in. Releases that ask for
+a newer macOS are skipped rather than half-translated. The new build is prepared
+beside the old one and only moved into place after it verifies, so a failed
+update leaves the installed app untouched. An app without a feed is reported as
+such — MSoA does not guess where a download lives; download it and run
+`msoa install`.
+`update-all` walks the registry at `~/Library/Application Support/MSoA/apps.tsv`
+(everything `install`/`translate` has produced, plus bundles still carrying a
+`.msoa-manifest`), continues past an app that fails, and ends with a summary.
+
+`sysupdate` refreshes the framework compatibility table from the MSoA repository
+and then walks the framework packs: every library whose deployment target
+(`minos`) is newer than this macOS gets its gate lowered with the same patcher
+`translate` uses, a backup `*.msoa-orig`, and an ad-hoc signature so the copy
+still loads. Libraries without a slice for this Mac are reported, not patched.
+It never touches `/System` or Apple's own frameworks — only the packs you put in
+`~/.msoa/frameworks` (or pass with `--frameworks`).
+
+All three accept `--dry-run`.
 
 ## How translation works
 

@@ -21,6 +21,7 @@ export MSOA_ALLOW_UNSUPPORTED=1
 export MSOA_OS_VERSION="10.15.7"
 export MSOA_ARCH="x86_64"
 export MSOA_STATE_DIR="$work/state"
+export MSOAg_STATE_DIR="$work/state"
 export MSOA_TEST_LOG="$work/toolcalls.log"
 export MSOA_HW_MODEL="MacBookPro18,3"
 export MSOA_HW_CHIP="Apple M1 Pro"
@@ -410,6 +411,146 @@ printf 'fake dmg\n' >"$dmg_nosign"
 "$MSOA" translate "$dmg_nosign" --output "$work/nosign" --no-sign --replace >/dev/null 2>&1
 [ -f "$dmg_nosign" ] && d9=1 || d9=0
 check "$d9" "--no-sign refuses to delete the original"
+
+# --- update / update-all / sysupdate --------------------------------------
+
+http="$work/http"
+mkdir -p "$http" "$work/upd-src" "$work/upd-payload"
+cp -R "$app" "$work/upd-src/MyApp.app"
+"$MSOA_PLISTBUDDY" -c "Add :SUFeedURL string https://example.com/appcast.xml" \
+  "$work/upd-src/MyApp.app/Contents/Info.plist" >/dev/null 2>&1
+
+"$MSOA" install "$work/upd-src/MyApp.app" --output "$work/upd" --no-optimize >/dev/null 2>&1
+installed="$work/upd/MyApp.app"
+msoa_installed_ok=0
+[ -f "$installed/Contents/Info.plist" ] && msoa_installed_ok=1
+check "$msoa_installed_ok" "the app to update is installed"
+
+# a newer build this Mac can run, and a newer one that needs macOS 26
+cat >"$http/appcast.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <item>
+      <title>Version 3.0</title>
+      <sparkle:shortVersionString>3.0</sparkle:shortVersionString>
+      <sparkle:version>300</sparkle:version>
+      <sparkle:minimumSystemVersion>10.13</sparkle:minimumSystemVersion>
+      <enclosure url="https://example.com/MyApp-3.0.dmg" length="1024"
+                 type="application/octet-stream"/>
+    </item>
+    <item>
+      <title>Version 9.0</title>
+      <sparkle:shortVersionString>9.0</sparkle:shortVersionString>
+      <sparkle:version>900</sparkle:version>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://example.com/MyApp-9.0.dmg" length="1024"
+                 type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+XML
+
+cp -R "$app" "$work/upd-payload/MyApp.app"
+"$MSOA_PLISTBUDDY" -c "Add :SUFeedURL string https://example.com/appcast.xml" \
+  "$work/upd-payload/MyApp.app/Contents/Info.plist" >/dev/null 2>&1
+"$MSOA_PLISTBUDDY" -c "Set :CFBundleShortVersionString 3.0" \
+  "$work/upd-payload/MyApp.app/Contents/Info.plist" >/dev/null 2>&1
+"$MSOA_PLISTBUDDY" -c "Set :CFBundleVersion 300" \
+  "$work/upd-payload/MyApp.app/Contents/Info.plist" >/dev/null 2>&1
+printf 'fake dmg\n' >"$http/MyApp-3.0.dmg"
+
+out=$(MSOA_TEST_HTTP="$http" MSOA_TEST_DMG_PAYLOAD="$work/upd-payload" \
+  "$MSOA" --update "$installed" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && u1=1 || u1=0
+check "$u1" "--update runs"
+
+contains "$out" "3.0" && u2=1 || u2=0
+check "$u2" "--update reports the version it installed"
+
+upnew=$("$MSOA_PLISTBUDDY" -c "Print :CFBundleShortVersionString" \
+  "$installed/Contents/Info.plist" 2>/dev/null)
+[ "$upnew" = "3.0" ] && u3=1 || u3=0
+check "$u3" "the installed app is replaced by the new version (got: ${upnew:-none})"
+
+[ -e "$installed.msoa-previous" ] && u4=0 || u4=1
+check "$u4" "the previous build is cleaned up after the swap"
+
+grep -q 'MyApp-9.0.dmg' "$MSOA_TEST_LOG" && u5=0 || u5=1
+check "$u5" "a release that needs a newer macOS is not downloaded"
+
+out=$(MSOA_TEST_HTTP="$http" MSOA_TEST_DMG_PAYLOAD="$work/upd-payload" \
+  "$MSOA" --update "$installed" 2>&1)
+rc=$?
+contains "$out" "already up to date" && u6=1 || u6=0
+[ "$rc" -eq 0 ] && u7=1 || u7=0
+check "$u6" "a second update reports it is already current"
+check "$u7" "being current is not an error"
+
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" --update MyApp 2>&1)
+contains "$out" "up to date" && u8=1 || u8=0
+check "$u8" "--update also accepts the app's name"
+
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" "$installed" --update 2>&1)
+contains "$out" "up to date" && u9=1 || u9=0
+check "$u9" "the trailing form (msoa App.app --update) works"
+
+mkdir -p "$work/nofeed"
+cp -R "$app" "$work/nofeed/NoFeed.app"
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" --update "$work/nofeed/NoFeed.app" 2>&1)
+rc=$?
+contains "$out" "no update feed" && u10=1 || u10=0
+[ "$rc" -ne 0 ] && u11=1 || u11=0
+check "$u10" "an app without SUFeedURL is reported honestly"
+check "$u11" "an app without a feed fails instead of pretending"
+
+out=$(MSOA_TEST_HTTP="$http" MSOA_TEST_DMG_PAYLOAD="$work/upd-payload" \
+  "$MSOA" --update-all 2>&1)
+rc=$?
+contains "$out" "up to date" && u12=1 || u12=0
+[ "$rc" -eq 0 ] && u13=1 || u13=0
+check "$u12" "--update-all checks every recorded app"
+check "$u13" "--update-all succeeds when every app is current"
+
+# a feed may advertise a build the payload does not carry: swapping it in would
+# update forever, so the downloaded copy is compared before the swap
+perl -pi -e 's{<sparkle:version>300<}{<sparkle:version>999<}' "$http/appcast.xml"
+out=$(MSOA_TEST_HTTP="$http" MSOA_TEST_DMG_PAYLOAD="$work/upd-payload" \
+  "$MSOA" --update "$installed" 2>&1)
+contains "$out" "already up to date" && u14=1 || u14=0
+upbuild=$("$MSOA_PLISTBUDDY" -c "Print :CFBundleVersion" \
+  "$installed/Contents/Info.plist" 2>/dev/null)
+[ "$upbuild" = "300" ] && u15=1 || u15=0
+check "$u14" "a feed build higher than the payload does not loop the update"
+check "$u15" "the ghost build is not installed over the real one (got: ${upbuild:-none})"
+
+# sysupdate: refresh the table and lower the packs' deployment target
+pack="$work/pack"
+mkdir -p "$pack/Foo.framework/Versions/A"
+cp "$app/Contents/MacOS/MyApp" "$pack/Foo.framework/Versions/A/Foo"
+chmod +x "$pack/Foo.framework/Versions/A/Foo"
+printf '# Framework\tMinimum macOS\tWhat it is\nFoo\t10.13\tA test framework\n' >"$http/frameworks.tsv"
+: >"$MSOA_TEST_LOG"
+
+out=$(MSOA_TEST_HTTP="$http" MSOAg_FW_DIRS="$pack" "$MSOA" --sysupdate 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && s1=1 || s1=0
+check "$s1" "--sysupdate runs"
+
+[ -f "$MSOA_STATE_DIR/frameworks.tsv" ] && s2=1 || s2=0
+check "$s2" "the framework table is refreshed"
+
+sminos=$(python3 -c 'import struct,sys; print(struct.unpack("<I", open(sys.argv[1],"rb").read()[44:48])[0])' \
+  "$pack/Foo.framework/Versions/A/Foo" 2>/dev/null)
+[ "$sminos" = "$((10 << 16))" ] && s3=0 || s3=1
+check "$s3" "the pack library is adapted to this macOS (minos now: ${sminos:-none})"
+
+[ -f "$pack/Foo.framework/Versions/A/Foo.msoa-orig" ] && s4=1 || s4=0
+check "$s4" "the original pack library is kept as a backup"
+
+grep -q 'Foo' "$MSOA_TEST_LOG" && s5=1 || s5=0
+check "$s5" "the adapted pack library is re-signed"
 
 # --- summary --------------------------------------------------------------
 
