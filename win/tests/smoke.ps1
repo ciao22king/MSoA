@@ -85,13 +85,30 @@ function Write-Section {
   Write-Host ('== {0} ==' -f $Name)
 }
 
+# Invoke-ShellScript — run a PowerShell script in a child shell and keep its
+# stderr as text. Windows PowerShell turns a native command's stderr into a
+# terminating error while $ErrorActionPreference is Stop, so the preference is
+# relaxed for the call itself; the child's exit code is read right after it.
+function Invoke-ShellScript {
+  param([string]$ScriptPath, [string[]]$Arguments = @())
+
+  $shell = (Get-Process -Id $PID).Path
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $text = & $shell -NoProfile -ExecutionPolicy Bypass -File $ScriptPath @Arguments 2>&1 | Out-String -Width 4096
+    $code = $LASTEXITCODE
+  }
+  finally {
+    $ErrorActionPreference = $previous
+  }
+  return [pscustomobject]@{ Output = $text; Code = $code }
+}
+
 function Invoke-MsoaChild {
   param([string[]]$CliArguments = @())
 
-  $shell = (Get-Process -Id $PID).Path
-  $output = & $shell -NoProfile -ExecutionPolicy Bypass -File $script:EntryScript @CliArguments 2>&1 | Out-String -Width 4096
-  $code = $LASTEXITCODE
-  return [pscustomobject]@{ Output = $output; Code = $code }
+  return (Invoke-ShellScript -ScriptPath $script:EntryScript -Arguments $CliArguments)
 }
 
 function Get-HostOutput {
@@ -610,25 +627,22 @@ CheckMatch 'and says what is wrong' 'cannot find' ($missing.Output + $missing.Ou
 Write-Section 'installer'
 
 $installer = Join-Path (Split-Path -Parent $script:PortRoot) 'install.ps1'
-$shell = (Get-Process -Id $PID).Path
 $dryPrefix = Join-Path $work 'prefix-dry'
-$dryOut = & $shell -NoProfile -ExecutionPolicy Bypass -File $installer -Prefix $dryPrefix -DryRun -NoPath 2>&1 | Out-String -Width 4096
-$dryCode = $LASTEXITCODE
-Check 'install.ps1 -DryRun exits 0' ($dryCode -eq 0) $dryOut
+$dry = Invoke-ShellScript -ScriptPath $installer -Arguments @('-Prefix', $dryPrefix, '-DryRun', '-NoPath')
+Check 'install.ps1 -DryRun exits 0' ($dry.Code -eq 0) $dry.Output
 Check 'install.ps1 -DryRun writes nothing' (-not (Test-Path -LiteralPath $dryPrefix))
 
 $prefix = Join-Path $work 'prefix'
-$installOut = & $shell -NoProfile -ExecutionPolicy Bypass -File $installer -Prefix $prefix -NoPath 2>&1 | Out-String -Width 4096
-$installCode = $LASTEXITCODE
-Check 'install.ps1 exits 0' ($installCode -eq 0) $installOut
+$installed = Invoke-ShellScript -ScriptPath $installer -Arguments @('-Prefix', $prefix, '-NoPath')
+Check 'install.ps1 exits 0' ($installed.Code -eq 0) $installed.Output
 $shareDir = Join-Path (Join-Path $prefix 'share') 'msoa'
 $installedScript = Join-Path (Join-Path $shareDir 'bin') 'msoa.ps1'
 Check 'the scripts are installed' (Test-Path -LiteralPath $installedScript)
 Check 'the data table is installed' (Test-Path -LiteralPath (Join-Path (Join-Path $shareDir 'data') 'win-builds.tsv'))
 Check 'the version file is installed' (Test-Path -LiteralPath (Join-Path $shareDir 'VERSION'))
 if (Test-Path -LiteralPath $installedScript) {
-  $installedOut = & $shell -NoProfile -ExecutionPolicy Bypass -File $installedScript version 2>&1 | Out-String -Width 4096
-  Check 'the installed copy runs' ([bool]($installedOut -match 'More Support of Apps')) $installedOut
+  $installedRun = Invoke-ShellScript -ScriptPath $installedScript -Arguments @('version')
+  Check 'the installed copy runs' ([bool]($installedRun.Output -match 'More Support of Apps')) $installedRun.Output
 }
 
 # ---------------------------------------------------------------------------
