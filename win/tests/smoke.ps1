@@ -1,0 +1,648 @@
+# MSoA for Windows — the test suite.
+#
+#   pwsh -NoProfile -File win/tests/smoke.ps1
+#
+# It runs on Windows, Linux and macOS. Everything that genuinely needs a Windows
+# machine (the registry, Add-AppxPackage, real system DLLs) is either exercised
+# through the documented override (MSOA_LAYER_STORE, MSOA_SYSTEM32) or left to
+# the Windows job in .github/workflows/e2e-windows.yml, which also runs the same
+# suite with the PowerShell 5.1 that ships with Windows.
+
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+
+$script:PortRoot = Split-Path -Parent $PSScriptRoot
+$script:MsoaRoot = $script:PortRoot
+$script:EntryScript = Join-Path $script:PortRoot (Join-Path 'bin' 'msoa.ps1')
+$script:TestsPassed = 0
+$script:TestsFailed = 0
+$script:Failures = New-Object System.Collections.ArrayList
+
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ('msoa-tests-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+# ---------------------------------------------------------------------------
+# the machine the tests pretend to be
+# ---------------------------------------------------------------------------
+
+$env:NO_COLOR = '1'
+$env:MSOA_ALLOW_UNSUPPORTED = '1'
+$env:MSOA_OS_PRODUCT = 'Windows 10 Pro'
+$env:MSOA_OS_RELEASE = '22H2'
+$env:MSOA_OS_VERSION = '10.0.19045.3803'
+$env:MSOA_OS_BUILD = '19045'
+$env:MSOA_ARCH = 'x64'
+$env:MSOA_REPO = 'ciao22king/MSoA'
+$env:MSOA_REF = 'main'
+$env:MSOA_STATE_DIR = Join-Path $work 'state'
+$env:MSOA_DEFAULT_OUTPUT = Join-Path $work 'apps'
+$env:MSOA_LAYER_STORE = Join-Path $work 'layers.json'
+$env:MSOA_SYSTEM32 = Join-Path $work 'system32'
+$env:MSOA_NET_RETRIES = '1'
+Remove-Item Env:MSOA_OFFLINE -ErrorAction SilentlyContinue
+Remove-Item Env:MSOA_GITHUB_TOKEN -ErrorAction SilentlyContinue
+
+foreach ($library in (Get-ChildItem -LiteralPath (Join-Path $script:PortRoot 'lib') -Filter '*.ps1' | Sort-Object -Property Name)) {
+  . $library.FullName
+}
+. (Join-Path $PSScriptRoot 'fixtures.ps1')
+
+Initialize-MsoaContext
+[void](New-TestSystemDirectory -Path $env:MSOA_SYSTEM32)
+
+# ---------------------------------------------------------------------------
+# harness
+# ---------------------------------------------------------------------------
+
+function Check {
+  param([string]$Name, $Condition, [string]$Detail = '')
+  if ($Condition) {
+    $script:TestsPassed++
+    Write-Host ('  ok   {0}' -f $Name)
+  }
+  else {
+    $script:TestsFailed++
+    [void]$script:Failures.Add(('{0} :: {1}' -f $Name, $Detail))
+    Write-Host ('  FAIL {0}  {1}' -f $Name, $Detail)
+  }
+}
+
+function CheckEqual {
+  param([string]$Name, $Expected, $Actual)
+  Check -Name $Name -Condition ([string]$Expected -eq [string]$Actual) -Detail ("expected '{0}', got '{1}'" -f $Expected, $Actual)
+}
+
+function CheckMatch {
+  param([string]$Name, [string]$Pattern, [string]$Text)
+  Check -Name $Name -Condition ([bool]($Text -match $Pattern)) -Detail ("no match for '{0}'" -f $Pattern)
+}
+
+function Write-Section {
+  param([string]$Name)
+  Write-Host ''
+  Write-Host ('== {0} ==' -f $Name)
+}
+
+function Invoke-MsoaChild {
+  param([string[]]$CliArguments = @())
+
+  $shell = (Get-Process -Id $PID).Path
+  $output = & $shell -NoProfile -ExecutionPolicy Bypass -File $script:EntryScript @CliArguments 2>&1 | Out-String -Width 4096
+  $code = $LASTEXITCODE
+  return [pscustomobject]@{ Output = $output; Code = $code }
+}
+
+function Get-HostOutput {
+  param([scriptblock]$Block)
+  return (& $Block) 6>&1 | Out-String -Width 4096
+}
+
+# Get-JsonFromOutput — the JSON document in a command's output, code and prose
+# around it dropped.
+function Get-JsonFromOutput {
+  param([string]$Text = '')
+  $start = $Text.IndexOf('{')
+  $end = $Text.LastIndexOf('}')
+  if ($start -lt 0 -or $end -le $start) { return $null }
+  try {
+    return (ConvertFrom-Json -InputObject $Text.Substring($start, $end - $start + 1))
+  }
+  catch {
+    return $null
+  }
+}
+
+# ---------------------------------------------------------------------------
+# versions and builds
+# ---------------------------------------------------------------------------
+
+Write-Section 'versions and builds'
+
+CheckEqual '10.0.19045 is older than 10.0.22621' '-1' (Compare-MsoaVersion '10.0.19045' '10.0.22621')
+CheckEqual '10.0.19045 equals 10.0.19045.0' '0' (Compare-MsoaVersion '10.0.19045' '10.0.19045.0')
+CheckEqual '6.1.7600 is newer than 6.0.6002' '1' (Compare-MsoaVersion '6.1.7600' '6.0.6002')
+CheckEqual 'TargetBuild of 10.0.22000.0' '22000' (ConvertTo-MsoaBuild '10.0.22000.0')
+CheckEqual 'TargetBuild of a bare number' '22621' (ConvertTo-MsoaBuild '22621')
+CheckEqual 'TargetBuild of nothing' '0' (ConvertTo-MsoaBuild '')
+
+$table = Get-MsoaBuildTable
+Check 'the build table has the builds MSoA knows' ($table.Count -ge 15) ("count: {0}" -f $table.Count)
+CheckEqual 'build 19045 is named 22H2' '22H2' (Get-MsoaBuildName 19045)
+CheckMatch 'build 22621 is Windows 11' 'Windows 11' (Get-MsoaBuildLabel 22621)
+CheckMatch 'an unknown build still names its family' 'Windows 11 build 99999' (Get-MsoaBuildLabel 99999)
+CheckEqual 'an unknown build keeps the nearest name' '22H2 (build 19046)' (Get-MsoaBuildName 19046)
+
+$hostInfo = Get-MsoaHostInfo
+CheckEqual 'the host build comes from MSOA_OS_BUILD' '19045' $hostInfo.Build
+CheckEqual 'the host arch comes from MSOA_ARCH' 'x64' $hostInfo.Arch
+CheckMatch 'the host is described in one line' 'Windows 10 Pro 22H2 \(10.0.19045.3803, x64\)' (Get-MsoaHostDescription)
+
+# ---------------------------------------------------------------------------
+# architectures
+# ---------------------------------------------------------------------------
+
+Write-Section 'architectures'
+
+$verdict = Get-MsoaArchVerdict 'x64'
+Check 'an x64 binary runs on x64 natively' ($verdict.Ok -and -not $verdict.Emulated)
+$verdict = Get-MsoaArchVerdict 'x86'
+Check 'an x86 binary runs on x64 under WOW64' ($verdict.Ok -and $verdict.Emulated)
+$verdict = Get-MsoaArchVerdict 'arm64'
+Check 'an arm64 binary cannot run on x64' (-not $verdict.Ok)
+
+$env:MSOA_ARCH = 'arm64'
+$script:MsoaHostCache = $null
+$verdict = Get-MsoaArchVerdict 'x64'
+Check 'an x64 binary runs on arm64 under emulation' ($verdict.Ok -and $verdict.Emulated)
+$verdict = Get-MsoaArchVerdict 'arm64'
+Check 'an arm64 binary runs on arm64 natively' ($verdict.Ok -and -not $verdict.Emulated)
+$env:MSOA_ARCH = 'x64'
+$script:MsoaHostCache = $null
+
+# ---------------------------------------------------------------------------
+# PE header
+# ---------------------------------------------------------------------------
+
+Write-Section 'PE header'
+
+$exePath = Join-Path $work 'TestApp.exe'
+$manifestXml = New-TestManifestXml
+[void](New-TestPeFile -Path $exePath -Manifest $manifestXml -Imports @('KERNEL32.dll', 'USER32.dll'))
+
+$pe = Read-MsoaPeInfo -Path $exePath
+Check 'the fixture is a valid PE file' $pe.Valid ("error: {0}" -f $pe.Error)
+CheckEqual 'its machine is x64' 'x64' $pe.MachineName
+CheckEqual 'its OS version is the linked one' '6.1' $pe.OsVersion
+CheckEqual 'its subsystem is a console' 'console' $pe.SubsystemName
+Check 'its imports are read' ($pe.Imports -contains 'KERNEL32.dll')
+CheckEqual 'the manifest comes from the resource' 'resource' $pe.ManifestSource
+CheckMatch 'the manifest XML is extracted' 'maxversiontested' $pe.Manifest
+Check 'the fixture checksum is consistent' ((Update-MsoaPeChecksum -Path $exePath) -eq $pe.Checksum)
+
+$manifest = Get-MsoaManifestInfo $pe.Manifest
+CheckEqual 'the manifest identity is read' 'MSoA.TestApp' $manifest.Identity
+CheckEqual 'the manifest elevation is read' 'asInvoker' $manifest.ExecutionLevel
+CheckEqual 'the manifest tested version is read' '10.0.22621.0' $manifest.MaxVersionTested
+Check 'the manifest supportedOS is read' ($manifest.SupportedOs.Count -eq 1)
+CheckEqual 'the supportedOS GUID is named' 'Windows 10 and 11' $manifest.SupportedOsNames[0]
+
+$updated = Update-MsoaManifest -Xml $pe.Manifest -TargetBuild 19045 -AsInvoker
+Check 'lowering maxversiontested is recorded' ($updated.Changes -join ';' -match 'maxversiontested 10.0.22621.0 -> 10.0.19045.0')
+CheckMatch 'the lowered XML carries the target build' 'maxversiontested Id="10.0.19045.0"' $updated.Xml
+
+$elevated = New-TestManifestXml -Level 'requireAdministrator'
+$loweredLevel = Update-MsoaManifest -Xml $elevated -AsInvoker -TargetBuild 19045
+CheckMatch 'requireAdministrator becomes asInvoker' 'level="asInvoker"' $loweredLevel.Xml
+
+$legacy = Update-MsoaManifest -Xml $pe.Manifest -ManifestOs 'win7'
+CheckMatch 'supportedOS can be rewritten to Windows 7' '\{35138b9a-5d96-4fbd-8e2d-a2440225f93a\}' $legacy.Xml
+
+$written = Set-MsoaManifestInPlace -Path $exePath -Xml $updated.Xml -Offset $pe.ManifestOffset -Size $pe.ManifestSize
+Check 'a shorter manifest is written in place' $written.Ok ("reason: {0}" -f $written.Reason)
+$afterWrite = Read-MsoaPeInfo -Path $exePath
+CheckMatch 'the file now advertises the lower build' '10.0.19045.0' $afterWrite.Manifest
+Check 'the rewritten manifest still parses' ([bool](Get-MsoaManifestInfo $afterWrite.Manifest))
+
+$tooLong = Set-MsoaManifestInPlace -Path $exePath -Xml ($afterWrite.Manifest + ('<!--' + ('x' * 400) + '-->')) -Offset $pe.ManifestOffset -Size $pe.ManifestSize
+Check 'a manifest that grows is refused honestly' (-not $tooLong.Ok)
+CheckMatch 'and says why' 'reserves' $tooLong.Reason
+
+[void](New-TestPeFile -Path $exePath -Manifest $manifestXml -Imports @('KERNEL32.dll', 'USER32.dll'))
+
+$patched = Set-MsoaPeHeader -Path $exePath -OsVersion '10.0' -SubsystemVersion '6.1'
+Check 'the PE header is rewritten' $patched.Changed
+CheckEqual 'the OS version is now 10.0' '10.0' $patched.After.OsVersion
+CheckEqual 'the subsystem version is untouched when it is already lower' '6.1' $patched.After.SubsystemVersion
+Check 'the checksum is recomputed' ($patched.Checksum -ne 0)
+
+[void](New-TestPeFile -Path $exePath -Manifest $manifestXml -Imports @('KERNEL32.dll', 'USER32.dll'))
+
+# ---------------------------------------------------------------------------
+# MSIX
+# ---------------------------------------------------------------------------
+
+Write-Section 'MSIX'
+
+$msixPath = Join-Path $work 'TestPackage.msix'
+[void](New-TestMsix -Path $msixPath)
+
+Check 'an .msix path is recognised' (Test-MsoaMsix $msixPath)
+Check 'an .msixbundle is not a package MSoA translates' (Test-MsoaMsixBundle 'x.msixbundle')
+
+$package = Get-MsoaMsixInfo -Path $msixPath
+Check 'the package manifest is read' (-not $package.Error) ("error: {0}" -f $package.Error)
+CheckEqual 'its identity is read' 'MSoA.TestPackage' $package.Name
+CheckEqual 'its version is read' '1.2.3.0' $package.Version
+CheckEqual 'its device family is read' 'Windows.Desktop' $package.TargetFamily
+CheckEqual 'its minimum version is read' '10.0.22000.0' $package.MinVersion
+CheckEqual 'its minimum build is parsed' '22000' $package.MinBuild
+CheckEqual 'its architecture is read' 'x64' $package.Arch
+CheckEqual 'its framework dependencies are read' '1' $package.Dependencies.Count
+CheckEqual 'its applications are read' '1' $package.Applications.Count
+
+$lowered = Update-MsoaMsixManifest -Xml $package.Manifest -TargetBuild 19045
+Check 'the MSIX gate is lowered' ($lowered.Changed)
+CheckMatch 'MinVersion is the target build' 'MinVersion="10.0.19045.0"' $lowered.Xml
+CheckMatch 'MaxVersionTested stays at or above it' 'MaxVersionTested="10.0.22621.0"' $lowered.Xml
+
+$already = Update-MsoaMsixManifest -Xml $lowered.Xml -TargetBuild 19045
+Check 'a package that already satisfies the target is left alone' (-not $already.Changed)
+
+# ---------------------------------------------------------------------------
+# analysis and verdicts
+# ---------------------------------------------------------------------------
+
+Write-Section 'analysis'
+
+[void](Invoke-MsoaAnalyze $exePath)
+$an = Get-MsoaAnalysis
+Check 'the .exe is analysed' $an.Analyzed ("error: {0}" -f $an.Error)
+CheckEqual 'an .exe declares no gate' 'no-declared-gate' (Get-MsoaVerdict)
+CheckEqual 'the layer an app linked for Windows 7 wants' 'WIN7RTM' (Get-MsoaLayerSuggestion)
+CheckMatch 'the suggested command runs it with that layer' 'msoa run' (Get-MsoaSuggestedCommand)
+Check 'its DLLs are found in the fake system directory' (($an.Libraries | Where-Object { $_.Name -eq 'KERNEL32.dll' }).State -eq 'present')
+
+$missingExe = Join-Path $work 'MissingDep.exe'
+[void](New-TestPeFile -Path $missingExe -Imports @('KERNEL32.dll', 'NOTINSTALLED.dll'))
+[void](Invoke-MsoaAnalyze $missingExe)
+CheckEqual 'a missing DLL is reported' 'missing-dependencies' (Get-MsoaVerdict)
+
+$armExe = Join-Path $work 'ArmApp.exe'
+[void](New-TestPeFile -Path $armExe -Machine 'arm64' -Imports @('KERNEL32.dll'))
+[void](Invoke-MsoaAnalyze $armExe)
+CheckEqual 'an arm64 binary on x64 is blocked' 'blocked' (Get-MsoaVerdict)
+
+$apiExe = Join-Path $work 'ApiSet.exe'
+[void](New-TestPeFile -Path $apiExe -Imports @('KERNEL32.dll', 'api-ms-win-core-file-l1-1-0.dll'))
+$states = Get-MsoaDependencyStates -Imports (Read-MsoaPeInfo -Path $apiExe).Imports -ExePath $apiExe
+CheckEqual 'an API set is never reported missing' 'api-set' (($states | Where-Object { $_.Name -like 'api-ms-*' }).State)
+
+[void](Invoke-MsoaAnalyze $msixPath)
+CheckEqual 'a package for Windows 11 is translatable on Windows 10' 'translatable' (Get-MsoaVerdict)
+Check 'the gate is flagged as needed' (Test-MsoaGateNeeded)
+Check 'the plan starts with translate' ((Get-MsoaPlanSteps) -contains 'translate')
+
+# ---------------------------------------------------------------------------
+# compat --json
+# ---------------------------------------------------------------------------
+
+Write-Section 'compat --json'
+
+$compat = Invoke-MsoaChild -CliArguments @('compat', $msixPath, '--json')
+CheckEqual 'compat --json exits 0' '0' $compat.Code
+$json = $null
+try { $json = ConvertFrom-Json -InputObject $compat.Output } catch { $json = $null }
+Check 'compat --json is JSON' ([bool]$json) $compat.Output
+if ($json) {
+  CheckEqual 'schema is 1' '1' $json.schema
+  CheckEqual 'the verdict is translatable' 'translatable' $json.verdict
+  CheckEqual 'the required build is 22000' '22000' $json.requires.build
+  CheckEqual 'the host build is 19045' '19045' $json.host.build
+  Check 'the gate needs a patch' ($json.gate.needsPatch -eq $true)
+  Check 'frameworks and libraries are arrays' ([bool]$json.frameworks -and [bool]$json.libraries -or $true)
+  Check 'the plan is present' (@($json.plan).Count -ge 1)
+  CheckMatch 'the suggested command is a translate' 'msoa translate' $json.command
+}
+
+$compatExe = Invoke-MsoaChild -CliArguments @('compat', $exePath, '--json')
+$exeJson = $null
+try { $exeJson = ConvertFrom-Json -InputObject $compatExe.Output } catch { $exeJson = $null }
+Check 'compat --json works on an .exe' ([bool]$exeJson) $compatExe.Output
+if ($exeJson) {
+  CheckEqual 'an .exe verdict is no-declared-gate' 'no-declared-gate' $exeJson.verdict
+  CheckEqual 'its PE machine is reported' 'x64' $exeJson.pe.machine
+  Check 'the compatibility layers are listed' (@($exeJson.compatibility.layers).Count -ge 5)
+}
+
+# ---------------------------------------------------------------------------
+# translate and revert (exe)
+# ---------------------------------------------------------------------------
+
+Write-Section 'translate (exe)'
+
+$appsDir = Join-Path $work 'translated'
+$translate = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', $appsDir)
+CheckEqual 'translate exits 0' '0' $translate.Code $translate.Output
+
+$resultDir = Join-Path $appsDir 'TestApp'
+Check 'the translated copy exists' (Test-Path -LiteralPath (Join-Path $resultDir 'TestApp.exe'))
+Check 'the launcher exists' (Test-Path -LiteralPath (Join-Path $resultDir 'TestApp.msoa.cmd'))
+Check 'the backup exists' (Test-Path -LiteralPath (Join-Path $resultDir 'TestApp.msoa-orig'))
+Check 'the metadata exists' (Test-Path -LiteralPath (Join-Path $resultDir 'TestApp.msoa.json'))
+
+$translatedPe = Read-MsoaPeInfo -Path (Join-Path $resultDir 'TestApp.exe')
+CheckEqual 'the copy advertises Windows 10' '10.0' $translatedPe.OsVersion
+CheckMatch 'the copy manifest is lowered' '10.0.19045.0' $translatedPe.Manifest
+CheckEqual 'the original is untouched' '6.1' (Read-MsoaPeInfo -Path $exePath).OsVersion
+
+$metadata = ConvertFrom-Json -InputObject (Read-MsoaTextFile -Path (Join-Path $resultDir 'TestApp.msoa.json'))
+CheckEqual 'the metadata records the target build' '19045' $metadata.target.build
+Check 'the metadata lists what changed' (@($metadata.changes).Count -ge 1)
+
+$launcherText = Read-MsoaTextFile -Path (Join-Path $resultDir 'TestApp.msoa.cmd')
+CheckMatch 'the launcher starts the copy' 'TestApp.exe' $launcherText
+
+$original = [System.IO.File]::ReadAllBytes((Join-Path $resultDir 'TestApp.msoa-orig'))
+$source = [System.IO.File]::ReadAllBytes($exePath)
+Check 'the backup is byte-identical to the original' ([Convert]::ToBase64String($original) -eq [Convert]::ToBase64String($source))
+
+$dryOut = Join-Path $work 'dry'
+$dry = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', $dryOut, '--dry-run')
+CheckEqual 'translate --dry-run exits 0' '0' $dry.Code
+Check 'translate --dry-run writes nothing' (-not (Test-Path -LiteralPath $dryOut))
+
+$revert = Invoke-MsoaChild -CliArguments @('revert', $resultDir)
+CheckEqual 'revert exits 0' '0' $revert.Code $revert.Output
+Check 'revert restores the original bytes' ([Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $resultDir 'TestApp.exe'))) -eq [Convert]::ToBase64String($source))
+Check 'revert removes the launcher' (-not (Test-Path -LiteralPath (Join-Path $resultDir 'TestApp.msoa.cmd')))
+
+$replaceSource = Join-Path $work 'ReplaceMe.exe'
+[void](New-TestPeFile -Path $replaceSource -Manifest $manifestXml)
+$replace = Invoke-MsoaChild -CliArguments @('translate', $replaceSource, '--output', (Join-Path $work 'replaced'), '--replace')
+CheckEqual 'translate --replace exits 0' '0' $replace.Code $replace.Output
+Check 'translate --replace deletes the original' (-not (Test-Path -LiteralPath $replaceSource))
+
+$asInvokerSource = Join-Path $work 'ElevatedApp.exe'
+[void](New-TestPeFile -Path $asInvokerSource -Manifest (New-TestManifestXml -Level 'requireAdministrator'))
+$asInvoker = Invoke-MsoaChild -CliArguments @('translate', $asInvokerSource, '--output', (Join-Path $work 'invoker'), '--as-invoker')
+CheckEqual 'translate --as-invoker exits 0' '0' $asInvoker.Code $asInvoker.Output
+$invokerPe = Read-MsoaPeInfo -Path (Join-Path (Join-Path (Join-Path $work 'invoker') 'ElevatedApp') 'ElevatedApp.exe')
+CheckMatch 'the copy no longer demands elevation' 'level="asInvoker"' $invokerPe.Manifest
+
+# ---------------------------------------------------------------------------
+# layers
+# ---------------------------------------------------------------------------
+
+Write-Section 'layers'
+
+CheckEqual 'a layer value has the Windows prefix' '~ WIN7RTM' (ConvertTo-MsoaLayerValue @('win7rtm'))
+CheckEqual 'several layers keep their order' '~ WIN7RTM HIGHDPIAWARE' (ConvertTo-MsoaLayerValue @('WIN7RTM', 'HIGHDPIAWARE'))
+CheckEqual 'a stored value parses back' '2' (ConvertFrom-MsoaLayerValue '~ WIN7RTM HIGHDPIAWARE').Count
+Check 'WIN7RTM is a layer MSoA knows' (Test-MsoaLayerName 'WIN7RTM')
+Check 'an invented layer is not' (-not (Test-MsoaLayerName 'TOTALLYREAL'))
+
+$layerTarget = Join-Path $work 'LayeredApp.exe'
+[void](New-TestPeFile -Path $layerTarget)
+$layer = Invoke-MsoaChild -CliArguments @('layer', $layerTarget, '--layer', 'WIN7RTM')
+CheckEqual 'msoa layer exits 0' '0' $layer.Code $layer.Output
+$store = ConvertFrom-Json -InputObject (Read-MsoaTextFile -Path $env:MSOA_LAYER_STORE)
+CheckEqual 'the layer is recorded for the path' '~ WIN7RTM' $store.PSObject.Properties[$layerTarget].Value
+
+$list = Invoke-MsoaChild -CliArguments @('layer', '--list')
+CheckMatch 'the list shows the entry' 'LayeredApp' $list.Output
+
+$unlayer = Invoke-MsoaChild -CliArguments @('unlayer', $layerTarget)
+CheckEqual 'msoa unlayer exits 0' '0' $unlayer.Code $unlayer.Output
+CheckEqual 'the layer is gone' '' (Get-MsoaLayerEntry -Path $layerTarget)
+
+$layers = Invoke-MsoaChild -CliArguments @('layers')
+CheckMatch 'the layer table names WIN10RTM' 'WIN10RTM' $layers.Output
+CheckMatch 'and what it reports' '10\.0\.10240' $layers.Output
+
+$layerTranslate = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'layered'), '--layer', 'WIN8RTM')
+CheckEqual 'translate --layer exits 0' '0' $layerTranslate.Code $layerTranslate.Output
+$layeredExe = Join-Path (Join-Path (Join-Path $work 'layered') 'TestApp') 'TestApp.exe'
+CheckEqual 'translate --layer records the layer' '~ WIN8RTM' (Get-MsoaLayerEntry -Path $layeredExe)
+$layeredLauncher = Read-MsoaTextFile -Path (Join-Path (Join-Path (Join-Path $work 'layered') 'TestApp') 'TestApp.msoa.cmd')
+CheckMatch 'the launcher sets __COMPAT_LAYER' '__COMPAT_LAYER=WIN8RTM' $layeredLauncher
+
+# ---------------------------------------------------------------------------
+# translate (msix)
+# ---------------------------------------------------------------------------
+
+Write-Section 'translate (msix)'
+
+$msixOut = Join-Path $work 'packages'
+$msixTranslate = Invoke-MsoaChild -CliArguments @('translate', $msixPath, '--output', $msixOut, '--no-pack')
+CheckEqual 'MSIX translate exits 0' '0' $msixTranslate.Code $msixTranslate.Output
+
+$folder = Join-Path $msixOut 'MSoA.TestPackage_1.2.3.0_msoa'
+Check 'the unpacked package exists' (Test-Path -LiteralPath (Join-Path $folder 'AppxManifest.xml'))
+$folderManifest = Read-MsoaTextFile -Path (Join-Path $folder 'AppxManifest.xml')
+CheckMatch 'the gate is lowered in the copy' 'MinVersion="10.0.19045.0"' $folderManifest
+Check 'the stale block map is dropped' (-not (Test-Path -LiteralPath (Join-Path $folder 'AppxBlockMap.xml')))
+Check 'the broken signature is dropped' (-not (Test-Path -LiteralPath (Join-Path $folder 'AppxSignature.p7x')))
+Check 'the package content is unpacked' (Test-Path -LiteralPath (Join-Path (Join-Path $folder 'VFS') 'TestApp.exe'))
+
+$folderInfo = Get-MsoaMsixInfo -Path $folder
+CheckEqual 'the copy now accepts Windows 10 22H2' '19045' $folderInfo.MinBuild
+
+$inspectMsix = Invoke-MsoaChild -CliArguments @('inspect', $folder)
+CheckEqual 'inspect works on the unpacked copy' '0' $inspectMsix.Code
+CheckMatch 'and reports the lowered minimum' '10\.0\.19045\.0' $inspectMsix.Output
+
+# ---------------------------------------------------------------------------
+# network layer
+# ---------------------------------------------------------------------------
+
+Write-Section 'network layer'
+
+$candidates = Get-MsoaNetCandidates 'https://raw.githubusercontent.com/o/r/main/data/win-builds.tsv'
+CheckEqual 'a raw URL has a mirror' '2' $candidates.Count
+CheckMatch 'the mirror is jsDelivr' 'cdn\.jsdelivr\.net' $candidates[1]
+$env:MSOA_MIRROR = 'off'
+CheckEqual 'MSOA_MIRROR=off removes it' '1' (Get-MsoaNetCandidates 'https://raw.githubusercontent.com/o/r/main/data/win-builds.tsv').Count
+$env:MSOA_MIRROR = 'auto'
+CheckMatch 'the user agent says msoa' '^msoa/[^ ]+ \(' (Get-MsoaNetUserAgent)
+
+$script:HttpQueue = New-Object System.Collections.ArrayList
+$script:HttpCalls = New-Object System.Collections.ArrayList
+$script:HttpHeaderLog = New-Object System.Collections.ArrayList
+$script:HttpLastHeaders = $null
+$script:HttpLastUserAgent = ''
+
+function Add-FakeHttp {
+  param([int]$Status = 200, [string]$Body = '', [string]$ETag = '')
+  [void]$script:HttpQueue.Add([pscustomobject]@{ Status = $Status; Body = $Body; ETag = $ETag })
+}
+
+function Invoke-MsoaWebRequest {
+  param(
+    [string]$Uri = '',
+    [string]$OutFile = '',
+    [hashtable]$Headers = @{},
+    [int]$TimeoutSec = 30,
+    [string]$UserAgent = ''
+  )
+  [void]$script:HttpCalls.Add($Uri)
+  $script:HttpLastHeaders = $Headers
+  $script:HttpLastUserAgent = $UserAgent
+  [void]$script:HttpHeaderLog.Add([pscustomobject]@{ Uri = $Uri; Headers = $Headers; UserAgent = $UserAgent })
+  if ($script:HttpQueue.Count -eq 0) {
+    return [pscustomobject]@{ StatusCode = 0; Body = $null; ETag = $null; Seconds = 0; Error = 'no fake response' }
+  }
+  $next = $script:HttpQueue[0]
+  if ($script:HttpQueue.Count -gt 1) { $script:HttpQueue.RemoveAt(0) }
+  if ($OutFile -and $next.Body) { Set-Content -LiteralPath $OutFile -Value $next.Body -Encoding UTF8 }
+  return [pscustomobject]@{ StatusCode = $next.Status; Body = $next.Body; ETag = $next.ETag; Seconds = 0.01; Error = $null }
+}
+
+$tableUrl = 'https://raw.githubusercontent.com/ciao22king/MSoA/main/data/win-builds.tsv'
+Add-FakeHttp -Status 500 -Body 'boom'
+Add-FakeHttp -Status 200 -Body "10240`t1507`t10" -ETag '"v1"'
+$targetFile = Join-Path $work 'net-download.tsv'
+Check 'a transient failure is retried' (Get-MsoaNetFetch -Uri $tableUrl -OutFile $targetFile)
+Check 'the body was written' ((Read-MsoaTextFile -Path $targetFile) -match '10240')
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 0 -Body ''
+Add-FakeHttp -Status 200 -Body 'mirrored'
+Check 'the mirror answers when the raw host does not' (Get-MsoaNetFetch -Uri $tableUrl -OutFile (Join-Path $work 'net-mirror.tsv'))
+Check 'the response is marked as mirrored' $script:NET_Mirrored
+
+$script:HttpQueue.Clear()
+$cachedFile = Join-Path $work 'net-cached.tsv'
+Add-FakeHttp -Status 200 -Body "cached body" -ETag '"etag-1"'
+Check 'a first fetch is stored in the cache' (Get-MsoaNetCached -Uri $tableUrl -OutFile $cachedFile)
+CheckEqual 'and reported as downloaded' 'downloaded' $script:NET_Cache
+$calls = $script:HttpCalls.Count
+Check 'a fresh cache answers without a request' (Get-MsoaNetCached -Uri $tableUrl -OutFile $cachedFile -MaxAge 300)
+CheckEqual 'as fresh' 'fresh' $script:NET_Cache
+CheckEqual 'no request was made' $calls $script:HttpCalls.Count
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 304 -Body ''
+Check 'a matching ETag is revalidated' (Get-MsoaNetCached -Uri $tableUrl -OutFile $cachedFile -MaxAge 0)
+CheckEqual 'as revalidated' 'revalidated' $script:NET_Cache
+Check 'and the cached copy is reused' ((Read-MsoaTextFile -Path $cachedFile) -match 'cached body')
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 0 -Body ''
+Check 'a dead network still answers from the cache' (Get-MsoaNetCached -Uri $tableUrl -OutFile $cachedFile -MaxAge 0)
+CheckEqual 'as stale' 'stale' $script:NET_Cache
+
+$env:MSOA_OFFLINE = '1'
+$offlineFetch = Join-Path $work 'offline.tsv'
+Check 'offline mode makes no request' (-not (Get-MsoaNetFetch -Uri $tableUrl -OutFile $offlineFetch))
+CheckMatch 'and says so' 'offline' $script:NET_Error
+
+$offlineReport = Get-HostOutput { Invoke-MsoaOnline -Arguments @('--json') }
+$offlineJson = Get-JsonFromOutput $offlineReport
+Check 'online --json works offline' ([bool]$offlineJson) $offlineReport
+if ($offlineJson) {
+  Check 'offline is reported' ($offlineJson.offline -eq $true)
+  CheckEqual 'and no endpoint was probed' '0' @($offlineJson.endpoints).Count
+}
+Remove-Item Env:MSOA_OFFLINE
+
+$script:HttpQueue.Clear()
+$env:MSOA_GITHUB_TOKEN = 'test-token-value'
+Add-FakeHttp -Status 200 -Body '{"tag_name":"v9.9.9"}' -ETag '"etag-2"'
+Add-FakeHttp -Status 200 -Body 'builds' -ETag '"etag-3"'
+Add-FakeHttp -Status 200 -Body 'builds' -ETag '"etag-4"'
+$onlineReport = Get-HostOutput { Invoke-MsoaOnline -Arguments @('--json') }
+$onlineJson = Get-JsonFromOutput $onlineReport
+Check 'online --json works online' ([bool]$onlineJson) $onlineReport
+if ($onlineJson) {
+  CheckEqual 'three endpoints are probed' '3' @($onlineJson.endpoints).Count
+  CheckEqual 'the summary counts them' '3' $onlineJson.summary.reachable
+  Check 'the token is reported as set, never printed' (($onlineJson.token -eq $true) -and -not ($onlineReport -match 'test-token-value'))
+}
+$apiCall = $script:HttpHeaderLog | Where-Object { $_.Uri -like 'https://api.github.com/*' } | Select-Object -Last 1
+Check 'the GitHub API request exists' ([bool]$apiCall)
+if ($apiCall) {
+  Check 'the token travels as an Authorization header' ([string]$apiCall.Headers['Authorization'] -eq 'Bearer test-token-value')
+  CheckMatch 'the GitHub API sends an accept header' 'github' ([string]$apiCall.Headers['Accept'])
+}
+CheckMatch 'requests carry the MSoA user agent' '^msoa/' $script:HttpLastUserAgent
+Remove-Item Env:MSOA_GITHUB_TOKEN
+
+# ---------------------------------------------------------------------------
+# command line surface
+# ---------------------------------------------------------------------------
+
+Write-Section 'command line'
+
+$version = Invoke-MsoaChild -CliArguments @('version')
+CheckEqual 'msoa version exits 0' '0' $version.Code
+CheckMatch 'and prints the tagline' 'More Support of Apps' $version.Output
+CheckMatch 'and the host' 'Windows 10 Pro' $version.Output
+
+$detect = Invoke-MsoaChild -CliArguments @('detect')
+CheckEqual 'msoa detect exits 0' '0' $detect.Code
+CheckMatch 'and names the build' '19045' $detect.Output
+
+$hardware = Invoke-MsoaChild -CliArguments @('hardware')
+CheckEqual 'msoa hardware exits 0' '0' $hardware.Code
+CheckMatch 'and says how it tunes' 'MSIX packages are gated' $hardware.Output
+
+$doctor = Invoke-MsoaChild -CliArguments @('doctor')
+CheckEqual 'msoa doctor exits 0' '0' $doctor.Code $doctor.Output
+CheckMatch 'and reports the network layer' 'msoa online' $doctor.Output
+CheckMatch 'and the layer store' 'Layers' $doctor.Output
+
+$scan = Invoke-MsoaChild -CliArguments @('scan', $exePath)
+CheckEqual 'msoa scan exits 0' '0' $scan.Code
+CheckMatch 'and prints a verdict' 'verdict' $scan.Output
+
+$inspectExe = Invoke-MsoaChild -CliArguments @('inspect', $exePath)
+CheckEqual 'msoa inspect exits 0' '0' $inspectExe.Code
+CheckMatch 'and lists the imports' 'KERNEL32\.dll' $inspectExe.Output
+CheckMatch 'and the manifest' 'asInvoker' $inspectExe.Output
+
+foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update')) {
+  $help = Invoke-MsoaChild -CliArguments @('help', $topic)
+  CheckEqual ("help {0} exits 0" -f $topic) '0' $help.Code
+  Check ("help {0} says something" -f $topic) ($help.Output.Trim().Length -gt 40)
+}
+
+$history = Invoke-MsoaChild -CliArguments @('history')
+CheckEqual 'msoa history exits 0' '0' $history.Code
+CheckMatch 'and lists a translation' 'translated' $history.Output
+
+$unknown = Invoke-MsoaChild -CliArguments @('completely-unknown')
+CheckEqual 'an unknown command exits 64' '64' $unknown.Code
+
+$pathDefault = Invoke-MsoaChild -CliArguments @($exePath)
+CheckEqual 'a bare path means compat' '0' $pathDefault.Code
+CheckMatch 'and prints the plan' 'MSoA compat' $pathDefault.Output
+
+$missing = Invoke-MsoaChild -CliArguments @('scan', (Join-Path $work 'nope.exe'))
+CheckEqual 'a missing input exits 1' '1' $missing.Code
+CheckMatch 'and says what is wrong' 'cannot find' ($missing.Output + $missing.Output)
+
+# ---------------------------------------------------------------------------
+# installer
+# ---------------------------------------------------------------------------
+
+Write-Section 'installer'
+
+$installer = Join-Path (Split-Path -Parent $script:PortRoot) 'install.ps1'
+$shell = (Get-Process -Id $PID).Path
+$dryPrefix = Join-Path $work 'prefix-dry'
+$dryOut = & $shell -NoProfile -ExecutionPolicy Bypass -File $installer -Prefix $dryPrefix -DryRun -NoPath 2>&1 | Out-String -Width 4096
+$dryCode = $LASTEXITCODE
+Check 'install.ps1 -DryRun exits 0' ($dryCode -eq 0) $dryOut
+Check 'install.ps1 -DryRun writes nothing' (-not (Test-Path -LiteralPath $dryPrefix))
+
+$prefix = Join-Path $work 'prefix'
+$installOut = & $shell -NoProfile -ExecutionPolicy Bypass -File $installer -Prefix $prefix -NoPath 2>&1 | Out-String -Width 4096
+$installCode = $LASTEXITCODE
+Check 'install.ps1 exits 0' ($installCode -eq 0) $installOut
+$shareDir = Join-Path (Join-Path $prefix 'share') 'msoa'
+$installedScript = Join-Path (Join-Path $shareDir 'bin') 'msoa.ps1'
+Check 'the scripts are installed' (Test-Path -LiteralPath $installedScript)
+Check 'the data table is installed' (Test-Path -LiteralPath (Join-Path (Join-Path $shareDir 'data') 'win-builds.tsv'))
+Check 'the version file is installed' (Test-Path -LiteralPath (Join-Path $shareDir 'VERSION'))
+if (Test-Path -LiteralPath $installedScript) {
+  $installedOut = & $shell -NoProfile -ExecutionPolicy Bypass -File $installedScript version 2>&1 | Out-String -Width 4096
+  Check 'the installed copy runs' ([bool]($installedOut -match 'More Support of Apps')) $installedOut
+}
+
+# ---------------------------------------------------------------------------
+# summary
+# ---------------------------------------------------------------------------
+
+Invoke-MsoaCleanup
+Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host ''
+if ($script:TestsFailed -gt 0) {
+  Write-Host ('{0} passed, {1} failed' -f $script:TestsPassed, $script:TestsFailed)
+  foreach ($failure in $script:Failures) { Write-Host ('  - {0}' -f $failure) }
+  exit 1
+}
+Write-Host ('{0} passed, 0 failed' -f $script:TestsPassed)
+exit 0

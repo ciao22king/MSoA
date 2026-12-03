@@ -1,0 +1,180 @@
+name: MSoA End-to-End Tests (Windows 10 and 11)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Windows Port Tests (Linux, PowerShell 7)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+
+      - name: Run the Windows port test suite
+        shell: pwsh
+        run: ./win/tests/smoke.ps1
+
+  e2e-test:
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2022, windows-latest ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+
+      - name: Install MSoA for Windows
+        shell: pwsh
+        run: |
+          ./install.ps1 -Prefix "$env:RUNNER_TEMP\MSoA" -NoPath
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed" }
+
+      - name: Run the test suite (PowerShell 7)
+        shell: pwsh
+        run: ./win/tests/smoke.ps1
+
+      - name: Run the test suite (Windows PowerShell 5.1)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File win\tests\smoke.ps1
+
+      - name: detect, hardware and doctor
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          & $msoa version
+          & $msoa detect
+          & $msoa hardware
+          & $msoa doctor
+          if ($LASTEXITCODE -ne 0) { throw "doctor reported a problem" }
+
+      - name: inspect a real Windows binary
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          $exe = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          & $msoa inspect $exe
+          & $msoa compat $exe --json | Set-Content -Path inspect.json -Encoding utf8
+          $json = Get-Content inspect.json -Raw | ConvertFrom-Json
+          Write-Host "verdict: $($json.verdict), machine: $($json.pe.machine), manifest: $($json.manifest.source)"
+          if ($json.schema -ne 1) { throw "unexpected schema" }
+          if ($json.pe.machine -ne 'x64') { throw "expected an x64 binary" }
+          if (@('ready', 'translatable', 'missing-dependencies', 'blocked', 'no-declared-gate') -notcontains $json.verdict) {
+            throw "unexpected verdict: $($json.verdict)"
+          }
+
+      - name: translate a real binary, then revert it
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          $source = "$env:RUNNER_TEMP\source.exe"
+          Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" $source
+          $before = (Get-FileHash $source -Algorithm SHA256).Hash
+          & $msoa translate $source --output "$env:RUNNER_TEMP\translated" --force
+          if ($LASTEXITCODE -ne 0) { throw "translate failed" }
+          $copy = "$env:RUNNER_TEMP\translated\source\source.exe"
+          if (-not (Test-Path $copy)) { throw "the translated copy is missing" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\translated\source\source.msoa-orig")) { throw "the backup is missing" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\translated\source\source.msoa.json")) { throw "the metadata is missing" }
+          & $msoa compat $copy --json | Set-Content -Path recompat.json -Encoding utf8
+          $json = Get-Content recompat.json -Raw | ConvertFrom-Json
+          if ($json.pe.osVersion -notmatch '^10\.0$') { throw "the copy still advertises Windows $($json.pe.osVersion)" }
+          & $msoa revert "$env:RUNNER_TEMP\translated\source"
+          if ($LASTEXITCODE -ne 0) { throw "revert failed" }
+          $after = (Get-FileHash $copy -Algorithm SHA256).Hash
+          if ($before -ne $after) { throw "revert did not restore the original bytes" }
+
+      - name: layer writes the per-user registry entry, unlayer removes it
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          $target = "$env:RUNNER_TEMP\layer-test\cmd.exe"
+          New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+          Copy-Item "$env:SystemRoot\System32\cmd.exe" $target
+          & $msoa layer $target --layer WIN7RTM
+          if ($LASTEXITCODE -ne 0) { throw "msoa layer failed" }
+          $key = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+          $value = (Get-Item $key).GetValue($target)
+          Write-Host "registry value: $value"
+          if ($value -notmatch 'WIN7RTM') { throw "the layer is not in the registry" }
+          & $msoa layer --list
+          & $msoa unlayer $target
+          if ($LASTEXITCODE -ne 0) { throw "msoa unlayer failed" }
+          $remaining = (Get-Item $key).GetValue($target)
+          if ($remaining) { throw "the layer is still in the registry: $remaining" }
+
+      - name: run an app under a compatibility layer
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          & $msoa run "$env:SystemRoot\System32\cmd.exe" --layer WIN7RTM --wait -- /c exit 3
+          Write-Host "exit code: $LASTEXITCODE"
+          if ($LASTEXITCODE -ne 3) { throw "msoa run did not return the child's exit code" }
+
+      - name: translate a package that asks for a newer Windows
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          . ./win/tests/fixtures.ps1
+          $msix = "$env:RUNNER_TEMP\TestPackage.msix"
+          [void](New-TestMsix -Path $msix -MinVersion '10.0.99999.0' -MaxTested '10.0.99999.0')
+          & $msoa compat $msix --json | Set-Content -Path msix.json -Encoding utf8
+          $json = Get-Content msix.json -Raw | ConvertFrom-Json
+          Write-Host "verdict: $($json.verdict), requires build $($json.requires.build)"
+          if ($json.verdict -ne 'translatable') { throw "expected translatable, got $($json.verdict)" }
+          & $msoa translate $msix --output "$env:RUNNER_TEMP\packages" --no-pack
+          if ($LASTEXITCODE -ne 0) { throw "package translate failed" }
+          $folder = "$env:RUNNER_TEMP\packages\MSoA.TestPackage_1.2.3.0_msoa"
+          $manifest = Get-Content "$folder\AppxManifest.xml" -Raw
+          $minimum = [regex]::Match($manifest, 'MinVersion="10\.0\.(\d+)\.0"').Groups[1].Value
+          $hostBuild = (Get-CimInstance -ClassName Win32_OperatingSystem).BuildNumber
+          Write-Host "lowered to build $minimum on a build $hostBuild PC"
+          if (-not $minimum) { throw "the gate was not lowered" }
+          if ([int]$minimum -gt [int]$hostBuild) { throw "the copy still asks for a newer Windows" }
+          if (Test-Path "$folder\AppxSignature.p7x") { throw "the stale signature was kept" }
+          if (Test-Path "$folder\AppxBlockMap.xml") { throw "the stale block map was kept" }
+          & $msoa inspect $folder | Select-String '10\.0\.'
+
+      - name: online report (real network) and offline mode
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          & $msoa online
+          & $msoa online --json | Set-Content -Path online.json -Encoding utf8
+          $json = Get-Content online.json -Raw | ConvertFrom-Json
+          Write-Host "reachable: $($json.summary.reachable), failed: $($json.summary.failed)"
+          if ($json.schema -ne 1) { throw "unexpected schema" }
+          if (@($json.endpoints).Count -lt 3) { throw "expected three endpoints" }
+          if (-not $json.userAgent.StartsWith('msoa/')) { throw "unexpected user agent: $($json.userAgent)" }
+          $env:MSOA_OFFLINE = '1'
+          & $msoa online --json | Set-Content -Path offline.json -Encoding utf8
+          $offline = Get-Content offline.json -Raw | ConvertFrom-Json
+          if ($offline.offline -ne $true) { throw "offline mode was not reported" }
+          if (@($offline.endpoints).Count -ne 0) { throw "offline mode made a request" }
+          Remove-Item Env:MSOA_OFFLINE
+          & $msoa doctor | Select-String 'msoa online'
+
+      - name: self-update --dry-run
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          & $msoa self-update --dry-run
+          if ($LASTEXITCODE -ne 0) { throw "self-update --dry-run failed" }
+
+      - name: help covers every command
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update')) {
+            & $msoa help $topic | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "help $topic failed" }
+          }
+          & $msoa layers | Out-Null
+          & $msoa history | Out-Null
+          Write-Host 'HELP OK'

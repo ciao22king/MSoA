@@ -1,0 +1,25 @@
+# MSoA — Windows build numbers MSoA knows by name.
+#
+# build<TAB>release<TAB>family
+# The family column decides whether a build is reported as Windows 10 or
+# Windows 11; ProductName in the registry still says "Windows 10" on Windows 11,
+# so the build number is the only honest source.
+10240	1507	10
+10586	1511	10
+14393	1607	10
+15063	1703	10
+16299	1709	10
+17134	1803	10
+17763	1809	10
+18362	1903	10
+18363	1909	10
+19041	2004	10
+19042	20H2	10
+19043	21H1	10
+19044	21H2	10
+19045	22H2	10
+22000	21H2	11
+22621	22H2	11
+22631	23H2	11
+26100	24H2	11
+26200	25H2	11

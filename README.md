@@ -1,7 +1,9 @@
 [![Apache License 2.0](https://img.shields.io/badge/Apache%20License%202.0-FFFFFF?logo=apache&logoColor=D22128)](#)
 [![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0)](#)
 [![macOS 10.13+](https://img.shields.io/badge/macOS-10.13%2B-4B4B4B?logo=apple&logoColor=white)](#)
+[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows&logoColor=F1F1F1)](#windows-10-and-11)
 [![Bash 3.2](https://img.shields.io/badge/bash-3.2-4EAA25?logo=gnubash&logoColor=white)](#)
+[![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white)](#windows-10-and-11)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](#)
 [![No root](https://img.shields.io/badge/root-not%20required-success)](#)
 [![CLI](https://img.shields.io/badge/interface-command%20line-blue)](#)
@@ -71,6 +73,10 @@ supports and still run that one app.
 - `clang`, from those same Command Line Tools, only for `msoa shim` / `--shim`.
 - No sudo, no SIP changes, no root access.
 
+On Windows: Windows 10 or Windows 11, x64 or arm64, and nothing else — the port
+is written for the Windows PowerShell 5.1 that ships with the system and uses
+PowerShell 7 when it is there. See [Windows 10 and 11](#windows-10-and-11).
+
 ---
 
 ## Install with curl
@@ -111,6 +117,41 @@ open ~/Applications/MSoA/SomeApp.app
 
 `translate` writes to `~/Applications/MSoA` by default; use `--output DIR` to
 choose somewhere else. The original file is never modified.
+
+## Windows 10 and 11
+
+The same philosophy, applied to the gates Windows actually has, lives in
+[`win/`](win/README.md): a PowerShell port with no dependencies beyond the
+PowerShell that ships with Windows.
+
+```powershell
+irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
+
+msoa compat  ~\Downloads\SomeApp.msix     # what stands between it and this PC
+msoa install ~\Downloads\SomeApp.msix     # lower the package gate, register it
+msoa run "C:\Apps\Old\setup.exe"          # the compatibility layer it expects
+```
+
+Windows has gates MSoA can lower and one it cannot:
+
+| Gate | Can MSoA remove it? | How |
+| --- | --- | --- |
+| MSIX `TargetDeviceFamily MinVersion` | **Yes** — Windows refuses to install below it | `msoa translate` rewrites `AppxManifest.xml` (and says the package is now unsigned) |
+| `.exe` manifest `requestedExecutionLevel` | **Yes** | `msoa translate --as-invoker` |
+| `.exe` manifest `maxversiontested`, PE header versions | **Partly** — informational, read by installers | `msoa translate` lowers them to the target build |
+| An unpackaged `.exe` that checks the Windows version at runtime | **No: it is not declarative** | `msoa run` / `msoa layer` make it see the Windows it expects |
+
+The last row is the interesting one: *"this program requires Windows 11"* is
+decided while the app runs, from the OS itself, so no edit to the file changes
+the answer. What changes it is the compatibility layer Windows already ships —
+the same value *"Run this program in compatibility mode"* writes into
+`HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`.
+`msoa layer` records it, `msoa unlayer` removes it, and `msoa run` applies it to
+a single launch with no registry write at all.
+
+A layer can only report an **older** Windows than the one running. No supported
+mechanism makes an app believe it is on a newer one, so MSoA says "this cannot be
+fixed here" instead of producing something that crashes later.
 
 ## Commands
 
@@ -479,6 +520,12 @@ Apple Silicon and Intel are handled separately: an arm64-only app cannot run on
 an Intel Mac, and an x86_64-only app on Apple Silicon needs Rosetta 2
 (`softwareupdate --install-rosetta`).
 
+The Windows port targets Windows 10 and Windows 11 on x64 and arm64. Its gates
+are different, so its answers are too: an MSIX package's `MinVersion` is a real
+gate and is lowered, an arm64 binary still needs an arm64 PC, and an unpackaged
+`.exe` is reached with a compatibility layer rather than a patch. The details,
+including what each verdict means, are in [win/README.md](win/README.md).
+
 ## Limits — read this before opening an issue
 
 MSoA is honest about what translation can and cannot do.
@@ -522,6 +569,12 @@ The test suite stubs the macOS tools (`hdiutil`, `otool`, `codesign`,
 ./tests/smoke.sh
 ```
 
+The Windows port has its own suite, which runs on Windows, Linux and macOS:
+
+```powershell
+pwsh -NoProfile -File win\tests\smoke.ps1
+```
+
 Layout:
 
 ```
@@ -542,7 +595,13 @@ lib/msoa/80-online.sh online: which endpoint answers, and what it costs
 lib/msoa/90-cli.sh    commands and dispatch
 lib/msoa/macho-minos.pl the Mach-O minos patcher
 data/frameworks.tsv   advisory framework → macOS table
+data/win-builds.tsv   Windows build → release name table (Windows port)
 tests/                stubs and smoke test
+install.ps1           the Windows installer
+win/bin/msoa.ps1      Windows entry point (bin/msoa.cmd is the shim)
+win/lib/              the Windows port, one file per concern
+win/tests/            its suite and the PE/MSIX fixtures it builds
+win/README.md         the Windows port in full
 ```
 
 Everything is Bash 3.2 compatible on purpose: that is the `/bin/bash` shipped
