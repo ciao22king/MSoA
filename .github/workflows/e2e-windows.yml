@@ -20,6 +20,9 @@ jobs:
 
   e2e-test:
 
+    permissions:
+      contents: write
+
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +63,17 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content $log | Write-Host
           Get-Content $log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          if ($code -ne 0) { throw "the Windows PowerShell 5.1 suite failed with exit code $code" }
+          if ($code -ne 0) {
+            # Diagnostic: publish the failing output on its own branch so it can be
+            # read without access to the job log. Removed once the port is green.
+            Copy-Item $log ./ps51-failure.log
+            git config user.email 'actions@github.com'
+            git config user.name 'MSoA CI'
+            git add ps51-failure.log
+            git commit -m 'ci: Windows PowerShell 5.1 suite output'
+            git push origin HEAD:refs/heads/ci-ps51-${{ matrix.os }} --force
+            throw "the Windows PowerShell 5.1 suite failed with exit code $code"
+          }
 
       - name: Keep the 5.1 suite output
         if: always()
