@@ -1,7 +1,8 @@
-name: Diagnose the layer step
+name: Diagnose the Windows steps
 
-# Temporary: reproduces the layer step with a transcript so the failure can be
-# read without access to the job log. Removed once the port is green.
+# Temporary: reproduces the remaining Windows end-to-end steps with a
+# transcript so a failure can be read without access to the job log. Removed
+# once the port is green.
 
 on:
   push:
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  layer:
+  steps:
     permissions:
       contents: write
     strategy:
@@ -21,67 +22,78 @@ jobs:
       - name: Checkout MSoA
         uses: actions/checkout@v4
 
-      - name: Reproduce the layer step
+      - name: Reproduce the end-to-end steps
         shell: pwsh
         run: |
-          $log = "$env:RUNNER_TEMP\layer.log"
-          $failed = $false
+          $log = "$env:RUNNER_TEMP\steps.log"
           Start-Transcript -Path $log | Out-Null
           try {
-            Write-Host "--- environment ---"
-            Write-Host "MSOAG MSOA_LAYER_STORE=[$env:MSOA_LAYER_STORE]"
-            Write-Host "RUNNER_TEMP=$env:RUNNER_TEMP"
             ./install.ps1 -Prefix "$env:RUNNER_TEMP\MSoA" -NoPath
             $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
-            Write-Host "--- version ---"
-            & $msoa version
-            Write-Host "version exit: $LASTEXITCODE"
+            $cmd = "$env:SystemRoot\System32\cmd.exe"
 
-            $target = "$env:RUNNER_TEMP\layer-test\cmd.exe"
-            New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
-            Copy-Item "$env:SystemRoot\System32\cmd.exe" $target
-            Write-Host "--- layer ---"
-            $layerOut = & $msoa layer $target --layer WIN7RTM 2>&1 | Out-String
-            $layerCode = $LASTEXITCODE
-            Write-Host $layerOut
-            Write-Host "layer exit: $layerCode"
+            Write-Host '--- run --wait -- /c exit 3 ---'
+            & $msoa run $cmd --layer WIN7RTM --wait -- /c exit 3
+            Write-Host "run exit: $LASTEXITCODE"
 
-            Write-Host "--- registry, raw ---"
-            $key = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
-            if (Test-Path $key) {
-              (Get-Item $key).GetValueNames() | ForEach-Object { Write-Host "name=[$_]" }
-              $value = (Get-Item $key).GetValue($target)
-              Write-Host "value for target=[$value]"
+            Write-Host '--- run --no-layer --wait -- /c exit 3 ---'
+            & $msoa run $cmd --no-layer --wait -- /c exit 3
+            Write-Host "run (no layer) exit: $LASTEXITCODE"
+
+            Write-Host '--- plain child for comparison ---'
+            & $cmd /c exit 3
+            Write-Host "plain cmd exit: $LASTEXITCODE"
+
+            Write-Host '--- translate a package that asks for a newer Windows ---'
+            . ./win/tests/fixtures.ps1
+            $msix = "$env:RUNNER_TEMP\TestPackage.msix"
+            [void](New-TestMsix -Path $msix -MinVersion '10.0.99999.0' -MaxTested '10.0.99999.0')
+            & $msoa compat $msix --json | Set-Content -Path msix.json -Encoding utf8
+            $json = Get-Content msix.json -Raw | ConvertFrom-Json
+            Write-Host "verdict: $($json.verdict), requires build $($json.requires.build)"
+            & $msoa translate $msix --output "$env:RUNNER_TEMP\packages" --no-pack
+            Write-Host "translate exit: $LASTEXITCODE"
+            Get-ChildItem "$env:RUNNER_TEMP\packages" -Recurse -Depth 1 | ForEach-Object { Write-Host "  $($_.FullName)" }
+
+            Write-Host '--- online (real network) ---'
+            & $msoa online
+            Write-Host "online exit: $LASTEXITCODE"
+            & $msoa online --json | Set-Content -Path online.json -Encoding utf8
+            $online = Get-Content online.json -Raw | ConvertFrom-Json
+            Write-Host "reachable: $($online.summary.reachable), failed: $($online.summary.failed), ua: $($online.userAgent)"
+
+            Write-Host '--- offline mode ---'
+            $env:MSOA_OFFLINE = '1'
+            & $msoa online --json | Set-Content -Path offline.json -Encoding utf8
+            $offline = Get-Content offline.json -Raw | ConvertFrom-Json
+            Write-Host "offline: $($offline.offline), endpoints: $(@($offline.endpoints).Count)"
+            Remove-Item Env:MSOA_OFFLINE -ErrorAction SilentlyContinue
+
+            Write-Host '--- self-update --dry-run ---'
+            & $msoa self-update --dry-run
+            Write-Host "self-update exit: $LASTEXITCODE"
+
+            Write-Host '--- help ---'
+            foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update')) {
+              & $msoa help $topic | Out-Null
+              Write-Host "help $topic exit: $LASTEXITCODE"
             }
-            else {
-              Write-Host "the Layers key does not exist"
-              reg query 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags' /s
-            }
-
-            Write-Host "--- layer --list ---"
-            & $msoa layer --list
-            Write-Host "list exit: $LASTEXITCODE"
-
-            Write-Host "--- unlayer ---"
-            $unlayerOut = & $msoa unlayer $target 2>&1 | Out-String
-            $unlayerCode = $LASTEXITCODE
-            Write-Host $unlayerOut
-            Write-Host "unlayer exit: $unlayerCode"
-            $remaining = (Get-Item $key -ErrorAction SilentlyContinue).GetValue($target)
-            Write-Host "remaining=[$remaining]"
+            & $msoa layers | Out-Null
+            Write-Host "layers exit: $LASTEXITCODE"
+            & $msoa history | Out-Null
+            Write-Host "history exit: $LASTEXITCODE"
           }
           catch {
-            $failed = $true
             Write-Host "ERROR: $_"
             Write-Host $_.ScriptStackTrace
           }
           finally {
             Stop-Transcript | Out-Null
             Get-Content $log | Write-Host
-            Copy-Item $log ./layer-failure.log
+            Copy-Item $log ./steps-failure.log
             git config user.email 'actions@github.com'
             git config user.name 'MSoA CI'
-            git add -f layer-failure.log
-            git commit -m 'ci: layer step transcript'
-            git push origin HEAD:refs/heads/ci-layer-${{ matrix.os }} --force
+            git add -f steps-failure.log
+            git commit -m 'ci: Windows end-to-end step transcript'
+            git push origin HEAD:refs/heads/ci-steps-${{ matrix.os }} --force
           }
