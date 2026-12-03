@@ -1,0 +1,226 @@
+
+== versions and builds ==
+  ok   10.0.19045 is older than 10.0.22621
+  ok   10.0.19045 equals 10.0.19045.0
+  ok   6.1.7600 is newer than 6.0.6002
+  ok   TargetBuild of 10.0.22000.0
+  ok   TargetBuild of a bare number
+  ok   TargetBuild of nothing
+  ok   the build table has the builds MSoA knows
+  ok   build 19045 is named 22H2
+  ok   build 22621 is Windows 11
+  ok   an unknown build still names its family
+  ok   an unknown build keeps the nearest name
+  ok   the host build comes from MSOA_OS_BUILD
+  ok   the host arch comes from MSOA_ARCH
+  ok   the host is described in one line
+
+== architectures ==
+  ok   an x64 binary runs on x64 natively
+  ok   an x86 binary runs on x64 under WOW64
+  ok   an arm64 binary cannot run on x64
+  ok   an x64 binary runs on arm64 under emulation
+  ok   an arm64 binary runs on arm64 natively
+
+== PE header ==
+  ok   the fixture is a valid PE file
+  ok   its machine is x64
+  ok   its OS version is the linked one
+  ok   its subsystem is a console
+  ok   its imports are read
+  ok   the manifest comes from the resource
+  ok   the manifest XML is extracted
+  ok   the fixture checksum is consistent
+  ok   the manifest identity is read
+  ok   the manifest elevation is read
+  ok   the manifest tested version is read
+  ok   the manifest supportedOS is read
+  ok   the supportedOS GUID is named
+  ok   lowering maxversiontested is recorded
+  ok   the lowered XML carries the target build
+  ok   requireAdministrator becomes asInvoker
+  ok   supportedOS can be rewritten to Windows 7
+  ok   a shorter manifest is written in place
+  ok   the file now advertises the lower build
+  ok   the rewritten manifest still parses
+  ok   a manifest that grows is refused honestly
+  ok   and says why
+  ok   the PE header is rewritten
+  ok   the OS version is now 10.0
+  ok   the subsystem version is untouched when it is already lower
+  ok   the checksum is recomputed
+
+== MSIX ==
+  ok   an .msix path is recognised
+  ok   an .msixbundle is not a package MSoA translates
+  ok   the package manifest is read
+  ok   its identity is read
+  ok   its version is read
+  ok   its device family is read
+  ok   its minimum version is read
+  ok   its minimum build is parsed
+  ok   its architecture is read
+  ok   its framework dependencies are read
+  ok   its applications are read
+  ok   the MSIX gate is lowered
+  ok   MinVersion is the target build
+  ok   MaxVersionTested stays at or above it
+  ok   a package that already satisfies the target is left alone
+
+== analysis ==
+  ok   the .exe is analysed
+  ok   an .exe declares no gate
+  ok   the layer an app linked for Windows 7 wants
+  ok   the suggested command runs it with that layer
+  ok   its DLLs are found in the fake system directory
+  ok   a missing DLL is reported
+  ok   an arm64 binary on x64 is blocked
+  ok   an API set is never reported missing
+  ok   a package for Windows 11 is translatable on Windows 10
+  ok   the gate is flagged as needed
+  ok   the plan starts with translate
+
+== compat --json ==
+  ok   compat --json exits 0
+  ok   compat --json is JSON
+  ok   schema is 1
+  ok   the verdict is translatable
+  ok   the required build is 22000
+  ok   the host build is 19045
+  ok   the gate needs a patch
+  ok   frameworks and libraries are arrays
+  ok   the plan is present
+  ok   the suggested command is a translate
+  ok   compat --json works on an .exe
+  ok   an .exe verdict is no-declared-gate
+  ok   its PE machine is reported
+  ok   the compatibility layers are listed
+
+== translate (exe) ==
+  ok   translate exits 0
+  ok   the translated copy exists
+  ok   the launcher exists
+  ok   the backup exists
+  ok   the metadata exists
+  ok   the copy advertises Windows 10
+  ok   the copy manifest is lowered
+  ok   the original is untouched
+  ok   the metadata records the target build
+  ok   the metadata lists what changed
+  ok   the launcher starts the copy
+  ok   the backup is byte-identical to the original
+  ok   translate --dry-run exits 0
+  ok   translate --dry-run writes nothing
+  ok   revert exits 0
+  ok   revert restores the original bytes
+  ok   revert removes the launcher
+  ok   translate --replace exits 0
+  ok   translate --replace deletes the original
+  ok   translate --as-invoker exits 0
+  ok   the copy no longer demands elevation
+
+== layers ==
+  ok   a layer value has the Windows prefix
+  ok   several layers keep their order
+  ok   a stored value parses back
+  ok   WIN7RTM is a layer MSoA knows
+  ok   an invented layer is not
+  ok   msoa layer exits 0
+  ok   the layer is recorded for the path
+  ok   the list shows the entry
+  ok   msoa unlayer exits 0
+  ok   the layer is gone
+  ok   the layer table names WIN10RTM
+  ok   and what it reports
+  ok   translate --layer exits 0
+  ok   translate --layer records the layer
+  ok   the launcher sets __COMPAT_LAYER
+
+== translate (msix) ==
+  ok   MSIX translate exits 0
+  ok   the unpacked package exists
+  ok   the gate is lowered in the copy
+  ok   the stale block map is dropped
+  ok   the broken signature is dropped
+  ok   the package content is unpacked
+  ok   the copy now accepts Windows 10 22H2
+  ok   inspect works on the unpacked copy
+  ok   and reports the lowered minimum
+
+== network layer ==
+  ok   a raw URL has a mirror
+  ok   the mirror is jsDelivr
+  ok   MSOA_MIRROR=off removes it
+  ok   the user agent says msoa
+  ok   a transient failure is retried
+  ok   the body was written
+  ok   the mirror answers when the raw host does not
+  ok   the response is marked as mirrored
+  ok   a first fetch is stored in the cache
+  ok   and reported as downloaded
+  ok   a fresh cache answers without a request
+  ok   as fresh
+  ok   no request was made
+  ok   a matching ETag is revalidated
+  ok   as revalidated
+  ok   and the cached copy is reused
+  ok   a dead network still answers from the cache
+  ok   as stale
+  ok   offline mode makes no request
+  ok   and says so
+  ok   online --json works offline
+  ok   offline is reported
+  ok   and no endpoint was probed
+  ok   online --json works online
+  ok   three endpoints are probed
+  ok   the summary counts them
+  ok   the token is reported as set, never printed
+  ok   the GitHub API request exists
+  ok   the token travels as an Authorization header
+  ok   the GitHub API sends an accept header
+  ok   requests carry the MSoA user agent
+
+== command line ==
+  ok   msoa version exits 0
+  ok   and prints the tagline
+  ok   and the host
+  ok   msoa detect exits 0
+  ok   and names the build
+  ok   msoa hardware exits 0
+  ok   and says how it tunes
+  ok   msoa doctor exits 0
+  ok   and reports the network layer
+  ok   and the layer store
+  ok   msoa scan exits 0
+  ok   and prints a verdict
+  ok   msoa inspect exits 0
+  ok   and lists the imports
+  ok   and the manifest
+  ok   help translate exits 0
+  ok   help translate says something
+  ok   help run exits 0
+  ok   help run says something
+  ok   help layer exits 0
+  ok   help layer says something
+  ok   help compat exits 0
+  ok   help compat says something
+  ok   help online exits 0
+  ok   help online says something
+  ok   help scan exits 0
+  ok   help scan says something
+  ok   help inspect exits 0
+  ok   help inspect says something
+  ok   help self-update exits 0
+  ok   help self-update says something
+  ok   msoa history exits 0
+  ok   and lists a translation
+  ok   an unknown command exits 64
+  ok   a bare path means compat
+  ok   and prints the plan
+powershell.exe : msoa: cannot find C:\Users\runneradmin\AppData\Local\Temp\msoa-tests-9d62b30b\nope.exe
+At D:\a\MSoA\MSoA\win\tests\smoke.ps1:92 char:13
++   $output = & $shell -NoProfile -ExecutionPolicy Bypass -File $script ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (msoa: cannot fi...62b30b\nope.exe:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
