@@ -12,18 +12,25 @@
 
 # MSoA — More Support of Apps
 
-**Run an app that was built for a newer macOS on the macOS you actually have.**
+**Run an app that was built for a newer macOS — or a newer Windows — on the
+system you actually have.**
 
-MSoA is a command line tool for macOS. Point it at a `.app`, `.dmg`, `.zip` or
-`.pkg`, and it produces a copy of the app that can pass the launch gate on your
-system — for example, an app that says *"requires macOS 12"* on a Mac running
-macOS 10.15 Catalina.
+MSoA is a command line tool for macOS and Windows. Point it at a `.app`, `.dmg`,
+`.zip`, `.pkg`, `.exe` or `.msix`, and it produces a copy of the app that can
+pass the launch gate on your system — for example, an app that says *"requires
+macOS 12"* on a Mac running macOS 10.15 Catalina, or *"requires Windows 11"* on a
+PC running Windows 10.
 
-It detects your macOS version automatically, works out what the app really
-needs, lifts the version gate, rebinds third-party libraries you supply,
+It detects your macOS or Windows version automatically, works out what the app
+really needs, lifts the version gate, rebinds third-party libraries you supply,
 re-signs the bundle and tells you honestly when something cannot be fixed.
 
-No virtual machine, no kernel extensions, no sudo.
+On Windows a gate is an MSIX `MinVersion`, an `.exe` manifest, or a version
+check the app makes while it runs; the last one is answered with the
+compatibility layer Windows already ships instead of an edit to the file. The
+Windows commands are in [Windows 10 and 11](#windows-10-and-11).
+
+No virtual machine, no kernel extensions, no sudo, no administrator.
 
 ## Why MSoA, and not "just use a newer macOS"
 
@@ -81,7 +88,9 @@ PowerShell 7 when it is there. No administrator, no Windows SDK (`makeappx` and
 
 ---
 
-## Install with curl
+## Install
+
+On macOS:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/install.sh | bash
@@ -89,6 +98,16 @@ curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/install.sh | b
 
 The installer picks `/usr/local` when it is writable and falls back to
 `~/.local`, links `msoa` into `<prefix>/bin` and prints a `PATH` hint if needed.
+
+On Windows, with the PowerShell that is already there:
+
+```powershell
+irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
+```
+
+It installs into `%LOCALAPPDATA%\MSoA`, puts `msoa.cmd` on the *user* `PATH`,
+needs no administrator and writes nothing outside that prefix and that one
+`PATH` entry (`-NoPath` skips it).
 
 From a checkout:
 
@@ -98,9 +117,22 @@ cd MSoA
 ./install.sh --prefix "$HOME/.local"
 ```
 
-Then:
+or, on Windows:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Then, on macOS:
 
 ```sh
+msoa doctor
+```
+
+and on Windows:
+
+```powershell
+msoa version
 msoa doctor
 ```
 
@@ -119,6 +151,10 @@ open ~/Applications/MSoA/SomeApp.app
 
 `translate` writes to `~/Applications/MSoA` by default; use `--output DIR` to
 choose somewhere else. The original file is never modified.
+
+On Windows the same three steps are `msoa scan`, `msoa compat` and
+`msoa install`, with `msoa run` for an unpackaged `.exe` that checks the
+version while it runs — see [Windows 10 and 11](#windows-10-and-11).
 
 ## Windows 10 and 11
 
@@ -169,6 +205,39 @@ msoa layer  "C:\Apps\Old\setup.exe" --layer WIN7RTM   # every launch
 msoa unlayer "C:\Apps\Old\setup.exe"                 # undo it
 ```
 
+### Commands on Windows
+
+The same habits carry over, with the command names kept identical to the macOS
+side so one manual covers both:
+
+| Command | What it does |
+| --- | --- |
+| `msoa detect` | This PC's Windows version, build, release name, architecture, elevation |
+| `msoa hardware` | CPU, memory, and how translation is tuned for this PC |
+| `msoa doctor` | Check everything MSoA needs, including the layer store and the network |
+| `msoa scan <app>` | Read-only report and a verdict |
+| `msoa inspect <app>` | Full report: PE header, imports, manifest, package identity |
+| `msoa compat <app>` | The plan, item by item, and the command that does it (`--json` for scripts) |
+| `msoa translate <app>` | Produce a copy Windows accepts on this PC |
+| `msoa install <app>` | Translate, then register the result (packages) |
+| `msoa run <app>` | Start it with the compatibility layer it expects, writing nothing |
+| `msoa layer <app> --layer NAME` | Record a per-user layer; `msoa layers` lists them, `msoa unlayer` undoes it |
+| `msoa revert <folder>` | Undo a translation from its `.msoa-orig` backup |
+| `msoa history` | Past translations, their result and what they changed |
+| `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
+| `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
+| `msoa uninstall [--purge]` | Remove MSoA from this user |
+
+Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
+`translate`, `net` and `status` → `online`, `hw` → `hardware`, `info` →
+`version`, and a path as the first word means `compat`: `msoa SomeApp.msix`.
+
+`translate` takes `--target <build|version>` (a build like `19045`, or a full
+version), `--output`, `--as-invoker` for an `.exe` that demands administrator,
+`--manifest-os` for the Windows the app claims it was built for, `--layer` to
+leave a layer on the copy, `--replace`, `--dry-run` and `--no-pack` for an
+MSIX.
+
 The port answers with the same words the macOS side uses — `ready`,
 `translatable`, `missing-dependencies`, `blocked`, `no-declared-gate` — prints
 the same schema-1 JSON from `msoa compat --json`, and checks the same network
@@ -185,7 +254,7 @@ and reverts it byte-for-byte, writes and removes a real registry layer, runs
 [The full Windows documentation](win/README.md) covers the options, the layers,
 the JSON and the troubleshooting table.
 
-## Commands
+## Commands on macOS
 
 | Command | What it does |
 | --- | --- |
@@ -560,7 +629,10 @@ including what each verdict means, are in [win/README.md](win/README.md).
 
 ## Limits — read this before opening an issue
 
-MSoA is honest about what translation can and cannot do.
+MSoA is honest about what translation can and cannot do. These are the macOS
+limits; the Windows ones are different — a newer Windows cannot be simulated, an
+arm64 binary still needs an arm64 PC, and a patched `.exe` stops being signed —
+and are under [Limits in win/README.md](win/README.md#limits).
 
 - **It cannot add APIs your macOS never had.** If an app calls a framework that
   first shipped in macOS 12 (SwiftUI 2, ScreenCaptureKit, Charts, AppIntents…)
@@ -591,6 +663,11 @@ MSoA is honest about what translation can and cannot do.
 | Nothing happens on `open` | Check `msoa history`, read the newest report; try launching from Terminal to see stderr |
 | hdiutil cannot mount the image | Open the `.dmg` in Finder once, or drag the app out and pass the `.app` instead |
 | An update or `sysupdate` says it could not download | `msoa online`: it shows which endpoint failed, whether a mirror answered, and whether GitHub is rate limiting you (`MSOA_GITHUB_TOKEN` lifts that) |
+
+The Windows symptoms — `running scripts is disabled on this system`,
+`Add-AppxPackage failed`, an app still saying it needs a newer Windows, a layer
+that does not apply, a manifest that does not fit — are in the
+[Windows troubleshooting table](win/README.md#troubleshooting).
 
 ## Development
 
@@ -645,6 +722,18 @@ with macOS, so no Homebrew, Python or Node runtime is required.
 msoa uninstall          # keeps your reports
 msoa uninstall --purge  # removes reports too
 ```
+
+On Windows:
+
+```powershell
+msoa uninstall          # keeps your reports
+msoa uninstall --purge  # removes reports too
+```
+
+There is no separate PowerShell uninstall script: `msoa uninstall` is the way,
+and it refuses to run inside a source checkout. It removes the installed scripts
+and the `msoa.cmd` shim, and it leaves compatibility layers alone on purpose —
+`msoa unlayer --all` removes those, because they belong to the apps you keep.
 
 Or without the CLI:
 
