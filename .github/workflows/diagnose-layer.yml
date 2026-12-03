@@ -1,0 +1,87 @@
+name: Diagnose the layer step
+
+# Temporary: reproduces the layer step with a transcript so the failure can be
+# read without access to the job log. Removed once the port is green.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  layer:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2022, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+
+      - name: Reproduce the layer step
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\layer.log"
+          $failed = $false
+          Start-Transcript -Path $log | Out-Null
+          try {
+            Write-Host "--- environment ---"
+            Write-Host "MSOAG MSOA_LAYER_STORE=[$env:MSOA_LAYER_STORE]"
+            Write-Host "RUNNER_TEMP=$env:RUNNER_TEMP"
+            ./install.ps1 -Prefix "$env:RUNNER_TEMP\MSoA" -NoPath
+            $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+            Write-Host "--- version ---"
+            & $msoa version
+            Write-Host "version exit: $LASTEXITCODE"
+
+            $target = "$env:RUNNER_TEMP\layer-test\cmd.exe"
+            New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+            Copy-Item "$env:SystemRoot\System32\cmd.exe" $target
+            Write-Host "--- layer ---"
+            $layerOut = & $msoa layer $target --layer WIN7RTM 2>&1 | Out-String
+            $layerCode = $LASTEXITCODE
+            Write-Host $layerOut
+            Write-Host "layer exit: $layerCode"
+
+            Write-Host "--- registry, raw ---"
+            $key = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+            if (Test-Path $key) {
+              (Get-Item $key).GetValueNames() | ForEach-Object { Write-Host "name=[$_]" }
+              $value = (Get-Item $key).GetValue($target)
+              Write-Host "value for target=[$value]"
+            }
+            else {
+              Write-Host "the Layers key does not exist"
+              reg query 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags' /s
+            }
+
+            Write-Host "--- layer --list ---"
+            & $msoa layer --list
+            Write-Host "list exit: $LASTEXITCODE"
+
+            Write-Host "--- unlayer ---"
+            $unlayerOut = & $msoa unlayer $target 2>&1 | Out-String
+            $unlayerCode = $LASTEXITCODE
+            Write-Host $unlayerOut
+            Write-Host "unlayer exit: $unlayerCode"
+            $remaining = (Get-Item $key -ErrorAction SilentlyContinue).GetValue($target)
+            Write-Host "remaining=[$remaining]"
+          }
+          catch {
+            $failed = $true
+            Write-Host "ERROR: $_"
+            Write-Host $_.ScriptStackTrace
+          }
+          finally {
+            Stop-Transcript | Out-Null
+            Get-Content $log | Write-Host
+            Copy-Item $log ./layer-failure.log
+            git config user.email 'actions@github.com'
+            git config user.name 'MSoA CI'
+            git add -f layer-failure.log
+            git commit -m 'ci: layer step transcript'
+            git push origin HEAD:refs/heads/ci-layer-${{ matrix.os }} --force
+          }
