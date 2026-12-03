@@ -33,15 +33,23 @@ jobs:
             $cmd = "$env:SystemRoot\System32\cmd.exe"
 
             Write-Host '--- run --wait -- /c exit 3 ---'
-            & $msoa run $cmd --layer WIN7RTM --wait -- /c exit 3
+            $out = & $msoa run $cmd --layer WIN7RTM --wait -- /c exit 3 2>&1 | Out-String
+            Write-Host $out
             Write-Host "run exit: $LASTEXITCODE"
 
             Write-Host '--- run --no-layer --wait -- /c exit 3 ---'
-            & $msoa run $cmd --no-layer --wait -- /c exit 3
+            $out = & $msoa run $cmd --no-layer --wait -- /c exit 3 2>&1 | Out-String
+            Write-Host $out
             Write-Host "run (no layer) exit: $LASTEXITCODE"
 
+            Write-Host '--- run without --wait ---'
+            $out = & $msoa run $cmd --no-layer -- /c exit 3 2>&1 | Out-String
+            Write-Host $out
+            Write-Host "run (no wait) exit: $LASTEXITCODE"
+
             Write-Host '--- plain child for comparison ---'
-            & $cmd /c exit 3
+            $out = & $cmd /c exit 3 2>&1 | Out-String
+            Write-Host $out
             Write-Host "plain cmd exit: $LASTEXITCODE"
 
             Write-Host '--- translate a package that asks for a newer Windows ---'
@@ -56,11 +64,20 @@ jobs:
             Get-ChildItem "$env:RUNNER_TEMP\packages" -Recurse -Depth 1 | ForEach-Object { Write-Host "  $($_.FullName)" }
 
             Write-Host '--- online (real network) ---'
-            & $msoa online
+            $out = & $msoa online 2>&1 | Out-String
+            Write-Host $out
             Write-Host "online exit: $LASTEXITCODE"
             & $msoa online --json | Set-Content -Path online.json -Encoding utf8
             $online = Get-Content online.json -Raw | ConvertFrom-Json
             Write-Host "reachable: $($online.summary.reachable), failed: $($online.summary.failed), ua: $($online.userAgent)"
+            foreach ($endpoint in @($online.endpoints)) { Write-Host "endpoint $($endpoint.name) ok=$($endpoint.ok) status=$($endpoint.status) error=$($endpoint.error)" }
+
+            Write-Host '--- raw request from this runner ---'
+            try {
+              $response = Invoke-WebRequest -Uri 'https://github.com' -Method Head -TimeoutSec 20
+              Write-Host "github.com answered $($response.StatusCode)"
+            }
+            catch { Write-Host "raw request failed: $($_.Exception.Message)" }
 
             Write-Host '--- offline mode ---'
             $env:MSOA_OFFLINE = '1'
