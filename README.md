@@ -75,7 +75,9 @@ supports and still run that one app.
 
 On Windows: Windows 10 or Windows 11, x64 or arm64, and nothing else — the port
 is written for the Windows PowerShell 5.1 that ships with the system and uses
-PowerShell 7 when it is there. See [Windows 10 and 11](#windows-10-and-11).
+PowerShell 7 when it is there. No administrator, no Windows SDK (`makeappx` and
+`signtool` are only needed to repack or sign an MSIX yourself). See
+[Windows 10 and 11](#windows-10-and-11) and [win/README.md](win/README.md).
 
 ---
 
@@ -122,15 +124,23 @@ choose somewhere else. The original file is never modified.
 
 The same philosophy, applied to the gates Windows actually has, lives in
 [`win/`](win/README.md): a PowerShell port with no dependencies beyond the
-PowerShell that ships with Windows.
+PowerShell that ships with Windows — 5.1, which is already there, or 7 when it
+is installed.
 
 ```powershell
 irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
 
+msoa detect                               # this PC: build, release, architecture
+msoa scan    ~\Downloads\SomeApp.msix     # can this PC install it?
 msoa compat  ~\Downloads\SomeApp.msix     # what stands between it and this PC
 msoa install ~\Downloads\SomeApp.msix     # lower the package gate, register it
 msoa run "C:\Apps\Old\setup.exe"          # the compatibility layer it expects
 ```
+
+It installs into `%LOCALAPPDATA%\MSoA` (no administrator), puts `msoa.cmd` on
+the user `PATH`, and leaves the system alone: every change is in the app's own
+folder or in one `HKCU` value, and every change has an undo (`msoa revert`,
+`msoa unlayer`).
 
 Windows has gates MSoA can lower and one it cannot:
 
@@ -152,6 +162,28 @@ a single launch with no registry write at all.
 A layer can only report an **older** Windows than the one running. No supported
 mechanism makes an app believe it is on a newer one, so MSoA says "this cannot be
 fixed here" instead of producing something that crashes later.
+
+```powershell
+msoa layers                                       # what each layer reports
+msoa layer  "C:\Apps\Old\setup.exe" --layer WIN7RTM   # every launch
+msoa unlayer "C:\Apps\Old\setup.exe"                 # undo it
+```
+
+The port answers with the same words the macOS side uses — `ready`,
+`translatable`, `missing-dependencies`, `blocked`, `no-declared-gate` — prints
+the same schema-1 JSON from `msoa compat --json`, and checks the same network
+with `msoa online`. Its build table covers Windows 10 1507 (10240) through
+Windows 11 25H2 (26200), and a build number decides whether the PC is reported
+as Windows 10 or Windows 11, because the registry still says "Windows 10" on
+Windows 11.
+
+The port is tested twice: a 206-check suite that runs on Windows, Linux and
+macOS, and an end-to-end job on `windows-2022` and `windows-latest` with both
+PowerShell 7 and Windows PowerShell 5.1, which inspects a real binary, patches
+and reverts it byte-for-byte, writes and removes a real registry layer, runs
+`cmd.exe` under a layer and lowers the gate of a real `.msix` package.
+[The full Windows documentation](win/README.md) covers the options, the layers,
+the JSON and the troubleshooting table.
 
 ## Commands
 

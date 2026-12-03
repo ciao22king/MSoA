@@ -471,11 +471,17 @@ function Invoke-MsoaOnline {
 
   $asJson = $false
   $strict = $false
-  foreach ($argument in $Arguments) {
+  for ($index = 0; $index -lt $Arguments.Count; $index++) {
+    $argument = $Arguments[$index]
     if ($argument -eq '--json') { $asJson = $true; continue }
     if ($argument -eq '--strict') { $strict = $true; continue }
     if ($argument -match '^--timeout=(.+)$') { $env:MSOA_NET_TIMEOUT = $Matches[1]; continue }
-    if ($argument -eq '--timeout') { Stop-Msoa '--timeout needs a value in seconds (--timeout 10)' }
+    if ($argument -eq '--timeout') {
+      if ($index + 1 -ge $Arguments.Count) { Stop-Msoa '--timeout needs a value in seconds (--timeout 10)' }
+      $index++
+      $env:MSOA_NET_TIMEOUT = $Arguments[$index]
+      continue
+    }
     if ($argument -match '^-') {
       Stop-Msoa ("online: unknown option: {0} (see: msoa help online)" -f $argument)
     }

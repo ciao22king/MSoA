@@ -1,16 +1,30 @@
 # MSoA for Windows
 
-The Windows side of MSoA, for **Windows 10 and Windows 11**. It is a PowerShell
-port of the same idea the macOS tool is built on: change the app, never the
-operating system, and say honestly what cannot be fixed.
+The Windows side of MSoA, for **Windows 10 and Windows 11** on x64 and arm64. It
+is a PowerShell port of the same idea the macOS tool is built on: change the app,
+never the operating system, and say honestly what cannot be fixed.
 
-```
+```powershell
 msoa detect
 msoa compat  ~\Downloads\SomeApp.msix
 msoa install ~\Downloads\SomeApp.msix
 ```
 
-No administrator, no system files, no VM.
+No administrator, no system files, no VM. Windows PowerShell 5.1 — the one that
+ships with Windows — is enough; PowerShell 7 is used when it is there.
+
+## Requirements
+
+- Windows 10 or Windows 11, x64 or arm64.
+- PowerShell 5.1 or newer. Nothing else: no module, no runtime, no package
+  manager.
+- Optional, only for repacking or signing an MSIX: `makeappx` and `signtool`
+  from the Windows SDK. Without them `translate` leaves the unpacked package in
+  place and tells you how to register or sign it yourself.
+
+No administrator, no system files, no registry writes outside `HKCU`. The
+compatibility layers it records live in the current user's own key, and every
+change has a command that undoes it.
 
 ## Install
 
@@ -26,14 +40,57 @@ or without a checkout:
 irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
 ```
 
-It installs into `%LOCALAPPDATA%\MSoA` by default (`-Prefix` changes that),
-writes `%LOCALAPPDATA%\MSoA\bin\msoa.cmd` and adds that folder to the *user*
-`PATH`. `-NoPath` skips the `PATH` change, `-DryRun` prints what would happen,
-`-Ref <tag>` installs a release instead of `main` (that tag becomes the version
-`msoa version` reports).
+It installs into `%LOCALAPPDATA%\MSoA` by default and writes:
 
-The port needs nothing that Windows does not ship: Windows PowerShell 5.1 is
-enough, and PowerShell 7 is used when it is installed.
+```
+<prefix>\share\msoa\bin\msoa.ps1     the entry point
+<prefix>\share\msoa\lib\*.ps1        the commands
+<prefix>\share\msoa\data\            the Windows build table
+<prefix>\share\msoa\VERSION          the release tag this install came from
+<prefix>\bin\msoa.cmd                the shim on your PATH
+```
+
+`msoa.cmd` runs `pwsh.exe` when it finds one and falls back to
+`powershell.exe`, so the same shim works on a clean Windows 10 and on a machine
+with PowerShell 7.
+
+| Installer option | What it does |
+| --- | --- |
+| `-Prefix <dir>` | Install somewhere other than `%LOCALAPPDATA%\MSoA` |
+| `-Ref <tag>` | Install a release instead of `main` (that tag becomes `msoa version`) |
+| `-NoPath` | Do not add `<prefix>\bin` to the *user* `PATH` |
+| `-DryRun` | Print what would happen, write nothing |
+| `-Force` | Accepted, and unused: a fresh install replaces the previous copy anyway |
+
+`MSOA_PREFIX` and `MSOA_REF` set the same two things for `irm | iex`, where there
+is no way to pass parameters.
+
+Then:
+
+```powershell
+msoa version
+msoa doctor
+```
+
+## Quick start
+
+```powershell
+# 1. What does this package actually ask for?
+msoa scan ~\Downloads\SomeApp.msix
+
+# 2. The plan behind that verdict, and the command that carries it out
+msoa compat ~\Downloads\SomeApp.msix
+
+# 3. Translate it for this PC, then register the result
+msoa install ~\Downloads\SomeApp.msix
+
+# An unpackaged .exe that refuses this Windows: no file edit can help,
+# the compatibility layer can.
+msoa run "C:\Apps\Old\setup.exe"
+```
+
+`translate` writes to `%LOCALAPPDATA%\MSoA\apps` by default; `--output DIR`
+chooses somewhere else. The original file is never modified.
 
 ## What a "gate" is on Windows
 
@@ -46,6 +103,7 @@ pretend.
 | `requestedExecutionLevel` in the .exe manifest | **Yes.** `requireAdministrator` means the app will not start without elevation. | `--as-invoker` lowers it to `asInvoker`, so it runs as the current user. |
 | `maxversiontested` in the .exe manifest | Weak: informational, and `VerifyVersionInfo` reads it. | `translate` lowers it to the target build. |
 | The PE header's OS and subsystem versions | Weak: read by installers, ignored by the loader. | `translate` lowers them to the target Windows. |
+| `supportedOS` in the .exe manifest | Weak: what the app *claims* it was built for. | `--manifest-os` rewrites it, so the app sees the older Windows it expects. |
 | An unpackaged `.exe` that checks the version at runtime | **It is not declarative.** There is nothing in the file to lower. | `msoa run` and `msoa layer` make it see the Windows it expects. |
 
 The last row is the important one. An `.exe` that greets you with *"this program
@@ -78,25 +136,58 @@ honest "this cannot be fixed here", not a lie that crashes later.
 | `msoa hardware` | CPU, memory, and how translation is tuned for this PC |
 | `msoa doctor` | Check everything MSoA needs, including the layer store and the network |
 | `msoa scan <app>` | Read-only report: gate, architecture, DLLs, manifest, verdict |
-| `msoa compat <app>` | The plan, item by item, and the command that does it (`--json` for scripts) |
 | `msoa inspect <app>` | Full report: PE header, imports, manifest, package identity |
+| `msoa compat <app>` | The plan, item by item, and the command that does it (`--json` for scripts) |
 | `msoa translate <app>` | Produce a copy Windows accepts on this PC |
 | `msoa install <app>` | Translate, then register the result (packages) |
 | `msoa run <app>` | Start it with the compatibility layer it expects, writing nothing |
-| `msoa layer <app> --layer NAME` | Record a per-user layer (`unlayer` removes it, `--all` clears them) |
+| `msoa layer <app> --layer NAME` | Record a per-user layer; `--list` shows them |
+| `msoa unlayer <app>` | Remove one again (`--all` clears every entry) |
 | `msoa layers` | The layers Windows offers and what version each one reports |
 | `msoa revert <folder>` | Undo a translation from its `.msoa-orig` backup |
 | `msoa history` | Past translations, their result and what they changed |
-| `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror |
-| `msoa self-update` | Install the latest GitHub release |
+| `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
+| `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
 | `msoa version`, `msoa help [command]`, `msoa uninstall [--purge]` | The usual |
 
-Every command takes `-?`-less, `--`-style options, because they are command
-names first: `msoa translate App.exe --target 19045 --as-invoker`.
+Options are written `--`-style even on PowerShell, because the command names
+come first and stay the same as the macOS side:
+`msoa translate App.exe --target 19045 --as-invoker`.
+
+Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
+`translate`, `net` and `status` → `online`, `hw` → `hardware`, `info` →
+`version`, `selfupdate` → `self-update`, `unshim` → `unlayer`, `--version` and
+`-V` → `version`, `--help` and `-h` → `help`. A path as the first word means
+`compat`: `msoa .\SomeApp.msix --json` is `msoa compat .\SomeApp.msix --json`.
+
+### translate options
+
+```
+--target <build|version>  Gate the app at this Windows instead of this PC.
+                          A build number (19045) or a full version (10.0.19045)
+-o, --output <dir>        Where to write the result
+                          (default: %LOCALAPPDATA%\MSoA\apps)
+--as-invoker              Lower requestedExecutionLevel to asInvoker: run as the
+                          current user instead of demanding administrator (.exe)
+--manifest-os <name>      Rewrite supportedOS to vista, win7, win8, win81 or
+                          win10, so the app sees the older Windows it expects (.exe)
+--no-pe                   Leave the PE header alone (.exe)
+--layer <NAME|auto>       Record a compatibility layer for the copy and put it in
+                          the .msoa.cmd launcher (.exe)
+--replace                 Delete the original once the copy verifies (.exe)
+-f, --force               Replace an existing output
+-n, --dry-run             Analyse and report, write nothing
+--strict                  Exit 1 when a check after writing does not hold
+--no-pack                 MSIX: leave the unpacked folder, do not call makeappx
+```
+
+`translate` needs a real Windows host: it reads and rewrites the actual file. On
+a non-Windows host `MSOA_ALLOW_UNSUPPORTED=1` lets `scan`, `compat` and `doctor`
+run, which is how the test suite works on Linux, but translation is refused.
 
 ## Verdicts
 
-`scan` and `compat` answer with one word:
+`scan`, `compat` and `inspect` answer with one word:
 
 | Verdict | Meaning |
 | --- | --- |
@@ -135,7 +226,8 @@ Add-AppxPackage -Register .\AppxManifest.xml     # developer mode, unsigned
 ```
 
 or repack and sign it with `makeappx`/`signtool` and a certificate you own
-(`translate` calls `makeappx` automatically when it is installed).
+(`translate` calls `makeappx` automatically when it is installed, unless
+`--no-pack` says not to).
 
 ## The manifest of an .exe
 
@@ -162,6 +254,111 @@ that vintage usually wants: a Windows 7 binary gets `WIN7RTM`, a Vista one
 `WINVISTARTM`, and so on. It sets `__COMPAT_LAYER` for that one process and
 restores the environment afterwards, so nothing is left behind.
 
+## Compatibility layers
+
+`msoa layers` prints the table below; `msoa layer` records one for every launch,
+`msoa unlayer` removes it.
+
+| Layer | The app sees | Use it for |
+| --- | --- | --- |
+| `WINXPSP3` | 5.1.2600 (Windows XP SP3) | very old installers |
+| `WINVISTARTM` | 6.0.6000 (Windows Vista) | 2007-era applications |
+| `WIN7RTM` | 6.1.7600 (Windows 7) | the usual answer for "requires Windows 7" |
+| `WIN8RTM` | 6.2.9200 (Windows 8) | 2012-era applications |
+| `WIN81RTM` | 6.3.9600 (Windows 8.1) | 2013-era applications |
+| `WIN10RTM` | 10.0.10240 (Windows 10, first release) | apps that distrust a new build |
+| `RUNASINVOKER` | nothing — it ignores a requested elevation | an app that demands administrator |
+| `HIGHDPIAWARE` | nothing — Windows scales the window | a blurry window on a high-DPI screen |
+| `DISABLEDXMAXIMIZEDWINDOWEDMODE` | nothing — the window manager changes | a game stuck in borderless full screen |
+
+More than one layer is allowed and they are stored in one value:
+`msoa layer app.exe --layer WIN7RTM,HIGHDPIAWARE` writes `~ WIN7RTM HIGHDPIAWARE`.
+`msoa layer app.exe --layers "WIN7RTM HIGHDPIAWARE"` is the same thing, and
+`msoa layer app.exe --remove` deletes the entry.
+
+```powershell
+msoa layer "C:\Apps\Old\setup.exe" --layer WIN7RTM
+msoa layer --list                     # every entry this user has
+msoa unlayer "C:\Apps\Old\setup.exe"
+msoa unlayer --all
+```
+
+Nothing else is touched: the value is the app's full path and the data is the
+layer string, so deleting the value in `regedit` undoes it just as completely.
+No administrator and no system setting is involved, and the result is visible
+under the app's Properties → Compatibility tab.
+
+## `msoa compat --json`
+
+`--json` prints schema 1 and nothing else, so a wrapper or a support script does
+not have to parse prose. The shape matches the macOS side:
+
+```json
+{ "schema": 1, "generator": "msoa 1.0.0", "kind": "msix",
+  "name": "SomeApp", "version": "1.2.3.0",
+  "host": { "os": "Microsoft Windows 11 Pro", "version": "10.0.22631", "build": 22631, "arch": "x64" },
+  "requires": { "build": 26100, "version": "10.0.26100.0", "source": "msix", "label": "24H2" },
+  "architectures": ["x64"], "architecture": { "ok": true, "emulated": false, "reason": "" },
+  "gate": { "needsPatch": true, "requiredBuild": 26100, "hostBuild": 22631 },
+  "manifest": { "source": "package", "executionLevel": "asInvoker",
+                "maxVersionTested": "10.0.26100.0", "supportedOs": [] },
+  "pe": { "machine": "x64", "subsystem": "windows", "osVersion": "10.0",
+          "subsystemVersion": "10.0", "dotnet": false, "signed": true },
+  "frameworks": [ { "name": "VCLibs", "minimum": "14.0", "present": true } ],
+  "libraries": [ { "name": "KERNEL32.dll", "state": "present" } ],
+  "compatibility": { "layers": [] },
+  "advisory": [],
+  "verdict": "translatable",
+  "plan": ["translate"],
+  "command": "msoa translate 'SomeApp.msix'" }
+```
+
+The fields are the ones the analysis actually produces; `kind` is `exe` or
+`msix`, `libraries[].state` is `present`, `api-set` or `missing`, and
+`compatibility.layers` is filled for an `.exe` with the layer table, the version
+each one reports and which one MSoA would suggest.
+
+## The network
+
+Every request MSoA makes goes through one layer (`win/lib/70-net.ps1`): retries
+with a connect and total timeout, a real `User-Agent` (`msoa/<version>`), an
+optional GitHub token, the jsDelivr mirror, a conditional cache and an offline
+switch. `msoa online` shows what it sees:
+
+```powershell
+msoa online               # every endpoint, its status and how long it took
+msoa online --strict      # exit 1 if one of them failed (good in a script)
+msoa online --json        # schema 1, for a wrapper or a bug report
+msoa online --timeout 10  # per-request timeout for this run
+```
+
+Three endpoints are probed, and nothing is downloaded, installed or changed:
+GitHub's repository API (what `self-update` talks to), the build table from
+`raw.githubusercontent.com`, and its `cdn.jsdelivr.net` mirror.
+
+## The build table
+
+`data/win-builds.tsv` maps a build number to the release name Windows marketing
+uses, and to the family that decides whether a build is reported as Windows 10 or
+Windows 11:
+
+```
+10240   1507    10
+19045   22H2    10
+22000   21H2    11
+22631   23H2    11
+26100   24H2    11
+26200   25H2    11
+```
+
+That family column is not decoration: `ProductName` in the registry still says
+"Windows 10" on Windows 11, so the build number is the only honest source. The
+table covers 10240 (Windows 10 1507) through 26200 (Windows 11 25H2), nineteen
+builds; an unknown build is reported by number, not guessed at.
+
+`msoa sysupdate` does not exist on this side: the table ships with the install,
+so `msoa self-update` is the way to refresh it.
+
 ## Environment
 
 The names match the macOS side, so a script can drive both:
@@ -176,9 +373,19 @@ The names match the macOS side, so a script can drive both:
 | `MSOA_CACHE_TTL` | how long a cached answer stays fresh (default 300) |
 | `MSOA_STATE_DIR` | where reports and the cache live (default `%LOCALAPPDATA%\MSoA`) |
 | `MSOA_DEFAULT_OUTPUT` | where translated copies go (default `%LOCALAPPDATA%\MSoA\apps`) |
-| `MSOA_REPO`, `MSOA_REF` | the repository and ref `self-update` and `online` talk to |
-| `MSOA_LAYER_STORE` | use a JSON file instead of `HKCU` for layers (used by the tests) |
-| `MSOA_SYSTEM32` | the directory the DLL check searches (used by the tests) |
+| `MSOA_REPO`, `MSOA_REF` | the repository and ref `self-update`, `online` and the installer use |
+| `MSOA_PREFIX` | where `install.ps1` installs, when it cannot be told with `-Prefix` |
+
+Overrides that exist so the suite can run away from Windows, and for
+development:
+
+| Variable | Meaning |
+| --- | --- |
+| `MSOA_LAYER_STORE` | use a JSON file instead of `HKCU` for layers |
+| `MSOA_SYSTEM32` | the directory the DLL check searches |
+| `MSOA_DATA` | the directory the build table is read from |
+| `MSOA_OS_VERSION`, `MSOA_OS_BUILD`, `MSOA_OS_PRODUCT`, `MSOA_OS_RELEASE` | pretend to be another Windows build |
+| `MSOA_ARCH` | pretend to be another CPU architecture |
 | `MSOA_ALLOW_UNSUPPORTED=1` | run on a host that is not Windows (development only) |
 
 ## Tests
@@ -187,15 +394,30 @@ The names match the macOS side, so a script can drive both:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-206 checks, and they run on Windows, Linux and macOS. Everything that needs a
-real Windows machine is either covered through the overrides above
-(`MSOA_LAYER_STORE`, `MSOA_SYSTEM32`, `MSOA_OS_BUILD`) or left to
-`.github/workflows/e2e-windows.yml`, which runs the suite on
-Windows Server 2022 and on `windows-latest`, with both PowerShell 7 and Windows
-PowerShell 5.1,
-inspects a real `powershell.exe`, patches and reverts a real binary, writes and
-removes a real registry layer, runs `cmd.exe` under a layer, and lowers the gate
-of a real `.msix` package.
+206 checks, and they run on Windows, Linux and macOS. The suite builds its own
+PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
+everything that would need a real Windows machine goes through the overrides
+above. It covers the PE reader, the manifest rewriter, the package gate, the
+layer store, the network layer, the JSON shapes, the installer and every command
+through the installed shim.
+
+What the overrides cannot prove is left to `.github/workflows/e2e-windows.yml`,
+which runs on every push to `main`:
+
+- the suite on `ubuntu-latest` with PowerShell 7 (fast feedback on the logic);
+- the suite on `windows-2022` and `windows-latest`, with PowerShell 7 **and**
+  Windows PowerShell 5.1;
+- `detect`, `hardware` and `doctor` on a real PC;
+- `inspect` and `compat --json` on a real `powershell.exe`;
+- `translate` of a real binary, a re-read showing the lowered PE version, and
+  `revert` restoring the original SHA256;
+- `layer` writing the real `HKCU\...\AppCompatFlags\Layers` value and `unlayer`
+  removing it;
+- `run cmd.exe --layer WIN7RTM --wait` returning the child's exit code 3;
+- an MSIX that asks for build 99999 lowered to this PC's build, with the stale
+  signature and block map gone;
+- `online` against the real network, offline mode, `self-update --dry-run`, and
+  `help` for every command.
 
 ## Files
 
@@ -211,7 +433,7 @@ win/lib/40-analyze.ps1   analysis, verdicts, scan, inspect, compat (schema 1 JSO
 win/lib/50-translate.ps1 translate, install, run, revert, history, reports
 win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
-win/lib/90-cli.ps1       help, detect, hardware, doctor, uninstall, dispatch
+win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite
 win/tests/fixtures.ps1   PE and MSIX fixtures the tests build
 data/win-builds.tsv      build number -> release name
@@ -231,5 +453,32 @@ data/win-builds.tsv      build number -> release name
   translated `.app` after a shim.
 - **A signed `.exe` stops being signed.** Patching a byte invalidates
   Authenticode. Windows still starts the copy; SmartScreen may complain.
+- **Registering an edited MSIX needs developer mode** (or a certificate you
+  own), because the signature cannot survive the edit.
 - **Nothing here is a licence check bypass.** MSoA does not remove activation,
-  Store DRM or a publisher's own version check.
+  Store DRM, or a publisher's own version check.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `msoa` is not recognised, right after installing | Open a new terminal: the `PATH` change is for new sessions. `-NoPath` installs are run by full path. |
+| `running scripts is disabled on this system` | Use the installed `msoa.cmd` (it passes `-ExecutionPolicy Bypass`) or `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
+| `translate` says the manifest does not fit | The resource is too small; MSoA will not produce a broken executable. Repack the binary with its original tool, then translate that. |
+| `Add-AppxPackage failed` | Developer mode is required for an unsigned package: Settings → For developers, or sign the result yourself with `signtool`. |
+| The app still says it needs a newer Windows | It checks at run time. `msoa run <app> --layer WIN7RTM` (an older Windows is all a layer can report). |
+| The window is blurry on a high-DPI screen | `msoa layer <app> --layer HIGHDPIAWARE` |
+| `online` reports a failure | Read its table: it names the endpoint, the status and whether the mirror answered. Behind a proxy or a shared IP, set `MSOA_GITHUB_TOKEN` to lift the anonymous 60 requests/hour limit. |
+| A layer does not seem to apply | Check `msoa layer --list`: the value's name must be the executable's full path, and an app started through its own launcher may start a different file. |
+| `doctor` reports a missing system directory | It runs where `%SystemRoot%\System32` cannot be read (a locked-down policy). The DLL check cannot tell present from missing there; use `MSOA_SYSTEM32`. |
+
+## Uninstall
+
+```powershell
+msoa uninstall          # keeps your reports
+msoa uninstall --purge  # removes reports too
+```
+
+It removes the installed scripts and the `msoa.cmd` shim, and refuses to run in
+a source checkout. Compatibility layers are not touched: `msoa unlayer --all`
+removes those, which is deliberate, because they belong to the apps you keep.
