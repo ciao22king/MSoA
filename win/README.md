@@ -26,6 +26,15 @@ No administrator, no system files, no registry writes outside `HKCU`. The
 compatibility layers it records live in the current user's own key, and every
 change has a command that undoes it.
 
+On the app side the range runs from Windows XP onwards. `msoa layers` starts at
+`WINXPSP3` (5.1.2600) and ends at `WIN10RTM`, `--target` takes a build down to
+2600 so a PE header can say 5.1 or 6.x again, and an MSIX gate — which only
+exists from Windows 10 on — lives between build 10240 and the newest build. What
+it cannot do is run *on* Windows XP: the port needs PowerShell 5.1, which
+Windows 10 and 11 ship; XP has none, and while Windows 7 SP1 and 8.1 can carry
+it through the Windows Management Framework, the port is only tested on 10 and
+11.
+
 ## Install
 
 From a checkout:
@@ -164,7 +173,9 @@ Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 
 ```
 --target <build|version>  Gate the app at this Windows instead of this PC.
-                          A build number (19045) or a full version (10.0.19045)
+                          A build number (19045) or a full version (10.0.19045);
+                          2600 (Windows XP) is the oldest MSoA names, and an
+                          MSIX needs 10240 (Windows 10) or newer
 -o, --output <dir>        Where to write the result
                           (default: %LOCALAPPDATA%\MSoA\apps)
 --as-invoker              Lower requestedExecutionLevel to asInvoker: run as the
@@ -355,6 +366,13 @@ That family column is not decoration: `ProductName` in the registry still says
 "Windows 10" on Windows 11, so the build number is the only honest source. The
 table covers 10240 (Windows 10 1507) through 26200 (Windows 11 25H2), nineteen
 builds; an unknown build is reported by number, not guessed at.
+
+Builds older than 10240 are not in the table on purpose: they are named by the
+version a layer reports, `Windows XP (5.1.2600)` through
+`Windows 8.1 (6.3.9600)`, and anything in between is reported as
+`Windows build <n>` rather than given a family it does not have.
+`--target 7600` is therefore a real request: it lowers the PE header of an
+`.exe` to 6.1, which is what an app from the Windows 7 era expects to see.
 
 `msoa sysupdate` does not exist on this side: the table ships with the install,
 so `msoa self-update` is the way to refresh it.

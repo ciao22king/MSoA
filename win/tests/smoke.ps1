@@ -150,6 +150,12 @@ CheckEqual 'build 19045 is named 22H2' '22H2' (Get-MsoaBuildName 19045)
 CheckMatch 'build 22621 is Windows 11' 'Windows 11' (Get-MsoaBuildLabel 22621)
 CheckMatch 'an unknown build still names its family' 'Windows 11 build 99999' (Get-MsoaBuildLabel 99999)
 CheckEqual 'an unknown build keeps the nearest name' '22H2 (build 19046)' (Get-MsoaBuildName 19046)
+CheckEqual 'build 2600 is named Windows XP' 'Windows XP (5.1.2600)' (Get-MsoaBuildLabel 2600)
+CheckEqual 'build 7600 is named Windows 7' 'Windows 7 (6.1.7600)' (Get-MsoaBuildLabel 7600)
+CheckEqual 'build 9600 is named Windows 8.1' 'Windows 8.1 (6.3.9600)' (Get-MsoaBuildLabel 9600)
+CheckEqual 'a build between the two tables names no family' 'Windows build 9999' (Get-MsoaBuildLabel 9999)
+CheckEqual 'build 7600 records a 6.1 PE version' '6.1' (Get-MsoaOsVersionForBuild 7600)
+CheckEqual 'build 2600 records a 5.1 PE version' '5.1' (Get-MsoaOsVersionForBuild 2600)
 
 $hostInfo = Get-MsoaHostInfo
 CheckEqual 'the host build comes from MSOA_OS_BUILD' '19045' $hostInfo.Build

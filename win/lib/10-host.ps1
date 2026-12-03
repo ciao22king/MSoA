@@ -228,6 +228,18 @@ function Get-MsoaBuildName {
 function Get-MsoaBuildLabel {
   param([int]$Build = 0)
   if ($Build -le 0) { return 'unknown' }
+  # Builds from before Windows 10 predate the release table. They are named by
+  # the version a compatibility layer reports and an .exe of that era records:
+  # this is what --target 7600 writes back into a PE header.
+  switch ($Build) {
+    2600 { return 'Windows XP (5.1.2600)' }
+    3790 { return 'Windows XP x64 (5.2.3790)' }
+    6000 { return 'Windows Vista (6.0.6000)' }
+    7600 { return 'Windows 7 (6.1.7600)' }
+    9200 { return 'Windows 8 (6.2.9200)' }
+    9600 { return 'Windows 8.1 (6.3.9600)' }
+  }
+  if ($Build -lt 10240) { return ('Windows build {0}' -f $Build) }
   $family = 'Windows 10'
   if ($Build -ge 22000) { $family = 'Windows 11' }
   $table = Get-MsoaBuildTable

@@ -205,6 +205,13 @@ msoa layer  "C:\Apps\Old\setup.exe" --layer WIN7RTM   # every launch
 msoa unlayer "C:\Apps\Old\setup.exe"                 # undo it
 ```
 
+On the app side the range runs from Windows XP onwards: `msoa layers` starts at
+`WINXPSP3` (5.1.2600), and an `.exe` header can be lowered back to a 5.1 or 6.x
+version (`msoa translate app.exe --target 7600` writes 6.1). An MSIX gate is a
+Windows 10 thing, so packages live between build 10240 and the newest one. The
+tool itself runs on Windows 10 and 11, because the port is written and tested
+for the PowerShell 5.1 those releases ship.
+
 ### Commands on Windows
 
 The same habits carry over, with the command names kept identical to the macOS

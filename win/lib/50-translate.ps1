@@ -218,6 +218,9 @@ function Invoke-MsoaTranslate {
   if ($targetOption) {
     $targetBuild = ConvertTo-MsoaBuild $targetOption
     if ($targetBuild -le 0) { Stop-Msoa ("--target needs a Windows build number or version, not {0}" -f $targetOption) }
+    if ($targetBuild -lt 2600) {
+      Stop-Msoa ('--target {0} is older than Windows XP (build 2600), the oldest Windows MSoA names' -f $targetBuild)
+    }
   }
 
   $outputRoot = Get-MsoaOption $options '--output'
@@ -233,6 +236,9 @@ function Invoke-MsoaTranslate {
   $an = Get-MsoaAnalysis
   if ($an.Error) {
     Stop-Msoa ("cannot translate {0}: {1}" -f $input, $an.Error)
+  }
+  if ($an.Kind -eq 'msix' -and $targetBuild -lt 10240) {
+    Stop-Msoa ('--target {0} is below Windows 10 (build 10240), where MSIX starts' -f $targetBuild)
   }
 
   try {
