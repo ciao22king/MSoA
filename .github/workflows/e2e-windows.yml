@@ -45,11 +45,30 @@ jobs:
 
       - name: Run the test suite (PowerShell 7)
         shell: pwsh
-        run: ./win/tests/smoke.ps1
+        run: |
+          ./win/tests/smoke.ps1 *> "$env:RUNNER_TEMP\ps7.log"
+          $code = $LASTEXITCODE
+          Get-Content "$env:RUNNER_TEMP\ps7.log" | Write-Host
+          Get-Content "$env:RUNNER_TEMP\ps7.log" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) { throw "the PowerShell 7 suite failed with exit code $code" }
 
       - name: Run the test suite (Windows PowerShell 5.1)
-        shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File win\tests\smoke.ps1
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\ps51.log"
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File win/tests/smoke.ps1 *> $log
+          $code = $LASTEXITCODE
+          Get-Content $log | Write-Host
+          Get-Content $log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) { throw "the Windows PowerShell 5.1 suite failed with exit code $code" }
+
+      - name: Keep the 5.1 suite output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps51-log-${{ matrix.os }}
+          path: ${{ runner.temp }}/ps51.log
+          if-no-files-found: ignore
 
       - name: detect, hardware and doctor
         shell: pwsh
