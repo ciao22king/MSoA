@@ -34,7 +34,14 @@ jobs:
         shell: pwsh
         run: |
           ./install.ps1 -Prefix "$env:RUNNER_TEMP\MSoA" -NoPath
-          if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd")) {
+            throw "install.ps1 did not write the msoa.cmd shim"
+          }
+          if (-not (Test-Path "$env:RUNNER_TEMP\MSoA\share\msoa\VERSION")) {
+            throw "install.ps1 did not write VERSION"
+          }
+          & "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd" version
+          if ($LASTEXITCODE -ne 0) { throw "the installed msoa.cmd failed" }
 
       - name: Run the test suite (PowerShell 7)
         shell: pwsh
