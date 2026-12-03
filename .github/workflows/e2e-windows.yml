@@ -151,6 +151,9 @@ jobs:
       - name: run an app under a compatibility layer
         shell: pwsh
         run: |
+          # The wrapper this runs in turns a non-zero exit code into a terminating
+          # error; msoa run is expected to hand back the child's 3.
+          $PSNativeCommandUseErrorActionPreference = $false
           $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
           & $msoa run "$env:SystemRoot\System32\cmd.exe" --layer WIN7RTM --wait -- /c exit 3
           Write-Host "exit code: $LASTEXITCODE"
