@@ -140,13 +140,19 @@ function Invoke-MsoaWebRequest {
   if ($PSVersionTable.PSVersion.Major -lt 6) { $request['UseBasicParsing'] = $true }
   if ($UserAgent) { $request['UserAgent'] = $UserAgent }
   if ($Headers -and $Headers.Count -gt 0) { $request['Headers'] = $Headers }
-  if ($OutFile) { $request['OutFile'] = $OutFile }
+  if ($OutFile) {
+    $request['OutFile'] = $OutFile
+    # Invoke-WebRequest answers with nothing once it writes a file, unless it is
+    # asked to pass the response through; -PassThru exists from PowerShell 6 on.
+    if ($PSVersionTable.PSVersion.Major -ge 6) { $request['PassThru'] = $true }
+  }
 
   try {
     $response = Invoke-WebRequest @request
-    $result.StatusCode = [int]$response.StatusCode
-    if (-not $OutFile) { $result.Body = [string]$response.Content }
-    $result.ETag = Get-MsoaHeaderValue -Headers $response.Headers -Name 'ETag'
+    if ($response -and $response.StatusCode) { $result.StatusCode = [int]$response.StatusCode }
+    elseif ($OutFile -and (Test-Path -LiteralPath $OutFile)) { $result.StatusCode = 200 }
+    if (-not $OutFile -and $response) { $result.Body = [string]$response.Content }
+    if ($response) { $result.ETag = Get-MsoaHeaderValue -Headers $response.Headers -Name 'ETag' }
   }
   catch {
     $status = 0
@@ -231,12 +237,14 @@ function Get-MsoaNetFetch {
   }
 
   $attempts = (Get-MsoaNetRetries) + 1
+  $lastError = ''
   foreach ($candidate in @(Get-MsoaNetCandidates -Uri $Uri)) {
     for ($attempt = 1; $attempt -le $attempts; $attempt++) {
       $response = Invoke-MsoaWebRequest -Uri $candidate -OutFile $OutFile -Headers $requestHeaders `
         -TimeoutSec (Get-MsoaNetTimeout) -UserAgent (Get-MsoaNetUserAgent)
       $script:NET_Status = [string]$response.StatusCode
       $script:NET_Time = [string]$response.Seconds
+      if ($response.Error) { $lastError = [string]$response.Error }
 
       # 304 is a success: the cached copy is the answer.
       if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300) {
@@ -269,6 +277,7 @@ function Get-MsoaNetFetch {
   }
   else {
     $script:NET_Error = ('could not reach {0}' -f $Uri)
+    if ($lastError) { $script:NET_Error = $script:NET_Error + (': ' + $lastError) }
   }
   return $false
 }
@@ -479,7 +488,7 @@ function Invoke-MsoaOnline {
   $resultsFile = Join-Path $temp 'endpoints.ndjson'
   Write-MsoaTextFile -Path $resultsFile -Text ''
 
-  $apiUrl = 'https://api.github.com/repos/{0}/releases/latest' -f $repo
+  $apiUrl = 'https://api.github.com/repos/{0}' -f $repo
   $tableUrl = 'https://raw.githubusercontent.com/{0}/{1}/data/win-builds.tsv' -f $repo, $ref
   $mirrorUrl = 'https://cdn.jsdelivr.net/gh/{0}@{1}/data/win-builds.tsv' -f $repo, $ref
 

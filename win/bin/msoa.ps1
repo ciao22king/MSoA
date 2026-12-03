@@ -4,9 +4,10 @@
 #
 # bin\msoa.cmd is the same thing with the flags already applied.
 
-param(
-  [Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments = @()
-)
+# No param block on purpose: PowerShell binds a bare "--" (msoa run app -- args)
+# against declared parameters and refuses the whole command line. $args takes
+# every argument as typed, which is exactly what a command line port needs.
+$argumentsPassed = @($args)
 
 $ErrorActionPreference = 'Stop'
 
@@ -27,7 +28,7 @@ foreach ($library in (Get-ChildItem -LiteralPath $libraryDirectory -Filter '*.ps
 
 try {
   Initialize-MsoaContext
-  $code = Invoke-MsoaMain -Arguments $Arguments
+  $code = Invoke-MsoaMain -Arguments $argumentsPassed
   exit $code
 }
 catch {
