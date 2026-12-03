@@ -698,11 +698,11 @@ function Invoke-MsoaRun {
   if ($parsed.Positional.Count -eq 0) {
     Stop-Msoa 'usage: msoa run <app.exe> [--layer WIN7RTM] [--wait] [-- <args>]'
   }
-  $input = $parsed.Positional[0]
+  $targetPath = $parsed.Positional[0]
   $options = $parsed.Options
-  $path = Resolve-MsoaPath $input
+  $path = Resolve-MsoaPath $targetPath
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-    Stop-Msoa ("cannot find {0}" -f $input)
+    Stop-Msoa ("cannot find {0}" -f $targetPath)
   }
 
   $layerNames = @()

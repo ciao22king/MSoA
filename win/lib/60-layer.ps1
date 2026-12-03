@@ -72,7 +72,18 @@ function Save-MsoaLayerStore {
   try {
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey((Get-MsoaLayerRegistryPath))
     if (-not $key) { return $false }
-    foreach ($name in $Store.Keys) {
+    # The store mirrors the whole key, so a value that is no longer in it has
+    # been removed and has to go: writing the remaining values alone would leave
+    # the old ones behind.
+    $names = @($Store.Keys)
+    foreach ($existing in @($key.GetValueNames())) {
+      $keep = $false
+      foreach ($name in $names) {
+        if ($existing -ieq $name) { $keep = $true; break }
+      }
+      if (-not $keep) { $key.DeleteValue($existing, $false) }
+    }
+    foreach ($name in $names) {
       $value = $Store[$name]
       if ($value) { $key.SetValue($name, $value, [Microsoft.Win32.RegistryValueKind]::String) }
       else { $key.DeleteValue($name, $false) }
