@@ -1,0 +1,57 @@
+**********************
+PowerShell transcript start
+Start time: 20261203162614
+Username: runnervmoglh7\runneradmin
+RunAs User: runnervmoglh7\runneradmin
+Configuration Name: 
+Machine: runnervmoglh7 (Microsoft Windows NT 10.0.20348.0)
+Host Application: C:\Program Files\PowerShell\7\pwsh.dll -command . 'D:\a\_temp\63621685-4e99-490a-804b-a01c8c522fc8.ps1'
+Process ID: 2584
+PSVersion: 7.6.10
+PSEdition: Core
+GitCommitId: 7.6.10
+OS: Microsoft Windows 10.0.20348
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+--- environment ---
+MSOAG MSOA_LAYER_STORE=[]
+RUNNER_TEMP=D:\a\_temp
+MSoA for Windows - installing into D:\a\_temp\MSoA
+source: ciao22king/MSoA (main)
+installing from this checkout
+installed msoa dev into D:\a\_temp\MSoA\share\msoa
+
+Next:
+  "D:\a\_temp\MSoA\bin\msoa.cmd" version
+  "D:\a\_temp\MSoA\bin\msoa.cmd" doctor
+  "D:\a\_temp\MSoA\bin\msoa.cmd" online
+
+Translated apps go to C:\Users\runneradmin\AppData\Local\MSoA\apps by default.
+--- version ---
+
+version exit: 0
+--- layer ---
+  [ok] D:\a\_temp\layer-test\cmd.exe
+  layer            ~ WIN7RTM
+  [--] the app will see Windows 6.1.7600
+
+  remove it with: msoa unlayer D:\a\_temp\layer-test\cmd.exe
+layer exit: 0
+--- registry, raw ---
+name=[D:\a\_temp\layer-test\cmd.exe]
+value for target=[~ WIN7RTM]
+--- layer --list ---
+
+list exit: 0
+--- unlayer ---
+  [ok] removed the layer for D:\a\_temp\layer-test\cmd.exe
+unlayer exit: 0
+remaining=[]
+**********************
+PowerShell transcript end
+End time: 20261203162618
+**********************
