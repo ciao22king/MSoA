@@ -1,0 +1,117 @@
+**********************
+PowerShell transcript start
+Start time: 20261203165037
+Username: runnervmoglh7\runneradmin
+RunAs User: runnervmoglh7\runneradmin
+Configuration Name: 
+Machine: runnervmoglh7 (Microsoft Windows NT 10.0.20348.0)
+Host Application: C:\Program Files\PowerShell\7\pwsh.dll -command . 'D:\a\_temp\7b68c440-c0d4-4445-9153-555cacb5f987.ps1'
+Process ID: 6104
+PSVersion: 7.6.10
+PSEdition: Core
+GitCommitId: 7.6.10
+OS: Microsoft Windows 10.0.20348
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+MSoA for Windows - installing into D:\a\_temp\MSoA
+source: ciao22king/MSoA (main)
+installing from this checkout
+installed msoa dev into D:\a\_temp\MSoA\share\msoa
+
+Next:
+  "D:\a\_temp\MSoA\bin\msoa.cmd" version
+  "D:\a\_temp\MSoA\bin\msoa.cmd" doctor
+  "D:\a\_temp\MSoA\bin\msoa.cmd" online
+
+Translated apps go to C:\Users\runneradmin\AppData\Local\MSoA\apps by default.
+--- run --wait -- /c exit 3 ---
+
+MSoA run
+  input            C:\Windows\System32\cmd.exe
+  layer            WIN7RTM
+  [--] the app will see Windows 6.1.7600
+  arguments        /c exit 3
+  [ok] exited with 3
+run exit: 3
+--- run --no-layer --wait -- /c exit 3 ---
+
+MSoA run
+  input            C:\Windows\System32\cmd.exe
+  layer            none
+  arguments        /c exit 3
+  [ok] exited with 3
+run (no layer) exit: 3
+--- run without --wait ---
+
+MSoA run
+  input            C:\Windows\System32\cmd.exe
+  layer            none
+  arguments        /c exit 3
+  [ok] started (pid 4228)
+run (no wait) exit: 0
+--- plain child for comparison ---
+
+plain cmd exit: 3
+--- translate a package that asks for a newer Windows ---
+verdict: translatable, requires build 99999
+
+translate exit: 0
+  D:\a\_temp\packages\MSoA.TestPackage_1.2.3.0_msoa
+  D:\a\_temp\packages\MSoA.TestPackage_1.2.3.0_msoa\VFS
+  D:\a\_temp\packages\MSoA.TestPackage_1.2.3.0_msoa\.msoa.json
+  D:\a\_temp\packages\MSoA.TestPackage_1.2.3.0_msoa\[Content_Types].xml
+  D:\a\_temp\packages\MSoA.TestPackage_1.2.3.0_msoa\AppxManifest.xml
+lowered to build [20348] on a build [20348] PC
+--- online (real network) ---
+
+MSoA online
+  host             Windows Server 2022 Datacenter 21H2 (10.0.20348.5870, x64)
+  network          online
+  user agent       msoa/dev (Windows; x64; PowerShell 7.6.10)
+  timeout          30s (2 retries)
+  github token     not set (anonymous: 60 requests/hour)
+  mirror           auto
+  cache            C:\Users\runneradmin\AppData\Local\MSoA\cache (300s)
+
+endpoints
+  github api       200 in 0.61s
+  [--] https://api.github.com/repos/ciao22king/MSoA
+  build table      200 in 0.161s
+  [--] https://raw.githubusercontent.com/ciao22king/MSoA/main/data/win-builds.tsv
+  mirror (jsdelivr) 200 in 0.131s
+  [--] https://cdn.jsdelivr.net/gh/ciao22king/MSoA@main/data/win-builds.tsv
+
+summary
+  reachable        3
+  failed           0
+online exit: 0
+reachable: 3, failed: 0, ua: msoa/dev (Windows; x64; PowerShell 7.6.10)
+endpoint github api ok=True status=200 error=
+endpoint build table ok=True status=200 error=
+endpoint mirror (jsdelivr) ok=True status=200 error=
+--- raw request from this runner ---
+github.com answered 200
+--- offline mode ---
+offline: True, endpoints: 0
+--- self-update --dry-run ---
+
+self-update exit: 0
+--- help ---
+help translate exit: 0
+help run exit: 0
+help layer exit: 0
+help compat exit: 0
+help online exit: 0
+help scan exit: 0
+help inspect exit: 0
+help self-update exit: 0
+layers exit: 0
+history exit: 0
+**********************
+PowerShell transcript end
+End time: 20261203165051
+**********************
