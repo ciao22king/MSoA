@@ -140,8 +140,8 @@ EOF
 
   if [ "$topic" = "update" ] || [ "$topic" = "update-all" ] || [ "$topic" = "sysupdate" ]; then
     cat <<'EOF'
-msoa update <app|name> [--dry-run]
-msoa update-all [--dry-run]
+msoa update <app|name> [--dry-run | --check]
+msoa update-all [--dry-run | --check]
 msoa sysupdate [--dry-run]
 
 update takes an installed app — a path, a name ("Some App") or a bundle id —
@@ -162,6 +162,59 @@ and /System are never touched.
 
 Options:
   --dry-run, -n          Show what would happen, download and change nothing
+  --check, -c            Read the feed, report whether something newer exists
+                         and install nothing (update and update-all)
+
+Requests go through one network layer: retries and a timeout, a User-Agent that
+GitHub accepts, the CDN mirror when raw.githubusercontent.com does not answer,
+and a conditional cache for the compatibility table. A GitHub token lifts the
+anonymous rate limit:
+
+  MSOA_GITHUB_TOKEN=<token>   authenticate GitHub API calls
+  MSOA_OFFLINE=1              make no request at all
+  MSOA_MIRROR=off             never fall back to the CDN mirror
+  MSOA_CACHE_TTL=<seconds>    how long a downloaded table stays fresh
+  MSOA_NET_TIMEOUT=<seconds>  per-request timeout (default 30)
+  MSOA_NET_RETRIES=<n>        retries after a transient failure (default 2)
+
+Check the whole path first with:  msoa online
+EOF
+    return 0
+  fi
+
+  if [ "$topic" = "online" ] || [ "$topic" = "net" ]; then
+    cat <<'EOF'
+msoa online [--json] [--no-feeds] [--strict] [--timeout <s>]
+
+Tells you whether MSoA can reach what it talks to, instead of leaving you to
+guess from a failed update:
+
+  * GitHub's release API, used by msoa self-update
+  * the compatibility table, used by msoa sysupdate
+  * the CDN mirror of that table
+  * the Sparkle update feed of every app MSoA has translated
+
+Nothing is downloaded, installed or changed: this is a report. It prints the
+HTTP status and the time each endpoint took, and names the mirror when a request
+was served by one.
+
+Options:
+  --json                 schema-1 JSON instead of prose, for scripts
+  --no-feeds             skip the per-app update feeds
+  --strict               exit 1 when an endpoint failed
+  --timeout <s>          per-request timeout (default 30)
+
+Environment:
+  MSOA_OFFLINE=1         report offline mode instead of making a request
+  MSOA_GITHUB_TOKEN      authenticated GitHub requests, so a shared IP does not
+                         hit the anonymous 60 requests/hour limit. The token is
+                         never printed or written down.
+  MSOA_MIRROR=off        never fall back to cdn.jsdelivr.net
+  MSOA_ONLINE_FEEDS=<n>  how many app feeds to probe (default 25)
+
+Every request shares one layer (05-net.sh): retries with a timeout, a real
+User-Agent, an optional GitHub token, the mirror, a conditional cache and the
+offline switch. msoa online shows what that layer sees.
 EOF
     return 0
   fi
@@ -193,6 +246,8 @@ Commands:
   update-all                 Update every app MSoA has translated
   sysupdate                  Refresh the compatibility table and adapt the
                              framework packs to this macOS
+  online                     Check the network MSoA uses: GitHub, the table, the
+                             mirror and the update feed of every app it knows
   revert <app>               Undo a translation (restores the original Info.plists)
   history                    Past translations and their reports
   frameworks                 Where MSoA looks for replacement frameworks
@@ -224,8 +279,10 @@ translate options:
 Examples:
   msoa install ~/Downloads/SomeApp-12.dmg   # usually the only one you need
   msoa --update "Some App"                  # newest version, translated
+  msoa --update "Some App" --check           # is there anything newer?
   msoa "/Applications/Some App.app" --update   # the same thing
   msoa --update-all                         # every app MSoA has translated
+  msoa online                               # can MSoA reach GitHub at all?
   msoa --sysupdate                          # table + framework packs
   msoa --selfupdate                         # newest MSoA release
   msoa scan ~/Downloads/SomeApp.dmg
@@ -326,6 +383,16 @@ msoa_cmd_doctor() {
   if [ "$(msoa_sip_status)" = "enabled" ]; then
     msoa_note "SIP is on: MSoA does not need it off. It never touches /System."
   fi
+  msoa_step "network"
+  msoa_field "state" "$(msoa_net_state)"
+  msoa_field "user agent" "$(msoa_net_user_agent)"
+  if [ -n "$(msoa_net_token)" ]; then
+    msoa_note "GitHub token is set: API requests are authenticated"
+  else
+    msoa_note "no GitHub token: api.github.com allows 60 requests/hour anonymously"
+  fi
+  msoa_note "check every endpoint with:  msoa online"
+
   msoa_note "translated apps live in $MSOAg_DEFAULT_OUTPUT"
   msoa_note "reports live in $MSOAg_STATE_DIR/reports"
 
@@ -368,23 +435,26 @@ msoa_cmd_frameworks() {
 msoa_repo_slug() { printf '%s\n' "${MSOA_REPO:-ciao22king/MSoA}"; }
 
 # Latest published release tag (vX.Y.Z), or nothing when the repo has none.
+# Leaves the API response in MSOAg_RELEASE_FILE so the caller can read the
+# publication date and the asset list without a second request.
 msoa_latest_release_tag() {
-  local repo body tag
+  local repo tag tmp
   repo=$(msoa_repo_slug)
-  msoa_have curl || return 1
-  body=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null) || return 1
-  tag=$(printf '%s\n' "$body" |
-    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\(v\{0,1\}[0-9][^"]*\)".*/\1/p' |
-    head -n 1)
-  [ -n "$tag" ] || return 1
-  printf '%s\n' "$tag"
+  tmp=$(msoa_tmpdir)/release.json
+  msoa_net_get "https://api.github.com/repos/$repo/releases/latest" "$tmp" || return 1
+  MSOAg_RELEASE_FILE="$tmp"
+  tag=$(msoa_net_json_field "$tmp" tag_name)
+  case "$tag" in
+    v[0-9]* | [0-9]*) printf '%s\n' "$tag" ;;
+    *) return 1 ;;
+  esac
 }
 
 msoa_cmd_self_update() {
-  local repo ref url current tag dry=0
+  local repo ref url current tag dry=0 published tmp
   while [ $# -gt 0 ]; do
     case "$1" in
-      --dry-run | -n) dry=1 ;;
+      --dry-run | -n | --check | -c) dry=1 ;;
       -*) msoa_die "unknown option: $1 (see: msoa help)" ;;
       *) msoa_die "self-update takes no arguments" ;;
     esac
@@ -392,20 +462,26 @@ msoa_cmd_self_update() {
   done
   msoa_require_macos
   msoa_have curl || msoa_die "curl is required to update"
+  msoa_net_offline && msoa_die "offline mode (MSOA_OFFLINE=1): cannot check for a new release"
 
   repo=$(msoa_repo_slug)
   current="$MSOAg_VERSION"
   ref="${MSOA_REF:-main}"
+  MSOAg_RELEASE_FILE=""
 
   if tag=$(msoa_latest_release_tag); then
     ref="$tag"
     msoa_field "latest release" "$tag"
+    if [ -n "$MSOAg_RELEASE_FILE" ]; then
+      published=$(msoa_net_json_field "$MSOAg_RELEASE_FILE" published_at)
+      [ -n "$published" ] && msoa_field "published" "$published"
+    fi
     if [ "${tag#v}" = "$current" ]; then
       msoa_ok "MSoA is already on the latest release ($current)"
       return 0
     fi
   else
-    msoa_warn "no published release found on GitHub; updating from $repo ($ref)"
+    msoa_warn "no published release found on GitHub (${MSOAg_NET_ERROR:-empty response}); updating from $repo ($ref)"
   fi
 
   url="https://raw.githubusercontent.com/$repo/$ref/install.sh"
@@ -420,7 +496,13 @@ msoa_cmd_self_update() {
     return 0
   fi
 
-  if ! curl -fsSL "$url" | MSOA_REF="$ref" MSOA_PREFIX="$MSOAg_PREFIX" bash; then
+  # The installer is fetched to a file first: a 404 page or an HTML error must
+  # never be piped into bash.
+  tmp=$(msoa_tmpdir)
+  if ! msoa_net_get "$url" "$tmp/install.sh"; then
+    msoa_die "could not download $url (${MSOAg_NET_ERROR:-no response})"
+  fi
+  if ! MSOA_REF="$ref" MSOA_PREFIX="$MSOAg_PREFIX" bash "$tmp/install.sh"; then
     msoa_die "update failed; reinstall manually with the curl command from the README"
   fi
   msoa_ok "MSoA updated to ${ref#v}"
@@ -466,8 +548,8 @@ msoa_main() {
   case "$cmd" in
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
       scan | inspect | compat | translate | patch | install | run | revert | \
-      history | frameworks | self-update | update | shim | revert-shim | \
-      uninstall) ;;
+      history | frameworks | self-update | update | online | net | \
+      shim | revert-shim | uninstall) ;;
     *)
       for _msoa_arg in "$@"; do
         if [ "$_msoa_arg" = "--update" ]; then
@@ -495,6 +577,7 @@ msoa_main() {
     update | --update) msoa_cmd_update "$@" ;;
     update-all | --update-all) msoa_cmd_update_all "$@" ;;
     sysupdate | --sysupdate) msoa_cmd_sysupdate "$@" ;;
+    online | net | status) msoa_cmd_online "$@" ;;
     revert) msoa_cmd_revert "$@" ;;
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;

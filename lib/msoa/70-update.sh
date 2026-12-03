@@ -12,7 +12,11 @@
 #
 # Updates use the app's SUFeedURL (Sparkle), which most Mac apps publish. An app
 # without a feed cannot be updated automatically: MSoA says so instead of
-# guessing where a download lives.
+# guessing where a download lives. `--check` answers "is there anything newer?"
+# from the feed alone, without downloading an installer.
+#
+# Every request goes through the network layer in 05-net.sh: retries, a timeout,
+# a User-Agent, the CDN mirror and (for the table) a conditional cache.
 
 # ---------------------------------------------------------------------------
 # registry: apps MSoA has translated or installed
@@ -190,10 +194,12 @@ msoa_appcast_best() {
 # update
 # ---------------------------------------------------------------------------
 
-# msoa_update_app <app|name> [dry-run]
-# 0 = updated, 2 = no update feed, 3 = already current, 1 = failed.
+# msoa_update_app <app|name> [mode]
+# mode: update (default) | dry | check
+# 0 = updated, or an update is available when checking; 2 = no update feed;
+# 3 = already current; 1 = failed (offline, no response, download or translate).
 msoa_update_app() {
-  local what="$1" dry="${2:-0}" app plist feed tmp feedfile best
+  local what="$1" mode="${2:-update}" app plist feed tmp feedfile best
   local ver build minos url oldver oldbuild newver newbuild newer
   local dl out backup
 
@@ -218,14 +224,14 @@ msoa_update_app() {
   fi
   msoa_field "feed" "$feed"
 
-  if ! msoa_have curl; then
-    msoa_warn "curl is required to check for updates"
+  if msoa_net_offline; then
+    msoa_warn "offline mode (MSOA_OFFLINE=1): not checking for updates"
     return 1
   fi
   tmp=$(msoa_tmpdir)
   feedfile="$tmp/appcast.xml"
-  if ! curl -fsSL "$feed" -o "$feedfile" 2>/dev/null; then
-    msoa_warn "could not read the update feed: $feed"
+  if ! msoa_net_get "$feed" "$feedfile"; then
+    msoa_warn "could not read the update feed: $feed (${MSOAg_NET_ERROR:-no response})"
     return 1
   fi
 
@@ -240,7 +246,12 @@ msoa_update_app() {
   url=$(printf '%s' "$best" | cut -f4)
   msoa_field "available" "${ver}${build:+ (build $build)}${minos:+ on macOS >= $minos}"
 
-  if [ "$dry" = "1" ]; then
+  if [ "$mode" = "check" ]; then
+    msoa_ok "update available: ${ver}${build:+ (build $build)}"
+    msoa_note "run the same command without --check to install it"
+    return 0
+  fi
+  if [ "$mode" = "dry" ]; then
     msoa_note "dry run: would download $url, translate it and replace the installed app"
     return 0
   fi
@@ -251,8 +262,8 @@ msoa_update_app() {
 
   dl="$tmp/$(basename "${url%%\?*}")"
   msoa_note "downloading $(basename "$dl")"
-  if ! curl -fsSL "$url" -o "$dl" 2>/dev/null; then
-    msoa_warn "download failed: $url"
+  if ! msoa_net_get "$url" "$dl"; then
+    msoa_warn "download failed: $url (${MSOAg_NET_ERROR:-no response})"
     return 1
   fi
 
@@ -327,11 +338,12 @@ msoa_update_app() {
 }
 
 msoa_cmd_update() {
-  local dry=0 what="" rc=0
+  local mode="update" what="" rc=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --update) ;; # accepted: "msoa App.app --update"
-      --dry-run | -n) dry=1 ;;
+      --check | -c) mode="check" ;;
+      --dry-run | -n) mode="dry" ;;
       -*) msoa_die "unknown option: $1 (see: msoa help update)" ;;
       *)
         [ -z "$what" ] || msoa_die "update takes one app (use --update-all for all of them)"
@@ -343,7 +355,7 @@ msoa_cmd_update() {
   [ -n "$what" ] || msoa_die "usage: msoa --update <app|name>"
   msoa_require_macos
 
-  if msoa_update_app "$what" "$dry"; then
+  if msoa_update_app "$what" "$mode"; then
     rc=0
   else
     rc=$?
@@ -356,10 +368,12 @@ msoa_cmd_update() {
 }
 
 msoa_cmd_update_all() {
-  local dry=0 tmp apps app rc count=0 updated=0 current=0 skipped=0 failed=0
+  local mode="update" tmp apps app rc count=0 updated=0 available=0
+  local current=0 skipped=0 failed=0
   while [ $# -gt 0 ]; do
     case "$1" in
-      --dry-run | -n) dry=1 ;;
+      --check | -c) mode="check" ;;
+      --dry-run | -n) mode="dry" ;;
       -*) msoa_die "unknown option: $1" ;;
       *) msoa_die "update-all takes no arguments" ;;
     esac
@@ -380,18 +394,26 @@ msoa_cmd_update_all() {
     return 0
   fi
   msoa_say "  $count app(s) to check"
-  if [ "$dry" = "1" ]; then
+  if [ "$mode" = "dry" ]; then
     msoa_note "dry run: nothing will be downloaded or replaced"
+  elif [ "$mode" = "check" ]; then
+    msoa_note "check only: report what is available, install nothing"
   fi
 
   while IFS= read -r app; do
     [ -n "$app" ] || continue
     # A subshell keeps one broken app from stopping the run, and the trap
     # unmounts anything a failed translation left behind.
-    ( trap 'msoa_dmg_detach' EXIT INT TERM; msoa_update_app "$app" "$dry" )
+    ( trap 'msoa_dmg_detach' EXIT INT TERM; msoa_update_app "$app" "$mode" )
     rc=$?
     case "$rc" in
-      0) updated=$((updated + 1)) ;;
+      0)
+        if [ "$mode" = "check" ]; then
+          available=$((available + 1))
+        else
+          updated=$((updated + 1))
+        fi
+        ;;
       3) current=$((current + 1)) ;;
       2) skipped=$((skipped + 1)) ;;
       *) failed=$((failed + 1)) ;;
@@ -399,7 +421,12 @@ msoa_cmd_update_all() {
   done <"$apps"
 
   msoa_heading "Summary"
-  msoa_field "updated" "$updated"
+  if [ "$mode" = "check" ]; then
+    msoa_field "apps checked" "$count"
+    msoa_field "updates available" "$available"
+  else
+    msoa_field "updated" "$updated"
+  fi
   msoa_field "up to date" "$current"
   msoa_field "no update feed" "$skipped"
   msoa_field "failed" "$failed"
@@ -439,16 +466,26 @@ msoa_cmd_sysupdate() {
 
   msoa_step "[1/2] refreshing the framework compatibility table"
   table="$MSOAg_STATE_DIR/frameworks.tsv"
-  if msoa_have curl; then
+  if [ "$dry" = "1" ]; then
+    msoa_note "dry run: would refresh $table from $repo ($ref)"
+  elif msoa_net_offline; then
+    msoa_note "offline mode (MSOA_OFFLINE=1): keeping the current table"
+  else
     tmp=$(msoa_tmpdir)
     url="https://raw.githubusercontent.com/$repo/$ref/data/frameworks.tsv"
-    if curl -fsSL "$url" -o "$tmp/frameworks.tsv" 2>/dev/null &&
+    if msoa_net_cached "$url" "$tmp/frameworks.tsv" &&
       awk 'NR <= 5 && (index($0, "\t") || /^#/) { found = 1 } END { exit !found }' \
         "$tmp/frameworks.tsv" 2>/dev/null; then
+      case "$MSOAg_NET_CACHE" in
+        fresh) msoa_ok "compatibility table is current (cached copy, $repo $ref)" ;;
+        revalidated) msoa_ok "compatibility table unchanged upstream (304, cached copy)" ;;
+        stale) msoa_warn "network unavailable: using the cached compatibility table" ;;
+      esac
+      if [ "$MSOAg_NET_MIRRORED" = "1" ]; then
+        msoa_note "fetched through the mirror: $MSOAg_NET_VIA"
+      fi
       mkdir -p "$MSOAg_STATE_DIR" 2>/dev/null || true
-      if [ "$dry" = "1" ]; then
-        msoa_note "dry run: would refresh $table from $repo ($ref)"
-      elif cp "$tmp/frameworks.tsv" "$table" 2>/dev/null; then
+      if cp "$tmp/frameworks.tsv" "$table" 2>/dev/null; then
         n=$(grep -c . "$table" 2>/dev/null)
         case "$n" in '' | *[!0-9]*) n=0 ;; esac
         msoa_ok "compatibility table refreshed from $repo ($n lines)"
@@ -457,10 +494,8 @@ msoa_cmd_sysupdate() {
         msoa_warn "could not write $table"
       fi
     else
-      msoa_warn "could not download $url; keeping the current table"
+      msoa_warn "could not download $url (${MSOAg_NET_ERROR:-no response}); keeping the current table"
     fi
-  else
-    msoa_warn "curl is missing: cannot refresh the compatibility table"
   fi
   [ "$refreshed" = "1" ] || [ "$dry" = "1" ] ||
     msoa_note "table in use: $(msoa_framework_table)"

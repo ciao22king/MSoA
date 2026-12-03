@@ -1,14 +1,56 @@
 #!/bin/bash
 # Minimal curl stand-in for the MSoA test suite.
+#
 # Serves files from the directories listed in $MSOA_TEST_HTTP (colon separated)
-# instead of the network, so update/appcast/sysupdate tests never go online.
+# instead of the network, so the update/online/sysupdate tests never go online.
+# It understands the flags MSoA's network layer uses:
+#
+#   -o FILE    write the body to FILE (otherwise the body goes to stdout)
+#   -D FILE    write response headers to FILE
+#   -w FMT     when FMT asks for %{http_code}, print "<code> <seconds>"
+#   -A UA      the user agent (recorded in the log)
+#   -H HDR     a request header (its name is recorded in the log, never its value)
+#
+# Knobs:
+#   MSOA_TEST_HTTP_FAIL        space separated URL fragments that must fail
+#   MSOA_TEST_HTTP_ETAG        ETag to advertise, and to match If-None-Match
+#   MSOA_TEST_HTTP_RATELIMIT   X-RateLimit-Remaining to advertise
+#   MSOA_TEST_LOG              where requests are recorded
 out=""
+hdr=""
 url=""
+ua=""
+want_code=0
+etag_sent=""
+
+log() { printf '%s\n' "$*" >>"${MSOA_TEST_LOG:-/dev/null}"; }
+
 while [ $# -gt 0 ]; do
   case "$1" in
     -o)
       shift
       out="${1:-}"
+      ;;
+    -D)
+      shift
+      hdr="${1:-}"
+      ;;
+    -A)
+      shift
+      ua="${1:-}"
+      ;;
+    -w)
+      shift
+      case "${1:-}" in
+        *http_code*) want_code=1 ;;
+      esac
+      ;;
+    -H)
+      shift
+      log "  header: ${1%%:*}"
+      case "${1:-}" in
+        [Ii]f-[Nn]one-[Mm]atch:*) etag_sent="${1#*: }" ;;
+      esac
       ;;
     -*) ;;
     *)
@@ -19,6 +61,40 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+log "curl $url"
+[ -n "$ua" ] && log "  User-Agent: $ua"
+
+# A URL the test asked to fail: behaves like an unreachable host.
+forced=0
+for pat in ${MSOA_TEST_HTTP_FAIL:-}; do
+  case "$url" in
+    *"$pat"*) forced=1 ;;
+  esac
+done
+if [ "$forced" = "1" ]; then
+  log "  failed (forced)"
+  [ "$want_code" = "1" ] && printf '503 0.001\n'
+  exit 22
+fi
+
+etag="${MSOA_TEST_HTTP_ETAG:-}"
+ratelimit="${MSOA_TEST_HTTP_RATELIMIT:-}"
+if [ -n "$hdr" ]; then
+  {
+    printf 'HTTP/1.1 200 OK\r\n'
+    [ -n "$etag" ] && printf 'ETag: %s\r\n' "$etag"
+    [ -n "$ratelimit" ] && printf 'X-RateLimit-Remaining: %s\r\n' "$ratelimit"
+    printf '\r\n'
+  } >"$hdr"
+fi
+
+# A matching If-None-Match gets a 304: headers, no body.
+if [ -n "$etag" ] && [ -n "$etag_sent" ] && [ "$etag_sent" = "$etag" ]; then
+  log "  status: 304"
+  [ "$want_code" = "1" ] && printf '304 0.001\n'
+  exit 0
+fi
 
 [ -n "$url" ] || exit 1
 list="${MSOA_TEST_HTTP:-}"
@@ -32,8 +108,11 @@ for dir in $(printf '%s' "$list" | tr ':' ' '); do
   else
     cat "$dir/$name"
   fi
-  printf 'curl %s\n' "$url" >>"${MSOA_TEST_LOG:-/dev/null}"
+  log "  status: 200"
+  [ "$want_code" = "1" ] && printf '200 0.001\n'
   exit 0
 done
 
+log "  status: 404"
+[ "$want_code" = "1" ] && printf '404 0.001\n'
 exit 22

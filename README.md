@@ -128,6 +128,7 @@ choose somewhere else. The original file is never modified.
 | `msoa update <app\|name>` | Update an app to its newest version this macOS can run (also `msoa App.app --update`) |
 | `msoa update-all` | The same for every app MSoA has translated |
 | `msoa sysupdate` | Refresh the compatibility table and adapt the framework packs to this macOS |
+| `msoa online` | Check the network MSoA uses: GitHub, the table, the mirror and every app's update feed (`--json` for scripts) |
 | `msoa revert <app>` | Undo a translation, restoring the original `Info.plist` files |
 | `msoa history` | Past translations and where their reports live |
 | `msoa frameworks` | Where MSoA looks for replacement frameworks |
@@ -206,7 +207,9 @@ msoa --sysupdate                      # table + framework packs
 `update` reads the app's own `SUFeedURL` (Sparkle, which most Mac apps publish),
 takes the **highest release whose `sparkle:minimumSystemVersion` this macOS
 satisfies**, downloads it, translates it and swaps it in. Releases that ask for
-a newer macOS are skipped rather than half-translated. The new build is prepared
+a newer macOS are skipped rather than half-translated. With `--check` it reads
+the feed and stops: it reports whether something newer exists, downloads
+nothing and touches nothing, which is the cheapest way to answer "am I behind?". The new build is prepared
 beside the old one and only moved into place after it verifies, so a failed
 update leaves the installed app untouched. An app without a feed is reported as
 such — MSoA does not guess where a download lives; download it and run
@@ -223,7 +226,45 @@ still loads. Libraries without a slice for this Mac are reported, not patched.
 It never touches `/System` or Apple's own frameworks — only the packs you put in
 `~/.msoa/frameworks` (or pass with `--frameworks`).
 
-All three accept `--dry-run`.
+`update` and `update-all` accept `--check` (read the feed, install nothing) and
+`--dry-run` (show the whole plan); `sysupdate` accepts `--dry-run`.
+
+### The network: one layer, and how to see it
+
+Every request MSoA makes — the GitHub release API, the compatibility table,
+Sparkle appcasts, an app's installer — goes through one layer
+(`lib/msoa/05-net.sh`) instead of each command calling `curl` its own way:
+
+- **Retries and timeouts.** A connect timeout and a total timeout, with retries,
+  so one bad Wi-Fi minute does not fail an update. `MSOA_NET_TIMEOUT` (default
+  30s) and `MSOA_NET_RETRIES` (default 2) tune them.
+- **A real User-Agent**, because the GitHub API rejects requests without one.
+- **An optional GitHub token.** Anonymous API calls are limited to 60 per hour
+  per IP, which a shared network or a CI runner can exhaust. Set
+  `MSOA_GITHUB_TOKEN` (or `GITHUB_TOKEN`) and the request is authenticated. The
+  token is sent as a header and never printed, logged or written down.
+- **A mirror.** `raw.githubusercontent.com` content also exists on the jsDelivr
+  CDN (`cdn.jsdelivr.net/gh/…`), which is used when the raw host does not
+  answer. `MSOA_MIRROR=off` turns that off.
+- **A conditional cache.** The compatibility table is fetched with
+  `If-None-Match`, so a repeated `msoa sysupdate` costs a `304` instead of a
+  download, and the last good copy is used when the network is down
+  (`MSOA_CACHE_TTL`, default 300s).
+- **Offline mode.** `MSOA_OFFLINE=1` makes every request fail immediately and
+  honestly instead of stalling.
+
+When something does not arrive, ask the layer what it sees:
+
+```sh
+msoa online                 # every endpoint, its status and how long it took
+msoa online --strict        # exit 1 if one of them failed (good in a script)
+msoa online --json          # schema 1, for a wrapper or a bug report
+msoa online --no-feeds      # only the endpoints MSoA itself uses
+```
+
+The report covers GitHub's release API, the compatibility table, its CDN
+mirror, and the Sparkle feed of every app MSoA has translated — so a feed that
+moved is visible before an update fails on it. Nothing is downloaded or changed.
 
 ## Versions and releases
 
@@ -470,6 +511,7 @@ MSoA is honest about what translation can and cannot do.
 | "app is damaged" from Gatekeeper | `xattr -dr com.apple.quarantine /path/to/App.app`, or right-click → Open |
 | Nothing happens on `open` | Check `msoa history`, read the newest report; try launching from Terminal to see stderr |
 | hdiutil cannot mount the image | Open the `.dmg` in Finder once, or drag the app out and pass the `.app` instead |
+| An update or `sysupdate` says it could not download | `msoa online`: it shows which endpoint failed, whether a mirror answered, and whether GitHub is rate limiting you (`MSOA_GITHUB_TOKEN` lifts that) |
 
 ## Development
 
@@ -485,6 +527,7 @@ Layout:
 ```
 bin/msoa              entry point
 lib/msoa/00-common.sh logging, version math, paths
+lib/msoa/05-net.sh    the one network layer: retries, token, mirror, cache, offline
 lib/msoa/10-detect.sh host detection
 lib/msoa/15-hardware.sh cores, memory, GPU, disk space, worker count
 lib/msoa/20-bundle.sh Info.plist and Mach-O helpers
@@ -495,6 +538,7 @@ lib/msoa/50-translate.sh the pipeline, install, run, revert
 lib/msoa/55-shim.sh   stub dylibs for system libraries this macOS lacks
 lib/msoa/60-report.sh report files and history
 lib/msoa/70-update.sh update, update-all, sysupdate, app registry
+lib/msoa/80-online.sh online: which endpoint answers, and what it costs
 lib/msoa/90-cli.sh    commands and dispatch
 lib/msoa/macho-minos.pl the Mach-O minos patcher
 data/frameworks.tsv   advisory framework → macOS table

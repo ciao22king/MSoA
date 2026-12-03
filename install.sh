@@ -30,6 +30,9 @@ Environment:
   MSOA_REPO    GitHub repository (default: ciao22king/MSoA)
   MSOA_REF     branch or tag (default: main)
   MSOA_TARBALL local tarball to install instead of downloading
+
+The download is retried three times with a timeout, so a slow network does not
+leave a half-installed MSoA behind.
 EOF
 }
 
@@ -95,7 +98,8 @@ else
       "https://codeload.github.com/$MSOA_REPO/tar.gz/$MSOA_REF" \
       "https://github.com/$MSOA_REPO/archive/refs/tags/$MSOA_REF.tar.gz" \
       "https://github.com/$MSOA_REPO/archive/refs/heads/$MSOA_REF.tar.gz"; do
-      if curl -fsSL "$url" -o "$work/source.tar.gz"; then
+      if curl -fsSL --retry 3 --retry-delay 1 --connect-timeout 10 --max-time 300 \
+        -A "msoa-install/${MSOA_REPO}" "$url" -o "$work/source.tar.gz"; then
         got=1
         break
       fi

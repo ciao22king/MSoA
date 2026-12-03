@@ -714,6 +714,206 @@ out=$(MSOA_TEST_HTTP="$work/empty-http" "$MSOA" --selfupdate --dry-run 2>&1)
 contains "$out" "no published release" && su4=1 || su4=0
 check "$su4" "without a release it falls back to main and says so"
 
+# --- network layer: online -------------------------------------------------
+
+# an app that publishes a Sparkle feed, so online has a real one to probe
+feed_src="$work/feed-src"
+mkdir -p "$feed_src"
+cp -R "$app" "$feed_src/FeedApp.app"
+"$MSOA_PLISTBUDDY" -c "Set :CFBundleIdentifier com.example.feedapp" \
+  "$feed_src/FeedApp.app/Contents/Info.plist" >/dev/null 2>&1
+"$MSOA_PLISTBUDDY" -c "Add :SUFeedURL string https://example.com/appcast.xml" \
+  "$feed_src/FeedApp.app/Contents/Info.plist" >/dev/null 2>&1
+"$MSOA" install "$feed_src/FeedApp.app" --output "$work/feedout" --no-optimize \
+  >/dev/null 2>&1
+
+out=$(MSOA_OFFLINE=1 MSOA_TEST_HTTP="$http" "$MSOA" online 2>&1)
+rc=$?
+contains "$out" "offline" && on1=1 || on1=0
+[ "$rc" -eq 0 ] && on2=1 || on2=0
+check "$on1" "online reports offline mode"
+check "$on2" "offline online is a report, not an error"
+
+: >"$MSOA_TEST_LOG"
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" online 2>&1)
+rc=$?
+contains "$out" "github api" && on3=1 || on3=0
+contains "$out" "compatibility table" && on4=1 || on4=0
+contains "$out" "update feeds" && on5=1 || on5=0
+grep -q 'User-Agent: msoa/' "$MSOA_TEST_LOG" && on6=1 || on6=0
+[ "$rc" -eq 0 ] && on7=1 || on7=0
+check "$on3" "online probes the GitHub release API"
+check "$on4" "online probes the compatibility table"
+check "$on5" "online has a section for app update feeds"
+check "$on6" "requests carry a User-Agent"
+check "$on7" "online exits 0 when every probe answers"
+
+contains "$out" "appcast.xml" && on8=1 || on8=0
+check "$on8" "online checks the feed of a translated app"
+
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" online --no-feeds 2>&1)
+contains "$out" "appcast.xml" && on9=0 || on9=1
+check "$on9" "--no-feeds skips the app feeds"
+
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" online --json 2>/dev/null)
+printf '%s' "$out" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert d["schema"] == 1, d
+assert d["offline"] is False, d
+names = [e["name"] for e in d["endpoints"]]
+assert "github api" in names and "compatibility table" in names, names
+assert all(isinstance(e["ok"], bool) for e in d["endpoints"]), d
+assert d["userAgent"].startswith("msoa/"), d
+assert d["summary"]["failed"] == 0, d["summary"]
+assert any(f["name"] == "FeedApp" and f["ok"] for f in d["feeds"]), d["feeds"]
+' 2>/dev/null && on10=1 || on10=0
+check "$on10" "online --json is valid schema-1 JSON"
+
+out=$(MSOA_TEST_HTTP="$work/no-such-http" "$MSOA" online --strict 2>&1)
+rc=$?
+[ "$rc" -eq 1 ] && on11=1 || on11=0
+check "$on11" "--strict fails when the endpoints are unreachable"
+
+: >"$MSOA_TEST_LOG"
+out=$(MSOA_GITHUB_TOKEN=test-token-not-a-real-one MSOA_TEST_HTTP="$http" "$MSOA" online 2>&1)
+grep -q 'header: Authorization' "$MSOA_TEST_LOG" && on12=1 || on12=0
+contains "$out" "test-token-not-a-real-one" && on13=0 || on13=1
+contains "$out" "authenticated" && on14=1 || on14=0
+check "$on12" "a GitHub token is sent as an Authorization header"
+check "$on13" "the token is never printed"
+check "$on14" "online reports that requests are authenticated"
+
+out=$(MSOA_TEST_HTTP="$http" "$MSOA" doctor 2>&1)
+contains "$out" "network" && on15=1 || on15=0
+check "$on15" "doctor reports the network layer"
+
+# --- network layer: cache, mirror, offline --------------------------------
+
+cache_http="$work/http-cache"
+mkdir -p "$cache_http"
+cp "$http/frameworks.tsv" "$cache_http/frameworks.tsv"
+cache_state="$work/state-cache"
+
+: >"$MSOA_TEST_LOG"
+MSOA_TEST_HTTP="$cache_http" MSOA_CACHE_TTL=3600 MSOAg_STATE_DIR="$cache_state" \
+  "$MSOA" --sysupdate >/dev/null 2>&1
+first=$(grep -c '^curl ' "$MSOA_TEST_LOG" 2>/dev/null)
+: >"$MSOA_TEST_LOG"
+out=$(MSOA_TEST_HTTP="$cache_http" MSOA_CACHE_TTL=3600 MSOAg_STATE_DIR="$cache_state" \
+  "$MSOA" --sysupdate 2>&1)
+second=$(grep -c '^curl ' "$MSOA_TEST_LOG" 2>/dev/null)
+[ "$first" = "1" ] && [ "$second" = "0" ] && cc1=1 || cc1=0
+check "$cc1" "a fresh cached table costs no request (first: ${first:-?}, second: ${second:-?})"
+contains "$out" "cached" && cc2=1 || cc2=0
+check "$cc2" "the cached table is reported as cached"
+
+: >"$MSOA_TEST_LOG"
+MSOA_TEST_HTTP="$cache_http" MSOA_TEST_HTTP_ETAG='W/"t1"' MSOA_CACHE_TTL=0 \
+  MSOAg_STATE_DIR="$work/state-etag" "$MSOA" --sysupdate >/dev/null 2>&1
+out=$(MSOA_TEST_HTTP="$cache_http" MSOA_TEST_HTTP_ETAG='W/"t1"' MSOA_CACHE_TTL=0 \
+  MSOAg_STATE_DIR="$work/state-etag" "$MSOA" --sysupdate 2>&1)
+contains "$out" "unchanged" && cc3=1 || cc3=0
+check "$cc3" "a repeated sysupdate revalidates with If-None-Match (304)"
+
+out=$(MSOA_TEST_HTTP="$cache_http" MSOA_TEST_HTTP_FAIL='raw.githubusercontent.com' \
+  MSOAg_STATE_DIR="$work/state-mirror" "$MSOA" --sysupdate 2>&1)
+[ -f "$work/state-mirror/frameworks.tsv" ] && cc4=1 || cc4=0
+contains "$out" "cdn.jsdelivr.net" && cc5=1 || cc5=0
+check "$cc4" "the table comes from the CDN mirror when raw github fails"
+check "$cc5" "the mirror that answered is named"
+
+out=$(MSOA_TEST_HTTP="$cache_http" MSOA_TEST_HTTP_FAIL='raw.githubusercontent.com' \
+  MSOA_MIRROR=off MSOAg_STATE_DIR="$work/state-nomirror" "$MSOA" --sysupdate 2>&1)
+contains "$out" "could not download" && cc6=1 || cc6=0
+[ -f "$work/state-nomirror/frameworks.tsv" ] && cc7=0 || cc7=1
+check "$cc6" "MSOA_MIRROR=off reports the download failure"
+check "$cc7" "with no mirror and no network nothing is written"
+
+out=$(MSOA_TEST_HTTP="$work/no-such-http" MSOA_CACHE_TTL=0 MSOAg_STATE_DIR="$cache_state" \
+  "$MSOA" --sysupdate 2>&1)
+contains "$out" "cached compatibility table" && cc8=1 || cc8=0
+check "$cc8" "an unreachable table falls back to the cached copy"
+
+out=$(MSOA_OFFLINE=1 MSOAg_STATE_DIR="$work/state-offline" "$MSOA" --sysupdate 2>&1)
+contains "$out" "offline" && cc9=1 || cc9=0
+[ -f "$work/state-offline/frameworks.tsv" ] && cc10=0 || cc10=1
+check "$cc9" "sysupdate says it is offline instead of failing on a fetch"
+check "$cc10" "offline sysupdate writes no table"
+
+# --- update --check -------------------------------------------------------
+
+check_http="$work/http-check"
+mkdir -p "$check_http"
+cat >"$check_http/appcast.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <item>
+      <sparkle:shortVersionString>4.0</sparkle:shortVersionString>
+      <sparkle:version>400</sparkle:version>
+      <sparkle:minimumSystemVersion>10.13</sparkle:minimumSystemVersion>
+      <enclosure url="https://example.com/MyApp-4.0.dmg" length="1024"
+                 type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+XML
+
+: >"$MSOA_TEST_LOG"
+out=$(MSOA_TEST_HTTP="$check_http" "$MSOA" --update "$installed" --check 2>&1)
+rc=$?
+contains "$out" "update available" && uc1=1 || uc1=0
+contains "$out" "4.0" && uc2=1 || uc2=0
+[ "$rc" -eq 0 ] && uc3=1 || uc3=0
+grep -q 'MyApp-4.0.dmg' "$MSOA_TEST_LOG" && uc4=0 || uc4=1
+upver=$("$MSOA_PLISTBUDDY" -c "Print :CFBundleShortVersionString" \
+  "$installed/Contents/Info.plist" 2>/dev/null)
+[ "$upver" = "3.0" ] && uc5=1 || uc5=0
+check "$uc1" "--update --check reports the available version"
+check "$uc2" "--update --check names the version it found (got: ${upver:-none})"
+check "$uc3" "--update --check succeeds"
+check "$uc4" "--update --check downloads no installer"
+check "$uc5" "--update --check leaves the installed app alone"
+
+out=$(MSOA_TEST_HTTP="$check_http" "$MSOA" --update-all --check 2>&1)
+contains "$out" "updates available" && uc6=1 || uc6=0
+check "$uc6" "--update-all --check summarises what is available"
+
+current_http="$work/http-current"
+mkdir -p "$current_http"
+cat >"$current_http/appcast.xml" <<'XML'
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <item>
+      <sparkle:shortVersionString>3.0</sparkle:shortVersionString>
+      <sparkle:version>300</sparkle:version>
+      <sparkle:minimumSystemVersion>10.13</sparkle:minimumSystemVersion>
+      <enclosure url="https://example.com/MyApp-3.0.dmg" length="1024"
+                 type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+XML
+
+out=$(MSOA_TEST_HTTP="$current_http" "$MSOA" --update "$installed" --check 2>&1)
+contains "$out" "up to date" && uc7=1 || uc7=0
+check "$uc7" "--update --check is honest when there is nothing newer"
+
+out=$(MSOA_OFFLINE=1 "$MSOA" --update "$installed" 2>&1)
+rc=$?
+contains "$out" "offline" && uc8=1 || uc8=0
+[ "$rc" -ne 0 ] && uc9=1 || uc9=0
+check "$uc8" "--update offline says so"
+check "$uc9" "--update offline fails instead of claiming it is current"
+
+out=$("$MSOA" help online 2>&1)
+contains "$out" "msoa online" && uc10=1 || uc10=0
+out=$("$MSOA" help 2>&1)
+contains "$out" "online" && uc11=1 || uc11=0
+check "$uc10" "help covers online"
+check "$uc11" "the command list mentions online"
+
 # --- summary --------------------------------------------------------------
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

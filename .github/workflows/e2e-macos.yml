@@ -274,6 +274,45 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           msoa self-update --dry-run
 
+      - name: online report (real network) and offline mode
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          echo "--- report ---"
+          msoa online
+          echo "--- json ---"
+          msoa online --json > /tmp/online.json
+          cat /tmp/online.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/online.json'))
+          assert d['schema'] == 1, d
+          assert isinstance(d['endpoints'], list) and d['endpoints'], d
+          assert all('ok' in e and 'url' in e for e in d['endpoints']), d
+          assert d['userAgent'].startswith('msoa/'), d
+          print('ONLINE JSON OK', d['summary'])
+          PY
+          echo "--- offline ---"
+          MSOA_OFFLINE=1 msoa online | tee /tmp/offline.log
+          grep -q "offline" /tmp/offline.log
+          MSOA_OFFLINE=1 msoa online --json > /tmp/offline.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/offline.json'))
+          assert d['offline'] is True, d
+          assert d['endpoints'] == [], d
+          print('OFFLINE JSON OK')
+          PY
+          echo "ONLINE STEP DONE"
+
+      - name: doctor reports the network layer
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          msoa doctor | tee /tmp/doctor.log
+          grep -q "msoa online" /tmp/doctor.log
+          echo "DOCTOR NETWORK OK"
+
       - name: history and frameworks
         run: |
           set -e
@@ -296,5 +335,7 @@ jobs:
           msoa help compat >/dev/null
           msoa help shim >/dev/null
           msoa help translate >/dev/null
+          msoa help update >/dev/null
+          msoa help online >/dev/null
           msoa version
           echo "HELP OK"
