@@ -62,6 +62,10 @@ jobs:
             & $msoa translate $msix --output "$env:RUNNER_TEMP\packages" --no-pack
             Write-Host "translate exit: $LASTEXITCODE"
             Get-ChildItem "$env:RUNNER_TEMP\packages" -Recurse -Depth 1 | ForEach-Object { Write-Host "  $($_.FullName)" }
+            $manifest = Get-Content "$env:RUNNER_TEMP\packages\MSoA.TestPackage_1.2.3.0_msoa\AppxManifest.xml" -Raw
+            $minimum = [regex]::Match($manifest, 'MinVersion="10\.0\.(\d+)\.0"').Groups[1].Value
+            $hostBuild = (Get-CimInstance -ClassName Win32_OperatingSystem).BuildNumber
+            Write-Host "lowered to build [$minimum] on a build [$hostBuild] PC"
 
             Write-Host '--- online (real network) ---'
             $out = & $msoa online 2>&1 | Out-String
