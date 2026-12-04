@@ -51,8 +51,10 @@ jobs:
           Get-Content "$env:RUNNER_TEMP\ps7.log" | Write-Host
           Get-Content "$env:RUNNER_TEMP\ps7.log" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if ($code -ne 0) {
-            $failures = @(Get-Content "$env:RUNNER_TEMP\ps7.log" | Select-String -Pattern 'FAIL|passed,' | Select-Object -First 6)
-            throw ("the PowerShell 7 suite failed with exit code $code :: " + (($failures | ForEach-Object { $_.Line.Trim() }) -join ' || '))
+            $failures = @(Get-Content "$env:RUNNER_TEMP\ps7.log" | Select-String -Pattern 'FAIL|passed,' | Select-Object -First 8)
+            foreach ($line in $failures) { Write-Host ("::error::" + $line.Line.Trim()) }
+            if ($failures.Count -eq 0) { Write-Host "::error::the PowerShell 7 suite printed no failure line" }
+            throw "the PowerShell 7 suite failed with exit code $code"
           }
 
       - name: Run the test suite (Windows PowerShell 5.1)
@@ -64,8 +66,10 @@ jobs:
           Get-Content $log | Write-Host
           Get-Content $log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           if ($code -ne 0) {
-            $failures = @(Get-Content $log | Select-String -Pattern 'FAIL|passed,' | Select-Object -First 6)
-            throw ("the Windows PowerShell 5.1 suite failed with exit code $code :: " + (($failures | ForEach-Object { $_.Line.Trim() }) -join ' || '))
+            $failures = @(Get-Content $log | Select-String -Pattern 'FAIL|passed,' | Select-Object -First 8)
+            foreach ($line in $failures) { Write-Host ("::error::" + $line.Line.Trim()) }
+            if ($failures.Count -eq 0) { Write-Host "::error::the Windows PowerShell 5.1 suite printed no failure line" }
+            throw "the Windows PowerShell 5.1 suite failed with exit code $code"
           }
 
       - name: Keep the 5.1 suite output

@@ -549,6 +549,8 @@ if ($legacyArchive -eq 'shell') {
   CheckMatch 'Explorer zip support reads the package manifest' 'TargetDeviceFamily' ([string]$shellManifest)
   $shellOut = Join-Path $work 'shell-unpack'
   Expand-MsoaMsix -Path $msixPath -Destination $shellOut
+  $shellFiles = @(Get-ChildItem -LiteralPath $shellOut -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer })
+  Write-Host ('  unpacked by Explorer: {0} files' -f $shellFiles.Count)
   Check 'Explorer zip support unpacks the package' (Test-Path -LiteralPath (Join-Path $shellOut 'AppxManifest.xml'))
   Check 'and drops the invalid signature' (-not (Test-Path -LiteralPath (Join-Path $shellOut 'AppxSignature.p7x')))
 }
