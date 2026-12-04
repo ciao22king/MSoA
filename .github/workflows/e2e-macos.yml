@@ -220,6 +220,47 @@ jobs:
           ls -lh /tmp/FutureApp-macOS-*.dmg
           echo "DMG OK"
 
+      - name: convert transport wrappers (dmg, iso, exe, zip)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          rm -rf /tmp/convout
+          msoa convert /tmp/FutureApp.app -e dmg --output /tmp/convout
+          msoa convert /tmp/FutureApp.app -e iso --output /tmp/convout
+          msoa convert /tmp/FutureApp.app -e exe --output /tmp/convout
+          msoa convert /tmp/FutureApp.app -e zip --output /tmp/convout
+          ls -lh /tmp/convout
+          mkdir -p /tmp/convmt
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint /tmp/convmt "/tmp/convout/FutureApp.dmg"
+          test -f /tmp/convmt/PAYLOAD.ZIP
+          hdiutil detach /tmp/convmt -force
+          msoa convert /tmp/convout/FutureApp.exe -e zip --output /tmp/convback
+          cmp /tmp/convout/FutureApp.zip /tmp/convback/FutureApp.zip
+          msoa convert /tmp/convout/FutureApp.iso -e zip --output /tmp/convback --force
+          cmp /tmp/convout/FutureApp.zip /tmp/convback/FutureApp.zip
+          echo "CONVERT OK"
+
+      - name: Validate the native .app bundle on macOS (plutil + open)
+        run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          rm -rf /tmp/wrappayload /tmp/wrapout
+          mkdir -p /tmp/wrappayload
+          printf 'MZ\001\002payload' > /tmp/wrappayload/Setup.exe
+          msoa convert /tmp/wrappayload -e app --output /tmp/wrapout
+          app=/tmp/wrapout/wrappayload.app
+          test -d "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          plutil -p "$app/Contents/Info.plist" >/dev/null
+          test -f "$app/Contents/PkgInfo"
+          test -x "$app/Contents/MacOS/launcher"
+          bash -n "$app/Contents/MacOS/launcher"
+          test -f "$app/Contents/Resources/AppIcon.icns"
+          # open the bundle with Launch Services and confirm it is accepted
+          open "$app"
+          sleep 2
+          echo "APP BUNDLE OK (plutil + open)"
+
       - name: revert (translation) restores the gate
         run: |
           set -e
@@ -333,6 +374,7 @@ jobs:
           set -e
           export PATH="$HOME/.local/bin:$PATH"
           msoa help compat >/dev/null
+          msoa help convert >/dev/null
           msoa help shim >/dev/null
           msoa help translate >/dev/null
           msoa help update >/dev/null

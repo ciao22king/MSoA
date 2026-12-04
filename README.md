@@ -266,7 +266,7 @@ Windows 11 25H2 (26200), and a build number decides whether the PC is reported
 as Windows 10 or Windows 11, because the registry still says "Windows 10" on
 Windows 11.
 
-The port is tested twice: a 246-check suite that runs on Windows, Linux and
+The port is tested twice: a 281-check suite that runs on Windows, Linux and
 macOS, and an end-to-end job on `windows-2022` and `windows-latest` with both
 PowerShell 7 and Windows PowerShell 5.1, which inspects a real binary, patches
 and reverts it byte-for-byte, writes and removes a real registry layer, runs
@@ -287,6 +287,7 @@ the JSON and the troubleshooting table.
 | `msoa translate <input>` | Produce a translated copy |
 | `msoa install <input>` | **The whole job in one command**: lower the gates, optimise for this Mac, install into `/Applications`, drop the installer (`--keep-source` keeps it) |
 | `msoa run <input>` | Translate, optimise for this Mac and launch |
+| `msoa convert <input> -e <ext>` | Carry the bytes to another container (`zip`, `iso`, `dmg`, `exe`, `app`) on any host; patches nothing |
 | `msoa update <app\|name>` | Update an app to its newest version this macOS can run (also `msoa App.app --update`) |
 | `msoa update-all` | The same for every app MSoA has translated |
 | `msoa sysupdate` | Refresh the compatibility table and adapt the framework packs to this macOS |
@@ -354,6 +355,52 @@ for system paths, for the output itself, and for anything that contains the
 output. It never runs with `--no-sign`, or when the translated bundle fails
 `codesign --verify`: in that case the original stays and MSoA says why.
 `--keep-source` turns replacement off again.
+
+## Carrying an app to another OS (`msoa convert`)
+
+`translate` patches an app so it launches here. `convert` does the opposite:
+it carries the bytes from one container to another so an artifact built on one
+OS opens on the other — a `.dmg` built on Windows, an `.exe` built on a Mac —
+and it never patches, lowers or signs anything.
+
+```sh
+msoa convert MyApp.app -e dmg       # mountable on a Mac, built anywhere
+msoa convert MyApp.app -e exe       # PE32 stub with the payload as a zip overlay
+msoa convert setup.exe -e zip       # the payload back out
+msoa convert image.iso -e app       # unwrap the bundle inside
+msoa convert setup.exe -e app       # a native macOS bundle around it
+```
+
+The flag is `-e` (`--to`, `--ext` and `--format` mean the same), the target
+is one of `zip`, `iso`, `dmg`, `exe` or `app`, and the payload always travels
+as a zip. A `.dmg` made outside macOS is ISO9660 content with a `.dmg`
+extension, which is why it mounts on a Mac; an `.exe` made outside Windows is
+a minimal valid PE32 with the payload appended as a zip overlay, which any
+unzip that ignores the prefix — or `msoa convert app.exe -e zip` — recovers.
+`--output DIR` chooses where the wrapper lands, `--force` replaces an existing
+one and `--dry-run` prints the plan without writing anything. Unlike every
+other command that touches an app, `convert` runs on any host.
+
+The wrappers are made to look native on the system they land on, rather than
+like files moved from somewhere else:
+
+- A payload that already is a macOS `.app` is carried as that `.app`.
+- Anything else, when you ask for `-e app`, becomes a **real macOS bundle**:
+  `Contents/Info.plist` with a bundle identifier and a version, `PkgInfo`, a
+  `.icns` icon (`data/AppIcon.icns`) and `Contents/MacOS/launcher`. Finder
+  shows an icon and a name, and double-clicking expands `Payload.zip` into
+  `~/Library/Application Support/MSoA/Wrappers/<name>` and opens what it
+  finds with Launch Services — a `.app`, a `.dmg`, or the single file. If it
+  finds a Windows `.exe` it says so with a native alert instead of failing
+  silently.
+- A payload that already is a single Windows `.exe` is carried **unchanged**,
+  so the result is the real executable and runs natively, with no stub in
+  front of it. Only a payload with no runnable executable gets the PE32 stub
+  and its zip overlay.
+
+That is what makes `msoa convert setup.exe -e app` produce something that
+looks and behaves like a Mac app, and `msoa convert MyApp.app -e exe` hand a
+Windows user the real program when one is inside.
 
 ## Updating apps and packs
 
@@ -720,6 +767,8 @@ lib/msoa/40-inspect.sh analysis, scan, inspect
 lib/msoa/52-compat.sh the plan behind the verdict (compat, --json)
 lib/msoa/50-translate.sh the pipeline, install, run, revert
 lib/msoa/55-shim.sh   stub dylibs for system libraries this macOS lacks
+lib/msoa/65-convert.sh transport wrappers between containers (convert)
+lib/msoa/convert-iso.pl minimal ISO9660 writer/reader for convert
 lib/msoa/60-report.sh report files and history
 lib/msoa/70-update.sh update, update-all, sysupdate, app registry
 lib/msoa/80-online.sh online: which endpoint answers, and what it costs

@@ -914,6 +914,102 @@ contains "$out" "online" && uc11=1 || uc11=0
 check "$uc10" "help covers online"
 check "$uc11" "the command list mentions online"
 
+# --- convert --------------------------------------------------------------
+
+capp="$work/ConvApp.app"
+rm -rf "$capp"
+mkdir -p "$capp/Contents/MacOS"
+cp "$app/Contents/Info.plist" "$capp/Contents/Info.plist"
+cp "$app/Contents/MacOS/MyApp" "$capp/Contents/MacOS/MyApp"
+cout="$work/convout"
+mkdir -p "$cout"
+
+"$MSOA" convert "$capp" -e zip --output "$cout" >/dev/null 2>&1 && cv1=1 || cv1=0
+[ -f "$cout/ConvApp.zip" ] && cv1="$cv1" || cv1=0
+check "$cv1" "convert an .app to .zip"
+
+"$MSOA" convert "$capp" -e iso --output "$cout" >/dev/null 2>&1 && cv2=1 || cv2=0
+[ -f "$cout/ConvApp.iso" ] || cv2=0
+perl "$root/lib/msoa/convert-iso.pl" is-iso "$cout/ConvApp.iso" >/dev/null 2>&1 && cv3=1 || cv3=0
+check "$cv2" "convert an .app to .iso"
+check "$cv3" "the .iso is a real ISO9660 image"
+
+"$MSOA" convert "$capp" -e dmg --output "$cout" >/dev/null 2>&1 && cv4=1 || cv4=0
+[ -f "$cout/ConvApp.dmg" ] || cv4=0
+perl "$root/lib/msoa/convert-iso.pl" is-iso "$cout/ConvApp.dmg" >/dev/null 2>&1 && cv5=1 || cv5=0
+check "$cv4" "convert an .app to .dmg on any host"
+check "$cv5" "the .dmg carries ISO9660 content (mounts on a Mac)"
+
+"$MSOA" convert "$capp" -e exe --output "$cout" >/dev/null 2>&1 && cv6=1 || cv6=0
+[ -f "$cout/ConvApp.exe" ] || cv6=0
+[ "$(head -c 2 "$cout/ConvApp.exe" 2>/dev/null)" = "MZ" ] && cv7=1 || cv7=0
+python3 - "$cout/ConvApp.exe" <<'PY' 2>/dev/null && cv8=1 || cv8=0
+import sys
+data = open(sys.argv[1], "rb").read()
+assert data[:2] == b"MZ"
+assert data.find(b"PK\x03\x04") > 0
+PY
+check "$cv6" "convert an .app to .exe on any host"
+check "$cv7" "the .exe starts with the MZ stub"
+check "$cv8" "the .exe carries the payload as a zip overlay"
+
+"$MSOA" convert "$cout/ConvApp.exe" -e zip --output "$work/convback" >/dev/null 2>&1 && cv9=1 || cv9=0
+cmp -s "$cout/ConvApp.zip" "$work/convback/ConvApp.zip" && cv10=1 || cv10=0
+check "$cv9" "convert the .exe back to .zip"
+check "$cv10" "the overlay round-trips byte-identically"
+
+"$MSOA" convert "$cout/ConvApp.iso" -e zip --output "$work/convback" --force >/dev/null 2>&1 && cv11=1 || cv11=0
+cmp -s "$cout/ConvApp.zip" "$work/convback/ConvApp.zip" && cv12=1 || cv12=0
+check "$cv11" "convert the .iso back to .zip"
+check "$cv12" "the image round-trips byte-identically"
+
+"$MSOA" convert "$cout/ConvApp.zip" -e app --output "$work/convapp" >/dev/null 2>&1 && cv13=1 || cv13=0
+[ -f "$work/convapp/ConvApp.app/Contents/Info.plist" ] || cv13=0
+check "$cv13" "convert the .zip back to an .app"
+
+# a payload that is not a .app gets a real macOS bundle around it
+mkdir -p "$work/winpayload"
+printf 'MZ\001\002payload' >"$work/winpayload/Setup.exe"
+"$MSOA" convert "$work/winpayload" -e app --output "$work/convnative" >/dev/null 2>&1 && cv20=1 || cv20=0
+nb="$work/convnative/winpayload.app"
+[ -f "$nb/Contents/Info.plist" ] || cv20=0
+[ -f "$nb/Contents/PkgInfo" ] || cv20=0
+[ -f "$nb/Contents/Resources/Payload.zip" ] || cv20=0
+[ -x "$nb/Contents/MacOS/launcher" ] || cv20=0
+check "$cv20" "convert wraps a foreign payload in a native .app bundle"
+grep -q 'local.msoa.transport.winpayload' "$nb/Contents/Info.plist" 2>/dev/null && cv21=1 || cv21=0
+bash -n "$nb/Contents/MacOS/launcher" 2>/dev/null && cv22=1 || cv22=0
+check "$cv21" "the bundle carries a real bundle identifier"
+check "$cv22" "the bundle launcher is valid shell"
+[ "$(head -c 4 "$nb/Contents/Resources/AppIcon.icns" 2>/dev/null)" = "icns" ] && cv23=1 || cv23=0
+check "$cv23" "the bundle carries a real .icns icon"
+
+# a payload that already is a Windows .exe is carried unchanged
+"$MSOA" convert "$work/winpayload/Setup.exe" -e exe --output "$work/convreal" >/dev/null 2>&1 && cv24=1 || cv24=0
+cmp -s "$work/winpayload/Setup.exe" "$work/convreal/Setup.exe" && cv25=1 || cv25=0
+check "$cv24" "convert a single .exe payload"
+check "$cv25" "a real Windows .exe is carried unchanged (it runs natively)"
+
+"$MSOA" convert "$capp" -e zip --output "$work/convdry" --dry-run >/dev/null 2>&1 && cv14=1 || cv14=0
+[ -e "$work/convdry" ] && cv14=0
+check "$cv14" "convert --dry-run writes nothing"
+
+"$MSOA" convert "$capp" --output "$work/convnoext" >/dev/null 2>&1 && cv15=0 || cv15=1
+check "$cv15" "convert without -e fails"
+
+"$MSOA" convert "$capp" -e rar --output "$work/convbad" >/dev/null 2>&1 && cv16=0 || cv16=1
+check "$cv16" "convert refuses an unknown format"
+
+"$MSOA" convert "$capp" -e zip --output "$cout" >/dev/null 2>&1 && cv17=0 || cv17=1
+check "$cv17" "convert refuses to overwrite without --force"
+"$MSOA" convert "$capp" --to dmg --output "$cout" --force >/dev/null 2>&1 && cv18=1 || cv18=0
+[ -f "$cout/ConvApp.dmg" ] || cv18=0
+check "$cv18" "the --to alias works like -e"
+
+out=$("$MSOA" help convert 2>&1)
+contains "$out" "msoa convert" && cv19=1 || cv19=0
+check "$cv19" "help covers convert"
+
 # --- summary --------------------------------------------------------------
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

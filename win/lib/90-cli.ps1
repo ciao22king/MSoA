@@ -210,6 +210,39 @@ Options:
 '@
       return 0
     }
+    '^(convert)$' {
+      Write-MsoaLine @'
+msoa convert <input> -e <zip|iso|dmg|exe|app> [options]
+
+Carries the bytes from one container to another so an artifact built on one
+OS opens on the other. Transport only: nothing is patched, lowered or
+signed (that is what translate does).
+
+The payload always travels as a zip. A .dmg from here is ISO9660 content
+with a .dmg extension, which mounts on a Mac. A .exe from a non-Windows host
+is a valid PE32 stub with the payload appended as a zip overlay: unzip it,
+or run msoa convert app.exe -e zip to get the payload back.
+
+The wrappers are built to look native on the target system. A payload that
+already is a macOS .app is carried as that .app. Anything else becomes a real
+.app bundle when -e app asks for one — Info.plist, PkgInfo, an .icns icon and
+a launcher that expands the payload and opens it with Launch Services. A
+payload that already is a single Windows .exe is carried unchanged instead of
+being hidden behind a stub, so it runs natively.
+
+Options:
+  -e, --to, --ext, --format <ext>  Target container: zip, iso, dmg, exe, app
+  --output, -o <dir>      Where to write the result
+  --force, -f             Replace an existing output
+  --dry-run, -n           Show what would happen, write nothing
+
+Examples:
+  msoa convert MyApp.app -e dmg       # mountable on a Mac, built anywhere
+  msoa convert setup.exe -e zip       # the payload back out
+  msoa convert setup.exe -e app       # a native macOS bundle around it
+'@
+      return 0
+    }
     '^(scan)$' {
       Write-MsoaLine @'
 msoa scan <app.exe|package.msix>
@@ -251,6 +284,8 @@ Commands:
   compat <app>              What it would take to run here, and the command
                             that does it (--json for scripts)
   translate <app>           Produce a copy Windows accepts on this PC
+  convert <input> -e <ext>  Carry bytes to another container (zip, iso, dmg,
+                            exe, app) on any host; patches nothing
   install <app>             Translate, then register the result (MSIX)
   run <app>                 Start it with the compatibility layer it expects
   layer <app> --layer N     Record a per-user compatibility layer (HKCU)
@@ -276,6 +311,12 @@ translate options:
   --force, -f               Replace an existing output
   --dry-run, -n             Show what would happen, write nothing
   --strict                  Exit 1 when a check after writing does not hold
+
+convert options:
+  -e, --to, --ext, --format <ext>  Target container: zip, iso, dmg, exe, app
+  --output, -o <dir>        Where to write the result
+  --force, -f               Replace an existing output
+  --dry-run, -n             Show what would happen, write nothing
 
 Examples:
   msoa install ~\Downloads\SomeApp.msix     # usually the only one you need
@@ -639,6 +680,7 @@ function Invoke-MsoaMain {
     'plan'      = 'compat'
     'translate' = 'translate'
     'patch'     = 'translate'
+    'convert'   = 'convert'
     'install'   = 'install'
     'run'       = 'run'
     'layer'     = 'layer'
@@ -697,6 +739,7 @@ function Invoke-MsoaMain {
     'inspect' { return (Invoke-MsoaInspect -Arguments $rest) }
     'compat' { return (Invoke-MsoaCompat -Arguments $rest) }
     'translate' { return (Invoke-MsoaTranslate -Arguments $rest) }
+    'convert' { return (Invoke-MsoaConvert -Arguments $rest) }
     'install' { return (Invoke-MsoaInstall -Arguments $rest) }
     'run' { return (Invoke-MsoaRun -Arguments $rest) }
     'layer' { return (Invoke-MsoaLayer -Arguments $rest) }

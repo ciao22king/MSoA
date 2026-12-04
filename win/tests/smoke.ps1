@@ -457,6 +457,119 @@ CheckEqual 'inspect works on the unpacked copy' '0' $inspectMsix.Code
 CheckMatch 'and reports the lowered minimum' '10\.0\.19045\.0' $inspectMsix.Output
 
 # ---------------------------------------------------------------------------
+# convert
+# ---------------------------------------------------------------------------
+
+Write-Section 'convert'
+
+$convSrc = Join-Path $work 'ConvApp.app'
+New-Item -ItemType Directory -Path (Join-Path $convSrc 'Contents') -Force | Out-Null
+Set-Content -LiteralPath (Join-Path (Join-Path $convSrc 'Contents') 'file.txt') -Value 'hello convert' -Encoding ASCII
+$convOut = Join-Path $work 'convout'
+New-Item -ItemType Directory -Path $convOut -Force | Out-Null
+
+$toZip = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'zip', '--output', $convOut)
+CheckEqual 'convert to zip exits 0' '0' $toZip.Code $toZip.Output
+$convZip = Join-Path $convOut 'ConvApp.zip'
+Check 'the zip exists' (Test-Path -LiteralPath $convZip -PathType Leaf)
+
+$toIso = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'iso', '--output', $convOut)
+CheckEqual 'convert to iso exits 0' '0' $toIso.Code $toIso.Output
+$convIso = Join-Path $convOut 'ConvApp.iso'
+Check 'the iso exists' (Test-Path -LiteralPath $convIso -PathType Leaf)
+Check 'the iso is an ISO9660 image' (Test-MsoaIsoImage -Path $convIso)
+
+$toDmg = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'dmg', '--output', $convOut)
+CheckEqual 'convert to dmg exits 0' '0' $toDmg.Code $toDmg.Output
+$convDmg = Join-Path $convOut 'ConvApp.dmg'
+Check 'the dmg exists' (Test-Path -LiteralPath $convDmg -PathType Leaf)
+Check 'the dmg carries ISO9660 content' (Test-MsoaIsoImage -Path $convDmg)
+
+$toExe = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'exe', '--output', $convOut)
+CheckEqual 'convert to exe exits 0' '0' $toExe.Code $toExe.Output
+$convExe = Join-Path $convOut 'ConvApp.exe'
+Check 'the exe exists' (Test-Path -LiteralPath $convExe -PathType Leaf)
+$exeBytes = [System.IO.File]::ReadAllBytes($convExe)
+Check 'the exe starts with the MZ stub' (($exeBytes[0] -eq 77) -and ($exeBytes[1] -eq 90))
+$overlayAt = -1
+for ($i = 0; $i -lt ($exeBytes.Length - 4); $i++) {
+  if ($exeBytes[$i] -eq 80 -and $exeBytes[$i + 1] -eq 75 -and $exeBytes[$i + 2] -eq 3 -and $exeBytes[$i + 3] -eq 4) { $overlayAt = $i; break }
+}
+Check 'the exe carries the payload as a zip overlay' ($overlayAt -gt 0)
+
+$convBack = Join-Path $work 'convback'
+$fromExe = Invoke-MsoaChild -CliArguments @('convert', $convExe, '-e', 'zip', '--output', $convBack)
+CheckEqual 'convert the exe back to zip exits 0' '0' $fromExe.Code $fromExe.Output
+$backZip = Join-Path $convBack 'ConvApp.zip'
+$original = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($convZip))
+$roundtrip = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($backZip))
+Check 'the overlay round-trips byte-identically' ($original -eq $roundtrip)
+
+$fromIso = Invoke-MsoaChild -CliArguments @('convert', $convIso, '-e', 'zip', '--output', $convBack, '--force')
+CheckEqual 'convert the iso back to zip exits 0' '0' $fromIso.Code $fromIso.Output
+$roundtripIso = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($backZip))
+Check 'the image round-trips byte-identically' ($original -eq $roundtripIso)
+
+$toApp = Invoke-MsoaChild -CliArguments @('convert', $convZip, '-e', 'app', '--output', (Join-Path $work 'convapp'))
+CheckEqual 'convert the zip back to an app exits 0' '0' $toApp.Code $toApp.Output
+Check 'the bundle is unwrapped' (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $work 'convapp') 'ConvApp.app') 'Contents') )
+
+$winPayload = Join-Path $work 'WinPayload'
+New-Item -ItemType Directory -Path $winPayload -Force | Out-Null
+[System.IO.File]::WriteAllBytes((Join-Path $winPayload 'Setup.exe'), [byte[]](77, 90, 1, 2, 51, 52))
+$nativeOut = Join-Path $work 'convnative'
+$toNative = Invoke-MsoaChild -CliArguments @('convert', $winPayload, '-e', 'app', '--output', $nativeOut)
+CheckEqual 'convert a foreign payload to app exits 0' '0' $toNative.Code $toNative.Output
+$nativeBundle = Join-Path $nativeOut 'WinPayload.app'
+$nativeContents = Join-Path $nativeBundle 'Contents'
+Check 'the foreign payload becomes a native bundle' (Test-Path -LiteralPath (Join-Path $nativeContents 'Info.plist'))
+Check 'the bundle has a PkgInfo' (Test-Path -LiteralPath (Join-Path $nativeContents 'PkgInfo'))
+Check 'the bundle carries the payload' (Test-Path -LiteralPath (Join-Path (Join-Path $nativeContents 'Resources') 'Payload.zip'))
+$nativePlist = Read-MsoaTextFile -Path (Join-Path $nativeContents 'Info.plist')
+CheckMatch 'the bundle has a real bundle identifier' 'local\.msoa\.transport\.winpayload' $nativePlist
+Check 'the bundle has a launcher' (Test-Path -LiteralPath (Join-Path (Join-Path $nativeContents 'MacOS') 'launcher'))
+$nativeIcon = Join-Path (Join-Path $nativeContents 'Resources') 'AppIcon.icns'
+$iconHead = ''
+if (Test-Path -LiteralPath $nativeIcon -PathType Leaf) {
+  $iconBytes = [System.IO.File]::ReadAllBytes($nativeIcon)
+  if ($iconBytes.Length -ge 4) { $iconHead = [System.Text.Encoding]::ASCII.GetString($iconBytes, 0, 4) }
+}
+CheckEqual 'the bundle carries a real .icns icon' 'icns' $iconHead
+
+$realOut = Join-Path $work 'convreal'
+$toReal = Invoke-MsoaChild -CliArguments @('convert', (Join-Path $winPayload 'Setup.exe'), '-e', 'exe', '--output', $realOut)
+CheckEqual 'convert a single .exe payload exits 0' '0' $toReal.Code $toReal.Output
+$realExe = Join-Path $realOut 'Setup.exe'
+$same = $false
+if (Test-Path -LiteralPath $realExe -PathType Leaf) {
+  $a = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $winPayload 'Setup.exe')))
+  $b = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($realExe))
+  $same = ($a -eq $b)
+}
+Check 'a real Windows .exe is carried unchanged' $same
+
+$dryOut = Join-Path $work 'convdry'
+$dry = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'zip', '--output', $dryOut, '--dry-run')
+CheckEqual 'convert --dry-run exits 0' '0' $dry.Code
+Check 'convert --dry-run writes nothing' (-not (Test-Path -LiteralPath $dryOut))
+
+$noExt = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '--output', (Join-Path $work 'convnoext'))
+Check 'convert without -e fails' ($noExt.Code -ne '0')
+
+$badExt = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'rar', '--output', (Join-Path $work 'convbad'))
+Check 'convert refuses an unknown format' ($badExt.Code -ne '0')
+
+$overwrite = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'zip', '--output', $convOut)
+Check 'convert refuses to overwrite without --force' ($overwrite.Code -ne '0')
+
+$aliasTo = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '--to', 'dmg', '--output', $convOut, '--force')
+CheckEqual 'the --to alias works like -e' '0' $aliasTo.Code $aliasTo.Output
+
+$helpConvert = Invoke-MsoaChild -CliArguments @('help', 'convert')
+CheckEqual 'help convert exits 0' '0' $helpConvert.Code
+CheckMatch 'and describes the wrappers' 'msoa convert' $helpConvert.Output
+
+# ---------------------------------------------------------------------------
 # PowerShell 2.0
 # ---------------------------------------------------------------------------
 

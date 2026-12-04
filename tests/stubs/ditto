@@ -1,5 +1,80 @@
 #!/bin/bash
-# Minimal ditto stand-in for the MSoA test suite (copies paths recursively).
+# Minimal ditto stand-in for the MSoA test suite.
+# Supports the real calls MSoA makes: plain copies, -c -k (zip creation) and
+# -x -k (zip expansion). Zip work is delegated to python3's stdlib zipfile.
+if [ "$1" = "-c" ]; then
+  shift
+  keepparent=0
+  args=""
+  for a in "$@"; do
+    case "$a" in
+      -k) ;;
+      --sequesterRsrc) ;;
+      --keepParent) keepparent=1 ;;
+      *) args="$args $a" ;;
+    esac
+  done
+  # shellcheck disable=SC2086
+  set -- $args
+  src="$1"
+  dst="$2"
+  [ -n "$src" ] && [ -n "$dst" ] || exit 1
+  mkdir -p "$(dirname "$dst")" 2>/dev/null
+  if [ "$keepparent" = "1" ]; then
+    python3 - "$src" "$dst" <<'PY'
+import os, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+base = os.path.basename(src.rstrip('/'))
+with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as z:
+    if os.path.isdir(src):
+        for root, _dirs, files in os.walk(src):
+            for f in files:
+                full = os.path.join(root, f)
+                rel = os.path.relpath(full, os.path.dirname(src.rstrip('/')))
+                z.write(full, rel)
+            if not files:
+                pass
+        # keep empty dirs out: zipfile records files only, which is enough here
+    else:
+        z.write(src, os.path.join(base, os.path.basename(src)) if False else base)
+PY
+  else
+    python3 - "$src" "$dst" <<'PY'
+import os, sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as z:
+    if os.path.isdir(src):
+        for root, _dirs, files in os.walk(src):
+            for f in files:
+                full = os.path.join(root, f)
+                z.write(full, os.path.relpath(full, src))
+    else:
+        z.write(src, os.path.basename(src))
+PY
+  fi
+  exit $?
+fi
+if [ "$1" = "-x" ]; then
+  shift
+  args=""
+  for a in "$@"; do
+    case "$a" in
+      -k) ;;
+      *) args="$args $a" ;;
+    esac
+  done
+  # shellcheck disable=SC2086
+  set -- $args
+  src="$1"
+  dst="$2"
+  [ -n "$src" ] && [ -n "$dst" ] || exit 1
+  mkdir -p "$dst" 2>/dev/null
+  python3 - "$src" "$dst" <<'PY'
+import sys, zipfile
+zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+PY
+  exit $?
+fi
 if [ "$1" = "-x" ] || [ "$1" = "--extattr" ] || [ "$1" = "--noqtn" ]; then
   echo "ditto: unsupported flag in the test stub: $1" >&2
   exit 1

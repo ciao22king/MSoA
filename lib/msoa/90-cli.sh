@@ -45,6 +45,42 @@ EOF
     return 0
   fi
 
+  if [ "$topic" = "convert" ]; then
+    cat <<'EOF'
+msoa convert <input> -e <zip|iso|dmg|exe|app> [options]
+
+Carries the bytes from one container to another so an artifact built on one
+OS opens on the other. Transport only: nothing is patched, lowered or
+signed (that is what translate does).
+
+The payload always travels as a zip. A .dmg outside macOS is ISO9660 content
+with a .dmg extension, which mounts on a Mac. A .exe outside Windows is a
+valid PE32 stub with the payload appended as a zip overlay: unzip it, or run
+msoa convert app.exe -e zip to get the payload back.
+
+The wrappers are built to look native on the target system. A payload that
+already is a macOS .app is carried as that .app. Anything else becomes a real
+.app bundle when -e app asks for one — Info.plist, PkgInfo, an .icns icon and
+a launcher that expands the payload and opens it with Launch Services. A
+payload that already is a single Windows .exe is carried unchanged instead of
+being hidden behind a stub, so it runs natively.
+
+Options:
+  -e, --to, --ext, --format <ext>  Target container: zip, iso, dmg, exe, app
+  --output, -o <dir>      Where to write the result (default: ~/Applications/MSoA)
+  --force, -f             Replace an existing output
+  --dry-run, -n           Show what would happen, write nothing
+
+Examples:
+  msoa convert MyApp.app -e dmg       # mountable on a Mac, built anywhere
+  msoa convert MyApp.app -e exe       # PE32 stub + zip overlay
+  msoa convert setup.exe -e zip       # the payload back out
+  msoa convert image.iso -e app       # unwrap the bundle inside
+  msoa convert setup.exe -e app       # a native macOS bundle around it
+EOF
+    return 0
+  fi
+
   if [ "$topic" = "shim" ] || [ "$topic" = "revert-shim" ]; then
     cat <<'EOF'
 msoa shim <app> [--dry-run]
@@ -239,6 +275,8 @@ Commands:
   install <input>            One command: translate, optimise for this Mac,
                              install into /Applications, drop the installer
   run <input>                Translate, optimise, then launch
+  convert <input> -e <ext>   Carry bytes to another container (zip, iso, dmg,
+                             exe, app) on any host; patches nothing
   shim <app>                 Stub system libraries this macOS lacks so the app
                              starts (those features then get NULL)
   revert-shim <app>          Put the original library links back
@@ -276,6 +314,12 @@ translate options:
   --shim                 Build stub dylibs for system libraries this macOS does
                          not have, so the app starts instead of failing to load
 
+convert options:
+  -e, --to, --ext, --format <ext>  Target container: zip, iso, dmg, exe, app
+  --output, -o <dir>      Where to write the result (default: ~/Applications/MSoA)
+  --force, -f            Replace an existing output
+  --dry-run, -n          Show what would happen, write nothing
+
 Examples:
   msoa install ~/Downloads/SomeApp-12.dmg   # usually the only one you need
   msoa --update "Some App"                  # newest version, translated
@@ -291,6 +335,8 @@ Examples:
   msoa translate Old.app --target 10.15.7 --frameworks ~/frameworks
   msoa translate App.app --format dmg
   msoa run ~/Downloads/SomeApp.dmg
+  msoa convert MyApp.app -e dmg        # transport wrapper, built on any host
+  msoa convert setup.exe -e zip        # the payload back out
 
 Updates follow the app's own SUFeedURL (Sparkle). An app without a feed is
 reported as such; download its installer and run msoa install instead. update,
@@ -547,7 +593,7 @@ msoa_main() {
   # "msoa SomeApp.app --update" means the same as "msoa --update SomeApp.app".
   case "$cmd" in
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
-      scan | inspect | compat | translate | patch | install | run | revert | \
+      scan | inspect | compat | translate | patch | convert | install | run | revert | \
       history | frameworks | self-update | update | online | net | \
       shim | revert-shim | uninstall) ;;
     *)
@@ -570,6 +616,7 @@ msoa_main() {
     inspect) msoa_cmd_inspect "$@" ;;
     compat | plan) msoa_cmd_compat "$@" ;;
     translate | patch) msoa_cmd_translate "$@" ;;
+    convert) msoa_cmd_convert "$@" ;;
     install) msoa_cmd_install "$@" ;;
     run) msoa_cmd_run "$@" ;;
     shim) msoa_cmd_shim "$@" ;;

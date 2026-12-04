@@ -85,7 +85,7 @@ It installs into `%LOCALAPPDATA%\MSoA` by default and writes:
 ```
 <prefix>\share\msoa\bin\msoa.ps1     the entry point
 <prefix>\share\msoa\lib\*.ps1        the commands
-<prefix>\share\msoa\data\            the Windows build table
+<prefix>\share\msoa\data\            the Windows build table and the wrapper icon
 <prefix>\share\msoa\VERSION          the release tag this install came from
 <prefix>\bin\msoa.cmd                the shim on your PATH
 ```
@@ -182,6 +182,7 @@ honest "this cannot be fixed here", not a lie that crashes later.
 | `msoa translate <app>` | Produce a copy Windows accepts on this PC |
 | `msoa install <app>` | Translate, then register the result (packages) |
 | `msoa run <app>` | Start it with the compatibility layer it expects, writing nothing |
+| `msoa convert <input> -e <ext>` | Carry the bytes to another container (`zip`, `iso`, `dmg`, `exe`, `app`) on any host; patches nothing |
 | `msoa layer <app> --layer NAME` | Record a per-user layer; `--list` shows them |
 | `msoa unlayer <app>` | Remove one again (`--all` clears every entry) |
 | `msoa layers` | The layers Windows offers and what version each one reports |
@@ -227,6 +228,43 @@ Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 `translate` needs a real Windows host: it reads and rewrites the actual file. On
 a non-Windows host `MSOA_ALLOW_UNSUPPORTED=1` lets `scan`, `compat` and `doctor`
 run, which is how the test suite works on Linux, but translation is refused.
+
+## Carrying files to another OS (`msoa convert`)
+
+`translate` patches an app so Windows accepts it. `convert` does the opposite:
+it carries the bytes from one container to another so an artifact built on one
+OS opens on the other — a `.dmg` built on Windows, an `.exe` built on a Mac —
+and it never patches, lowers or signs anything.
+
+```powershell
+msoa convert MyApp.app -e dmg       # mountable on a Mac, built anywhere
+msoa convert MyApp.app -e exe       # PE32 stub with the payload as a zip overlay
+msoa convert setup.exe -e zip       # the payload back out
+msoa convert image.iso -e app       # unwrap the bundle inside
+msoa convert setup.exe -e app       # a native macOS bundle around it
+```
+
+The flag is `-e` (`--to`, `--ext` and `--format` mean the same), the target is
+one of `zip`, `iso`, `dmg`, `exe` or `app`, and the payload always travels as a
+zip. A `.dmg` from here is ISO9660 content with a `.dmg` extension, which is
+why it mounts on a Mac; an `.exe` from a non-Windows host is a minimal valid
+PE32 with the payload appended as a zip overlay, which any unzip that ignores
+the prefix — or `msoa convert app.exe -e zip` — recovers. `--output DIR`
+chooses where the wrapper lands, `--force` replaces an existing one and
+`--dry-run` prints the plan without writing anything. Unlike `translate`,
+`convert` runs on any host, including a non-Windows one.
+
+The wrappers are made to look native on the system they land on. A payload
+that already is a macOS `.app` is carried as that `.app`. Anything else, with
+`-e app`, becomes a real macOS bundle on this Windows host too —
+`Contents/Info.plist` with a bundle identifier and a version, `PkgInfo`, the
+`.icns` icon from `data/AppIcon.icns` and `Contents/MacOS/launcher`, which
+expands `Payload.zip` into `~/Library/Application Support/MSoA/Wrappers/<name>`
+and opens the result with Launch Services. A payload that already is a single
+Windows `.exe` is carried unchanged, so it is the real executable and runs
+natively rather than sitting behind a stub. Folders built on Windows keep
+their bytes but not the executable bit: on the Mac, `chmod +x
+Contents/MacOS/launcher` if the copy lost it.
 
 ## Verdicts
 
@@ -444,7 +482,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-246 checks, and they run on Windows, Linux and macOS. The suite builds its own
+281 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -497,6 +535,7 @@ win/lib/20-pe.ps1        PE reader/writer: header, imports, resource manifest, c
 win/lib/30-manifest.ps1  the .exe manifest and the MSIX package
 win/lib/40-analyze.ps1   analysis, verdicts, scan, inspect, compat (schema 1 JSON)
 win/lib/50-translate.ps1 translate, install, run, revert, history, reports
+win/lib/65-convert.ps1  transport wrappers between containers (convert)
 win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch

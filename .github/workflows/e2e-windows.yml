@@ -183,6 +183,32 @@ jobs:
           if (Test-Path "$folder\AppxBlockMap.xml") { throw "the stale block map was kept" }
           & $msoa inspect $folder | Select-String '10\.0\.'
 
+      - name: convert transport wrappers (iso, dmg, exe, zip)
+        shell: pwsh
+        run: |
+          $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
+          $src = "$env:RUNNER_TEMP\convsrc\Demo"
+          New-Item -ItemType Directory -Force $src | Out-Null
+          Copy-Item "$env:SystemRoot\System32\cmd.exe" "$src\demo.exe"
+          & $msoa convert $src -e zip --output "$env:RUNNER_TEMP\convout"
+          if ($LASTEXITCODE -ne 0) { throw "convert to zip failed" }
+          & $msoa convert $src -e iso --output "$env:RUNNER_TEMP\convout"
+          if ($LASTEXITCODE -ne 0) { throw "convert to iso failed" }
+          & $msoa convert $src -e dmg --output "$env:RUNNER_TEMP\convout"
+          if ($LASTEXITCODE -ne 0) { throw "convert to dmg failed" }
+          & $msoa convert $src -e exe --output "$env:RUNNER_TEMP\convout"
+          if ($LASTEXITCODE -ne 0) { throw "convert to exe failed" }
+          $before = (Get-FileHash "$env:RUNNER_TEMP\convout\Demo.zip" -Algorithm SHA256).Hash
+          & $msoa convert "$env:RUNNER_TEMP\convout\Demo.exe" -e zip --output "$env:RUNNER_TEMP\convback"
+          if ($LASTEXITCODE -ne 0) { throw "convert exe back to zip failed" }
+          $after = (Get-FileHash "$env:RUNNER_TEMP\convback\Demo.zip" -Algorithm SHA256).Hash
+          if ($before -ne $after) { throw "the exe overlay did not round-trip" }
+          & $msoa convert "$env:RUNNER_TEMP\convout\Demo.iso" -e zip --output "$env:RUNNER_TEMP\convback" --force
+          if ($LASTEXITCODE -ne 0) { throw "convert iso back to zip failed" }
+          $afterIso = (Get-FileHash "$env:RUNNER_TEMP\convback\Demo.zip" -Algorithm SHA256).Hash
+          if ($before -ne $afterIso) { throw "the iso did not round-trip" }
+          Write-Host 'CONVERT OK'
+
       - name: online report (real network) and offline mode
         shell: pwsh
         run: |
@@ -224,7 +250,7 @@ jobs:
         shell: pwsh
         run: |
           $msoa = "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd"
-          foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update')) {
+          foreach ($topic in @('translate', 'run', 'layer', 'compat', 'convert', 'online', 'scan', 'inspect', 'self-update')) {
             & $msoa help $topic | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "help $topic failed" }
           }
