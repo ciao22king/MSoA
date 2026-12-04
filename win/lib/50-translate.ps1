@@ -127,7 +127,7 @@ function Get-MsoaParseOptions {
     [string[]]$ValueOptions = @(),
     [string[]]$FlagOptions = @()
   )
-  $result = [ordered]@{ Options = @{}; Positional = @(); Extra = @() }
+  $result = @{ Options = @{}; Positional = @(); Extra = @() }
   for ($i = 0; $i -lt $Arguments.Count; $i++) {
     $argument = $Arguments[$i]
     if ($argument -eq '--') {
@@ -169,7 +169,7 @@ function Get-MsoaParseOptions {
     }
     $result.Positional = @($result.Positional + $argument)
   }
-  return [pscustomobject]$result
+  return $result
 }
 
 function Test-MsoaOption {
@@ -420,7 +420,7 @@ function Invoke-MsoaTranslateExe {
     Write-MsoaOk ('compatibility layer recorded for the copy: {0}' -f $value)
   }
 
-  $metadataDocument = [ordered]@{
+  $metadataDocument = @{
     schema   = 1
     tool     = ('msoa {0}' -f $script:MsoaVersion)
     date     = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
@@ -430,9 +430,9 @@ function Invoke-MsoaTranslateExe {
     backup   = $backup
     launcher = $launcher
     host     = (Get-MsoaHostDescription)
-    target   = [ordered]@{ build = $TargetBuild; label = (Get-MsoaBuildLabel $TargetBuild) }
+    target   = @{ build = $TargetBuild; label = (Get-MsoaBuildLabel $TargetBuild) }
     layers   = @($layerNames)
-    header   = [ordered]@{
+    header   = @{
       osVersionBefore        = $Analysis.Pe.OsVersion
       osVersionAfter         = (Read-MsoaPeInfo -Path $targetExe).OsVersion
       subsystemVersionBefore = $Analysis.Pe.SubsystemVersion
@@ -578,7 +578,7 @@ function Invoke-MsoaTranslateMsix {
     }
   }
 
-  $metadataDocument = [ordered]@{
+  $metadataDocument = @{
     schema     = 1
     tool       = ('msoa {0}' -f $script:MsoaVersion)
     date       = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
@@ -589,7 +589,7 @@ function Invoke-MsoaTranslateMsix {
     host       = (Get-MsoaHostDescription)
     identity   = $package.Name
     version    = $package.Version
-    target     = [ordered]@{ build = $TargetBuild; label = (Get-MsoaBuildLabel $TargetBuild) }
+    target     = @{ build = $TargetBuild; label = (Get-MsoaBuildLabel $TargetBuild) }
     gateBefore = $package.MinVersion
     gateAfter  = $updated.Xml
     changes    = @($updated.Changes)

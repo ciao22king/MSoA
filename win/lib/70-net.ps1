@@ -111,8 +111,11 @@ function Get-MsoaNetCandidates {
 # requests
 # ---------------------------------------------------------------------------
 
-# Invoke-MsoaWebRequest — the only place that talks HTTP.
-# Returns StatusCode (0 when no response arrived), Body, ETag, Seconds, Error.
+# Invoke-MsoaWebRequest — the only place that talks HTTP. What answers is
+# Invoke-WebRequest on PowerShell 3.0 and newer and System.Net.WebRequest on the
+# 2.0 that Windows XP and a stock Windows 7 run (05-compat.ps1 chooses); the
+# answer has the same shape either way: StatusCode (0 when no response arrived),
+# Body, ETag, Seconds, Error.
 function Invoke-MsoaWebRequest {
   param(
     [Parameter(Mandatory = $true)][string]$Uri,
@@ -122,87 +125,8 @@ function Invoke-MsoaWebRequest {
     [string]$UserAgent = ''
   )
 
-  $watch = [System.Diagnostics.Stopwatch]::StartNew()
-  $result = [ordered]@{
-    StatusCode = 0
-    Body       = $null
-    ETag       = $null
-    Seconds    = 0
-    Error      = $null
-  }
-
-  $request = @{
-    Uri                = $Uri
-    TimeoutSec         = $TimeoutSec
-    MaximumRedirection = 5
-    ErrorAction        = 'Stop'
-  }
-  if ($PSVersionTable.PSVersion.Major -lt 6) { $request['UseBasicParsing'] = $true }
-  if ($UserAgent) { $request['UserAgent'] = $UserAgent }
-  if ($Headers -and $Headers.Count -gt 0) { $request['Headers'] = $Headers }
-  if ($OutFile) {
-    $request['OutFile'] = $OutFile
-    # Invoke-WebRequest answers with nothing once it writes a file, unless it is
-    # asked to pass the response through; -PassThru exists from PowerShell 6 on.
-    if ($PSVersionTable.PSVersion.Major -ge 6) { $request['PassThru'] = $true }
-  }
-
-  try {
-    $response = Invoke-WebRequest @request
-    if ($response -and $response.StatusCode) { $result.StatusCode = [int]$response.StatusCode }
-    elseif ($OutFile -and (Test-Path -LiteralPath $OutFile)) { $result.StatusCode = 200 }
-    if (-not $OutFile -and $response) { $result.Body = [string]$response.Content }
-    if ($response) { $result.ETag = Get-MsoaHeaderValue -Headers $response.Headers -Name 'ETag' }
-  }
-  catch {
-    $status = 0
-    try {
-      if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
-        $status = [int]$_.Exception.Response.StatusCode
-      }
-    }
-    catch {
-      $status = 0
-    }
-    $result.StatusCode = $status
-    if ($status -eq 0) { $result.Error = $_.Exception.Message }
-  }
-  finally {
-    $watch.Stop()
-    $result.Seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 3)
-  }
-  return [pscustomobject]$result
-}
-
-# Get-MsoaHeaderValue — a header from either PowerShell's header collection.
-function Get-MsoaHeaderValue {
-  param($Headers, [string]$Name = '')
-  if (-not $Headers -or -not $Name) { return $null }
-  if ($Headers.PSObject.Methods['TryGetValues']) {
-    $values = $null
-    if ($Headers.TryGetValues($Name, [ref]$values)) {
-      $list = @($values)
-      if ($list.Count -gt 0) { return [string]$list[0] }
-    }
-    return $null
-  }
-  if ($Headers -is [System.Collections.IDictionary]) {
-    foreach ($key in $Headers.Keys) {
-      if ($key -ieq $Name) {
-        $value = $Headers[$key]
-        if ($value -is [array]) { return [string]$value[0] }
-        return [string]$value
-      }
-    }
-  }
-  foreach ($property in $Headers.PSObject.Properties) {
-    if ($property.Name -ieq $Name) {
-      $value = $property.Value
-      if ($value -is [array]) { return [string]$value[0] }
-      return [string]$value
-    }
-  }
-  return $null
+  return (Invoke-MsoaHttpRequest -Uri $Uri -OutFile $OutFile -Headers $Headers `
+      -TimeoutSec $TimeoutSec -UserAgent $UserAgent)
 }
 
 # Get-MsoaNetFetch — one URL, with retries, mirror and the shared policy.
@@ -287,8 +211,9 @@ function Get-MsoaNetJsonField {
   param([string]$Text = '', [string]$Name = '')
   if (-not $Text) { return '' }
   try {
-    $data = ConvertFrom-Json -InputObject $Text
-    if ($data.PSObject.Properties[$Name]) { return [string]$data.PSObject.Properties[$Name].Value }
+    $data = ConvertFrom-MsoaJson -Text $Text
+    $value = Get-MsoaJsonProperty -Data $data -Name $Name
+    if ($null -ne $value) { return [string]$value }
   }
   catch {
     return ''
@@ -350,8 +275,9 @@ function Get-MsoaNetCached {
   $etag = ''
   if (Test-Path -LiteralPath $meta) {
     try {
-      $stored = ConvertFrom-Json -InputObject (Read-MsoaTextFile -Path $meta)
-      if ($stored.PSObject.Properties['etag']) { $etag = [string]$stored.etag }
+      $stored = ConvertFrom-MsoaJson -Text (Read-MsoaTextFile -Path $meta)
+      $storedEtag = Get-MsoaJsonProperty -Data $stored -Name 'etag'
+      if ($null -ne $storedEtag) { $etag = [string]$storedEtag }
     }
     catch { $etag = '' }
   }
@@ -374,7 +300,7 @@ function Get-MsoaNetCached {
       }
       if (-not (Test-Path -LiteralPath $OutFile)) { return (Restore-MsoaNetStale -Data $data -OutFile $OutFile) }
       Copy-MsoaFile -From $OutFile -To $data
-      Write-MsoaTextFile -Path $meta -Text (ConvertTo-MsoaJson ([ordered]@{
+      Write-MsoaTextFile -Path $meta -Text (ConvertTo-MsoaJson (@{
             url     = $Uri
             fetched = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
             etag    = $script:NET_ETag
@@ -386,7 +312,7 @@ function Get-MsoaNetCached {
   elseif (Get-MsoaNetFetch -Uri $Uri -OutFile $OutFile) {
     if (-not (Test-Path -LiteralPath $OutFile)) { return (Restore-MsoaNetStale -Data $data -OutFile $OutFile) }
     Copy-MsoaFile -From $OutFile -To $data
-    Write-MsoaTextFile -Path $meta -Text (ConvertTo-MsoaJson ([ordered]@{
+    Write-MsoaTextFile -Path $meta -Text (ConvertTo-MsoaJson (@{
           url     = $Uri
           fetched = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
           etag    = $script:NET_ETag
@@ -426,7 +352,7 @@ function Invoke-MsoaOnlineProbe {
   $error_ = $script:NET_Error
   if (-not $error_) { $error_ = '' }
   $error_ = $error_ -replace "`t", ' '
-  $row = [ordered]@{
+  $row = @{
     name    = $Label
     url     = $Uri
     ok      = $ok
@@ -442,13 +368,13 @@ function Invoke-MsoaOnlineProbe {
 function Read-MsoaOnlineResults {
   param([string]$ResultsFile = '')
   $rows = New-Object System.Collections.ArrayList
-  if (-not (Test-Path -LiteralPath $ResultsFile)) { return @($rows) }
+  if (-not (Test-Path -LiteralPath $ResultsFile)) { return , $rows }
   foreach ($line in (Get-Content -LiteralPath $ResultsFile -ErrorAction SilentlyContinue)) {
     if (-not $line) { continue }
-    try { [void]$rows.Add((ConvertFrom-Json -InputObject $line)) }
+    try { [void]$rows.Add((ConvertFrom-MsoaJson -Text $line)) }
     catch { }
   }
-  return @($rows)
+  return , $rows
 }
 
 function Write-MsoaOnlineRows {
@@ -514,7 +440,7 @@ function Invoke-MsoaOnline {
   if ($asJson) {
     $endpoints = New-Object System.Collections.ArrayList
     foreach ($row in $rows) {
-      $entry = [ordered]@{
+      $entry = @{
         name    = $row.name
         url     = $row.url
         ok      = [bool]$row.ok
@@ -525,7 +451,7 @@ function Invoke-MsoaOnline {
       if (-not $row.ok -and $row.error) { $entry['error'] = $row.error }
       [void]$endpoints.Add($entry)
     }
-    $document = [ordered]@{
+    $document = @{
       schema    = 1
       offline   = (Test-MsoaNetOffline)
       host      = (Get-MsoaHostDescription)
@@ -537,7 +463,7 @@ function Invoke-MsoaOnline {
       cache     = (Get-MsoaNetCacheDir)
       endpoints = @($endpoints)
       feeds     = @()
-      summary   = [ordered]@{ reachable = $okCount; failed = $failedCount }
+      summary   = @{ reachable = $okCount; failed = $failedCount }
     }
     Write-MsoaLine (ConvertTo-MsoaJson $document)
     if ($strict -and $failedCount -gt 0) { return 1 }
@@ -653,7 +579,7 @@ function Invoke-MsoaSelfUpdate {
   if (-not (Get-MsoaNetFetch -Uri $installUri -OutFile $script)) {
     Stop-Msoa ('could not download {0} ({1})' -f $installUri, $(if ($script:NET_Error) { $script:NET_Error } else { 'no response' }))
   }
-  if (-not (Select-String -LiteralPath $script -Pattern 'MSoA' -Quiet)) {
+  if (-not (Select-String -LiteralPath $script -Pattern 'MSoA' -ErrorAction SilentlyContinue)) {
     Stop-Msoa 'the downloaded installer does not look like install.ps1; nothing was run'
   }
 

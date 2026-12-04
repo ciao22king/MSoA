@@ -11,8 +11,17 @@ $argumentsPassed = @($args)
 
 $ErrorActionPreference = 'Stop'
 
-$script:MsoaBinDir = $PSScriptRoot
-$script:MsoaRoot = Split-Path -Parent $PSScriptRoot
+if ($PSVersionTable.PSVersion.Major -lt 2) {
+  [Console]::Error.WriteLine('msoa: needs Windows PowerShell 2.0 or newer (Windows XP SP3 and everything after it)')
+  exit 78
+}
+
+# The PSScriptRoot variable is a PowerShell 3.0 one; the invocation definition
+# is the script's own path on the 2.0 that Windows XP and a stock Windows 7 run.
+$script:MsoaScriptPath = $MyInvocation.MyCommand.Definition
+if (-not $script:MsoaScriptPath) { $script:MsoaScriptPath = $MyInvocation.MyCommand.Path }
+$script:MsoaBinDir = Split-Path -Parent $script:MsoaScriptPath
+$script:MsoaRoot = Split-Path -Parent $script:MsoaBinDir
 
 $libraryDirectory = Join-Path $script:MsoaRoot 'lib'
 if (-not (Test-Path -LiteralPath $libraryDirectory)) {

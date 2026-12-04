@@ -296,6 +296,10 @@ What this tool is, and is not:
     makes an app believe it runs on a newer one, and MSoA will not claim it does
   * translation changes the app, never the operating system: no admin, no
     system files, and every change is undoable with msoa revert
+  * it runs on the Windows PowerShell the machine already has: 2.0 on Windows
+    XP SP3 and a stock Windows 7, 3.0 on 8, 4.0 on 8.1, 5.1 on 10 and 11, and 7
+    when it is installed. msoa doctor names the JSON, HTTP and zip backend each
+    of those got
 '@
   return 0
 }
@@ -348,12 +352,12 @@ function Invoke-MsoaHardware {
   $memory = 0
   if ($script:MsoaIsWindows) {
     try {
-      $processor = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
+      $processor = Get-MsoaWmiObject -ClassName 'Win32_Processor'
       if ($processor) {
         $cpu = $processor.Name
         $cores = [int]$processor.NumberOfCores
       }
-      $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop | Select-Object -First 1
+      $computer = Get-MsoaWmiObject -ClassName 'Win32_ComputerSystem'
       if ($computer) { $memory = [double]$computer.TotalPhysicalMemory }
     }
     catch {
@@ -392,13 +396,16 @@ function Invoke-MsoaDoctor {
   Write-MsoaField 'root' $script:MsoaRoot
   Write-MsoaField 'host' (Get-MsoaHostDescription)
   Write-MsoaField 'powershell' $PSVersionTable.PSVersion.ToString()
+  Write-MsoaField 'json' (Get-MsoaJsonBackend)
+  Write-MsoaField 'http' (Get-MsoaHttpBackend)
+  Write-MsoaField 'archives' (Get-MsoaArchiveBackend)
 
   Write-MsoaStep 'required'
-  if ($PSVersionTable.PSVersion.Major -ge 5) {
+  if ($PSVersionTable.PSVersion.Major -ge 2) {
     Write-MsoaOk ('PowerShell {0}' -f $PSVersionTable.PSVersion.ToString())
   }
   else {
-    Write-MsoaWarn 'PowerShell 5.1 or newer is required'
+    Write-MsoaWarn 'PowerShell 2.0 or newer is required (Windows XP SP3 and everything after it)'
     $missing++
   }
   if ($script:MsoaIsWindows) {

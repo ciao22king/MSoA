@@ -13,7 +13,7 @@
 # <name>.exe.manifest is read too, because that is what an app without an
 # embedded resource uses.
 
-$script:MsoaManifestOsGuids = [ordered]@{
+$script:MsoaManifestOsGuids = @{
   vista = '{e2011457-1546-43c5-a5fe-008deee3d3f0}'
   win7  = '{35138b9a-5d96-4fbd-8e2d-a2440225f93a}'
   win8  = '{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}'
@@ -48,7 +48,7 @@ function Get-MsoaManifestInfo {
     return $null
   }
 
-  $info = [ordered]@{
+  $info = @{
     Identity         = ''
     Version          = ''
     ProcessorArch    = ''
@@ -104,7 +104,7 @@ function Get-MsoaManifestInfo {
   $codePage = $document.SelectSingleNode("//*[local-name()='activeCodePage']")
   if ($codePage) { $info.ActiveCodePage = $codePage.InnerText.Trim() }
 
-  return [pscustomobject]$info
+  return $info
 }
 
 # Update-MsoaManifest — the three edits translation can make, all of which make
@@ -189,7 +189,7 @@ function Update-MsoaManifest {
     }
   }
 
-  return [pscustomobject]@{
+  return @{
     Xml        = $result
     Changed    = ($result -ne $Xml)
     Changes    = @($changes)
@@ -199,15 +199,6 @@ function Update-MsoaManifest {
 # ---------------------------------------------------------------------------
 # MSIX / APPX
 # ---------------------------------------------------------------------------
-
-function Initialize-MsoaZipSupport {
-  try {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
-  }
-  catch {
-    # Already loaded on PowerShell 7; only a failure here matters.
-  }
-}
 
 # Test-MsoaMsix — is this path a package, or an unpacked package folder?
 function Test-MsoaMsix {
@@ -227,37 +218,20 @@ function Test-MsoaMsixBundle {
   return ($Path -match '\.(msixbundle|appxbundle|msixupload|appxupload)$')
 }
 
-# Read-MsoaZipEntryText — one entry from a zip as text, or $null.
+# Read-MsoaZipEntryText — one entry from a zip as text, or $null. Which zip
+# backend answers is decided in 05-compat.ps1: System.IO.Compression when .NET
+# 4.5 is installed, Explorer's own zip support on Windows XP, where that
+# assembly does not exist.
 function Read-MsoaZipEntryText {
   param([string]$Path, [string]$Entry)
-  Initialize-MsoaZipSupport
-  $archive = $null
-  try {
-    $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
-    foreach ($item in $archive.Entries) {
-      if ($item.FullName -ine $Entry) { continue }
-      $stream = $item.Open()
-      $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
-      $text = $reader.ReadToEnd()
-      $reader.Dispose()
-      $stream.Dispose()
-      return $text
-    }
-  }
-  catch {
-    return $null
-  }
-  finally {
-    if ($archive) { $archive.Dispose() }
-  }
-  return $null
+  return (Read-MsoaArchiveEntryText -Path $Path -Entry $Entry)
 }
 
 # Get-MsoaMsixInfo <path> — identity, gate, dependencies and architectures.
 function Get-MsoaMsixInfo {
   param([Parameter(Mandatory = $true)][string]$Path)
 
-  $info = [ordered]@{
+  $info = @{
     Kind               = 'msix'
     IsBundle           = $false
     Name               = ''
@@ -281,6 +255,11 @@ function Get-MsoaMsixInfo {
   }
 
   $xml = $null
+  if (-not (Test-Path -LiteralPath $Path -PathType Container) -and (Get-MsoaArchiveBackend) -eq 'none') {
+    $info.Error = 'this host has no zip support: .NET 4.5 brings System.IO.Compression, Windows XP has Explorer''s own, a non-Windows host has neither'
+    return $info
+  }
+
   if (Test-Path -LiteralPath $Path -PathType Container) {
     $file = Join-Path $Path 'AppxManifest.xml'
     $entry = 'AppxManifest.xml'
@@ -300,7 +279,7 @@ function Get-MsoaMsixInfo {
 
   if (-not $xml) {
     $info.Error = 'no AppxManifest.xml in the package'
-    return [pscustomobject]$info
+    return $info
   }
   $info.Manifest = $xml
   $info.ManifestEntry = $entry
@@ -309,7 +288,7 @@ function Get-MsoaMsixInfo {
   try { $document.LoadXml($xml) }
   catch {
     $info.Error = 'AppxManifest.xml is not valid XML'
-    return [pscustomobject]$info
+    return $info
   }
 
   $identity = $document.SelectSingleNode("//*[local-name()='Identity']")
@@ -341,7 +320,7 @@ function Get-MsoaMsixInfo {
 
   $dependencies = New-Object System.Collections.ArrayList
   foreach ($node in $document.SelectNodes("//*[local-name()='PackageDependency']")) {
-    [void]$dependencies.Add([pscustomobject]@{
+    [void]$dependencies.Add(@{
         Name      = [string]$node.Attributes['Name'].Value
         MinVersion = [string]$node.Attributes['MinVersion'].Value
         Publisher = [string]$node.Attributes['Publisher'].Value
@@ -351,7 +330,7 @@ function Get-MsoaMsixInfo {
 
   $applications = New-Object System.Collections.ArrayList
   foreach ($node in $document.SelectNodes("//*[local-name()='Application']")) {
-    [void]$applications.Add([pscustomobject]@{
+    [void]$applications.Add(@{
         Id         = [string]$node.Attributes['Id'].Value
         Executable = [string]$node.Attributes['Executable'].Value
         EntryPoint = [string]$node.Attributes['EntryPoint'].Value
@@ -375,7 +354,7 @@ function Get-MsoaMsixInfo {
     $info.Architectures = @($architectures | Select-Object -Unique)
   }
 
-  return [pscustomobject]$info
+  return $info
 }
 
 # Expand-MsoaMsix — unpack a package into a directory, minus its signature.
@@ -385,25 +364,7 @@ function Expand-MsoaMsix {
     [Parameter(Mandatory = $true)][string]$Destination
   )
 
-  Initialize-MsoaZipSupport
-  $separator = [System.IO.Path]::DirectorySeparatorChar
-  $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
-  try {
-    foreach ($entry in $archive.Entries) {
-      if ($entry.FullName.EndsWith('/')) { continue }
-      if ($entry.FullName -match '(^|/)AppxSignature\.p7x$') { continue }
-      $relative = $entry.FullName -replace '/', [regex]::Escape([string]$separator)
-      $target = Join-Path $Destination $relative
-      $parent = Split-Path -Parent $target
-      if ($parent -and -not (Test-Path -LiteralPath $parent)) {
-        New-Item -ItemType Directory -Path $parent -Force | Out-Null
-      }
-      [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
-    }
-  }
-  finally {
-    $archive.Dispose()
-  }
+  Expand-MsoaArchiveFile -Path $Path -Destination $Destination -SkipPattern '(^|/)AppxSignature\.p7x$'
 }
 
 # Update-MsoaMsixManifest — lower TargetDeviceFamily MinVersion.
@@ -414,7 +375,7 @@ function Update-MsoaMsixManifest {
   )
 
   if ($TargetBuild -le 0) {
-    return [pscustomobject]@{ Xml = $Xml; Changed = $false; Changes = @() }
+    return @{ Xml = $Xml; Changed = $false; Changes = @() }
   }
   $target = '10.0.{0}.0' -f $TargetBuild
   $changes = New-Object System.Collections.ArrayList
@@ -443,7 +404,7 @@ function Update-MsoaMsixManifest {
     }
   }
 
-  return [pscustomobject]@{
+  return @{
     Xml     = $result
     Changed = ($result -ne $Xml)
     Changes = @($changes)

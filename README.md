@@ -1,9 +1,9 @@
 [![Apache License 2.0](https://img.shields.io/badge/Apache%20License%202.0-FFFFFF?logo=apache&logoColor=D22128)](#)
 [![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0)](#)
 [![macOS 10.13+](https://img.shields.io/badge/macOS-10.13%2B-4B4B4B?logo=apple&logoColor=white)](#)
-[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows&logoColor=F1F1F1)](#windows-10-and-11)
+[![Windows XP+](https://img.shields.io/badge/Windows-XP%2B-0078D4?logo=windows&logoColor=F1F1F1)](#windows-xp-and-later)
 [![Bash 3.2](https://img.shields.io/badge/bash-3.2-4EAA25?logo=gnubash&logoColor=white)](#)
-[![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white)](#windows-10-and-11)
+[![PowerShell 2.0+](https://img.shields.io/badge/PowerShell-2.0%2B-5391FE?logo=powershell&logoColor=white)](#windows-xp-and-later)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](#)
 [![No root](https://img.shields.io/badge/root-not%20required-success)](#)
 [![CLI](https://img.shields.io/badge/interface-command%20line-blue)](#)
@@ -28,7 +28,7 @@ re-signs the bundle and tells you honestly when something cannot be fixed.
 On Windows a gate is an MSIX `MinVersion`, an `.exe` manifest, or a version
 check the app makes while it runs; the last one is answered with the
 compatibility layer Windows already ships instead of an edit to the file. The
-Windows commands are in [Windows 10 and 11](#windows-10-and-11).
+Windows commands are in [Windows XP and later](#windows-xp-and-later).
 
 No virtual machine, no kernel extensions, no sudo, no administrator.
 
@@ -80,11 +80,14 @@ supports and still run that one app.
 - `clang`, from those same Command Line Tools, only for `msoa shim` / `--shim`.
 - No sudo, no SIP changes, no root access.
 
-On Windows: Windows 10 or Windows 11, x64 or arm64, and nothing else — the port
-is written for the Windows PowerShell 5.1 that ships with the system and uses
-PowerShell 7 when it is there. No administrator, no Windows SDK (`makeappx` and
-`signtool` are only needed to repack or sign an MSIX yourself). See
-[Windows 10 and 11](#windows-10-and-11) and [win/README.md](win/README.md).
+On Windows: Windows XP SP3 or anything after it — Vista, 7, 8, 8.1, 10, 11 —
+with Windows PowerShell 2.0 or newer, which is the version each release already
+has (XP needs the Windows Management Framework; 7 ships 2.0; 8 has 3.0; 8.1 has
+4.0; 10 and 11 have 5.1). PowerShell 7 is used when it is installed. No
+administrator, no Windows SDK (`makeappx` and `signtool` are only needed to
+repack or sign an MSIX yourself). See
+[Windows XP and later](#windows-xp-and-later) and
+[win/README.md](win/README.md).
 
 ---
 
@@ -107,7 +110,9 @@ irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
 
 It installs into `%LOCALAPPDATA%\MSoA`, puts `msoa.cmd` on the *user* `PATH`,
 needs no administrator and writes nothing outside that prefix and that one
-`PATH` entry (`-NoPath` skips it).
+`PATH` entry (`-NoPath` skips it). `irm` itself is a PowerShell 3.0 alias, so on
+Windows XP SP3 or a stock Windows 7 install from a checkout instead — the
+installer runs on 2.0, and on XP that is the only form that can reach the files.
 
 From a checkout:
 
@@ -154,14 +159,14 @@ choose somewhere else. The original file is never modified.
 
 On Windows the same three steps are `msoa scan`, `msoa compat` and
 `msoa install`, with `msoa run` for an unpackaged `.exe` that checks the
-version while it runs — see [Windows 10 and 11](#windows-10-and-11).
+version while it runs — see [Windows XP and later](#windows-xp-and-later).
 
-## Windows 10 and 11
+## Windows XP and later
 
 The same philosophy, applied to the gates Windows actually has, lives in
 [`win/`](win/README.md): a PowerShell port with no dependencies beyond the
-PowerShell that ships with Windows — 5.1, which is already there, or 7 when it
-is installed.
+Windows PowerShell the machine already has — 2.0 on XP SP3 and 7, 3.0 on 8,
+4.0 on 8.1, 5.1 on 10 and 11 — and PowerShell 7 when it is installed.
 
 ```powershell
 irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
@@ -205,12 +210,20 @@ msoa layer  "C:\Apps\Old\setup.exe" --layer WIN7RTM   # every launch
 msoa unlayer "C:\Apps\Old\setup.exe"                 # undo it
 ```
 
-On the app side the range runs from Windows XP onwards: `msoa layers` starts at
-`WINXPSP3` (5.1.2600), and an `.exe` header can be lowered back to a 5.1 or 6.x
-version (`msoa translate app.exe --target 7600` writes 6.1). An MSIX gate is a
-Windows 10 thing, so packages live between build 10240 and the newest one. The
-tool itself runs on Windows 10 and 11, because the port is written and tested
-for the PowerShell 5.1 those releases ship.
+Both ends of the range start at Windows XP: `msoa layers` starts at `WINXPSP3`
+(5.1.2600), an `.exe` header can be lowered back to a 5.1 or 6.x version
+(`msoa translate app.exe --target 7600` writes 6.1), and the port itself runs on
+XP SP3 with PowerShell 2.0 and on every Windows after it, up to 11. An MSIX gate
+is a Windows 10 thing, so packages live between build 10240 and the newest one,
+and a package still has to be registered on Windows 10 or 11.
+
+What differs per host is under the commands, not in them: `msoa doctor` prints
+which backend the machine got — `json` is `cmdlet` from PowerShell 3.0 on and
+`builtin` on 2.0, `http` is `invoke-webrequest` or `webrequest`, and `archives`
+is `zipfile` where .NET 4.5 is installed and `shell` on XP, where Explorer reads
+the package. The network needs TLS 1.2, which XP cannot have, so on XP the local
+commands and a checkout install work and GitHub does not — [win/README.md](win/README.md#limits)
+says so plainly.
 
 ### Commands on Windows
 
@@ -253,7 +266,7 @@ Windows 11 25H2 (26200), and a build number decides whether the PC is reported
 as Windows 10 or Windows 11, because the registry still says "Windows 10" on
 Windows 11.
 
-The port is tested twice: a 206-check suite that runs on Windows, Linux and
+The port is tested twice: a 246-check suite that runs on Windows, Linux and
 macOS, and an end-to-end job on `windows-2022` and `windows-latest` with both
 PowerShell 7 and Windows PowerShell 5.1, which inspects a real binary, patches
 and reverts it byte-for-byte, writes and removes a real registry layer, runs
@@ -628,11 +641,13 @@ Apple Silicon and Intel are handled separately: an arm64-only app cannot run on
 an Intel Mac, and an x86_64-only app on Apple Silicon needs Rosetta 2
 (`softwareupdate --install-rosetta`).
 
-The Windows port targets Windows 10 and Windows 11 on x64 and arm64. Its gates
-are different, so its answers are too: an MSIX package's `MinVersion` is a real
-gate and is lowered, an arm64 binary still needs an arm64 PC, and an unpackaged
-`.exe` is reached with a compatibility layer rather than a patch. The details,
-including what each verdict means, are in [win/README.md](win/README.md).
+The Windows port runs on Windows XP SP3 through Windows 11, on x64, x86 and
+arm64 where the release has them. Its gates are different, so its answers are
+too: an MSIX package's `MinVersion` is a real gate and is lowered, an arm64
+binary still needs an arm64 PC, and an unpackaged `.exe` is reached with a
+compatibility layer rather than a patch. The details, including what each
+verdict means and what an XP machine cannot reach, are in
+[win/README.md](win/README.md).
 
 ## Limits — read this before opening an issue
 

@@ -10,6 +10,10 @@
 # msoa.cmd on the user PATH. Nothing outside the prefix is written except that
 # one PATH entry, which -NoPath skips.
 #
+# It runs on Windows PowerShell 2.0 and newer, so Windows XP SP3 can install from
+# a checkout. Downloading needs TLS 1.2, which the .NET an XP machine can carry
+# does not speak: there, use the checkout form.
+#
 # Files land in:
 #   <prefix>\share\msoa\bin       msoa.ps1
 #   <prefix>\share\msoa\lib       the commands
@@ -29,8 +33,16 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # The script is delivered either as a file (a checkout or a downloaded copy) or
-# through "irm | iex", where there is no file and no $PSScriptRoot.
-$fromFile = [bool]$PSScriptRoot
+# through "irm | iex", where there is no file at all. The PSScriptRoot variable
+# exists from PowerShell 3.0 on; on the 2.0 that Windows XP and a stock Windows 7
+# run, the invocation definition is the same answer.
+$scriptRoot = ''
+$definition = ''
+try { $definition = [string]$MyInvocation.MyCommand.Definition } catch { $definition = '' }
+if ($definition -and (Test-Path -LiteralPath $definition -PathType Leaf)) {
+  $scriptRoot = Split-Path -Parent $definition
+}
+$fromFile = [bool]$scriptRoot
 $repository = 'ciao22king/MSoA'
 if ($env:MSOA_REPO) { $repository = $env:MSOA_REPO }
 
@@ -65,7 +77,7 @@ function Copy-Tree {
     New-Item -ItemType Directory -Path $TargetDirectory -Force | Out-Null
   }
   $count = 0
-  foreach ($item in (Get-ChildItem -LiteralPath $SourceDirectory -Recurse -File)) {
+  foreach ($item in (Get-ChildItem -LiteralPath $SourceDirectory -Recurse | Where-Object { -not $_.PSIsContainer })) {
     $relative = $item.FullName.Substring($SourceDirectory.Length).TrimStart('\', '/')
     $target = Join-Path $TargetDirectory $relative
     $parent = Split-Path -Parent $target
@@ -78,16 +90,96 @@ function Copy-Tree {
   return $count
 }
 
+# Get-InstallerFile — System.Net.WebRequest, which every PowerShell from 2.0 on
+# has. Invoke-WebRequest only exists from 3.0, and Windows XP cannot have it.
+function Get-InstallerFile {
+  param([string]$Uri, [string]$OutFile)
+
+  # GitHub only speaks TLS 1.2 or newer. The .NET 4.5 an XP machine cannot run
+  # is the first one with it, so this is best effort and a handshake failure is
+  # reported as the download failure it is.
+  try {
+    $type = [System.Net.SecurityProtocolType]
+    $names = [Enum]::GetNames($type)
+    $wanted = @()
+    if ($names -contains 'Tls12') { $wanted += 'Tls12' }
+    if ($names -contains 'Tls11') { $wanted += 'Tls11' }
+    if ($names -contains 'Tls') { $wanted += 'Tls' }
+    if ($wanted.Count -gt 0) {
+      [System.Net.ServicePointManager]::SecurityProtocol = [Enum]::Parse($type, ($wanted -join ', '))
+    }
+  }
+  catch { }
+
+  $request = [System.Net.WebRequest]::Create($Uri)
+  $request.Timeout = 120000
+  $request.ReadWriteTimeout = 120000
+  $request.UserAgent = 'msoa-installer'
+  $response = $request.GetResponse()
+  $stream = $null
+  $file = $null
+  try {
+    $stream = $response.GetResponseStream()
+    $file = [System.IO.File]::Create($OutFile)
+    $buffer = New-Object byte[] 8192
+    while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+      $file.Write($buffer, 0, $read)
+    }
+  }
+  finally {
+    if ($file) { $file.Dispose() }
+    if ($stream) { $stream.Dispose() }
+    if ($response) { $response.Close() }
+  }
+}
+
+# Expand-InstallerArchive — System.IO.Compression where .NET 4.5 is installed,
+# and Explorer's own zip support otherwise, which is the Windows XP answer.
+function Expand-InstallerArchive {
+  param([string]$Path, [string]$Destination)
+
+  if (-not (Test-Path -LiteralPath $Destination)) {
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+  }
+  try {
+    if (-not ('System.IO.Compression.ZipFile' -as [type])) {
+      Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction Stop
+    }
+    if ('System.IO.Compression.ZipFile' -as [type]) {
+      [System.IO.Compression.ZipFile]::ExtractToDirectory($Path, $Destination)
+      return
+    }
+  }
+  catch { }
+
+  $shell = New-Object -ComObject Shell.Application
+  try {
+    $folder = $shell.NameSpace($Path)
+    $target = $shell.NameSpace($Destination)
+    if (-not $folder -or -not $target) { throw 'Windows cannot open the downloaded archive as a zip file' }
+    $expected = @($folder.Items()).Count
+    $target.CopyHere($folder.Items(), 20)
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
+      if (@(Get-ChildItem -LiteralPath $Destination -Force -ErrorAction SilentlyContinue).Count -ge $expected) { break }
+      Start-Sleep -Milliseconds 250
+    }
+  }
+  finally {
+    try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell) } catch { }
+  }
+}
+
 try {
   $sourceRoot = ''
-  $checkoutScripts = Join-Path (Join-Path $PSScriptRoot 'win') 'lib'
+  $checkoutScripts = Join-Path (Join-Path $scriptRoot 'win') 'lib'
   if ($fromFile -and (Test-Path -LiteralPath $checkoutScripts)) {
-    $sourceRoot = $PSScriptRoot
+    $sourceRoot = $scriptRoot
     Write-InstallerLine 'installing from this checkout'
   }
-  elseif ($fromFile -and (Test-Path -LiteralPath (Join-Path (Join-Path $PSScriptRoot 'lib') 'msoa'))) {
+  elseif ($fromFile -and (Test-Path -LiteralPath (Join-Path (Join-Path $scriptRoot 'lib') 'msoa'))) {
     # A downloaded copy of the repository, not the checkout.
-    $sourceRoot = $PSScriptRoot
+    $sourceRoot = $scriptRoot
   }
   else {
     $url = 'https://codeload.github.com/{0}/zip/{1}' -f $repository, $Ref
@@ -101,12 +193,12 @@ try {
     $previousProgress = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     try {
-      Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing -TimeoutSec 120
+      Get-InstallerFile -Uri $url -OutFile $archive
     }
     finally {
       $ProgressPreference = $previousProgress
     }
-    Expand-Archive -LiteralPath $archive -DestinationPath $temporary -Force
+    Expand-InstallerArchive -Path $archive -Destination $temporary
     $expanded = Get-ChildItem -LiteralPath $temporary -Directory | Where-Object { $_.Name -like 'MSoA-*' } | Select-Object -First 1
     if (-not $expanded) { throw 'the downloaded archive does not look like MSoA' }
     $sourceRoot = $expanded.FullName
@@ -146,7 +238,8 @@ try {
     'rem MSoA for Windows - installed by install.ps1',
     'setlocal',
     'set "MSOAG_SHELL=powershell.exe"',
-    'where pwsh.exe >nul 2>nul && set "MSOAG_SHELL=pwsh.exe"',
+    'for %%I in (pwsh.exe) do if not "%%~$PATH:I"=="" set "MSOAG_SHELL=pwsh.exe"',
+    'if "%MSOAG_SHELL%"=="powershell.exe" if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" set "MSOAG_SHELL=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"',
     ('"%MSOAG_SHELL%" -NoProfile -ExecutionPolicy Bypass -File "{0}" %*' -f $installedScript),
     'exit /b %ERRORLEVEL%'
   )

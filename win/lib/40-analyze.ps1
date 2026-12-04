@@ -14,7 +14,7 @@
 $script:AN = $null
 
 function New-MsoaAnalysis {
-  $script:AN = [pscustomobject]@{
+  $script:AN = @{
     Input           = ''
     Path            = ''
     Kind            = 'unknown'
@@ -112,9 +112,9 @@ function Get-MsoaDependencyStates {
         }
       }
     }
-    [void]$result.Add([pscustomobject]@{ Name = $name; State = $state; Where = $where })
+    [void]$result.Add(@{ Name = $name; State = $state; Where = $where })
   }
-  return @($result)
+  return , $result
 }
 
 # Test-MsoaPackageInstalled — is an MSIX framework dependency present? Only
@@ -249,7 +249,7 @@ function Invoke-MsoaAnalyzeMsix {
     $best = $null
     foreach ($candidate in $msix.Architectures) {
       $verdict = Get-MsoaArchVerdict $candidate
-      if ($verdict.Ok) { $best = [pscustomobject]@{ Arch = $candidate; Verdict = $verdict }; break }
+      if ($verdict.Ok) { $best = @{ Arch = $candidate; Verdict = $verdict }; break }
     }
     if ($best) {
       $script:AN.Arch = $best.Arch
@@ -278,7 +278,7 @@ function Invoke-MsoaAnalyzeMsix {
   $frameworks = New-Object System.Collections.ArrayList
   foreach ($dependency in $msix.Dependencies) {
     $installed = Test-MsoaPackageInstalled -Name $dependency.Name
-    [void]$frameworks.Add([pscustomobject]@{
+    [void]$frameworks.Add(@{
         Name      = $dependency.Name
         Minimum   = $dependency.MinVersion
         Installed = $installed
@@ -346,7 +346,7 @@ function Get-MsoaPlanSteps {
       [void]$steps.Add('translate')
     }
   }
-  return @($steps)
+  return , $steps
 }
 
 # Get-MsoaSuggestedCommand — the copy-pasteable next step.
@@ -704,11 +704,11 @@ function New-MsoaCompatJson {
   $hostInfo = Get-MsoaHostInfo
   $libraries = New-Object System.Collections.ArrayList
   foreach ($item in $an.Libraries) {
-    [void]$libraries.Add([ordered]@{ name = $item.Name; state = $item.State })
+    [void]$libraries.Add(@{ name = $item.Name; state = $item.State })
   }
   $frameworks = New-Object System.Collections.ArrayList
   foreach ($item in $an.Frameworks) {
-    [void]$frameworks.Add([ordered]@{ name = $item.Name; minimum = $item.Minimum; present = $item.Installed })
+    [void]$frameworks.Add(@{ name = $item.Name; minimum = $item.Minimum; present = $item.Installed })
   }
   $layers = New-Object System.Collections.ArrayList
   if ($an.Kind -eq 'exe') {
@@ -716,7 +716,7 @@ function New-MsoaCompatJson {
     foreach ($layer in (Get-MsoaLayerTable)) {
       $recommended = [bool]($suggested -and $layer.Name -ieq $suggested)
       if ($layer.Name -match '^(WIN)') {
-        [void]$layers.Add([ordered]@{
+        [void]$layers.Add(@{
             name        = $layer.Name
             reports     = $layer.Reports
             note        = $layer.Note
@@ -729,43 +729,43 @@ function New-MsoaCompatJson {
   $plan = New-Object System.Collections.ArrayList
   foreach ($step in (Get-MsoaPlanSteps)) { [void]$plan.Add($step) }
 
-  $document = [ordered]@{
+  $document = @{
     schema       = 1
     generator    = ('msoa {0}' -f $script:MsoaVersion)
     app          = $an.Path
     name         = $an.Name
     version      = $an.Version
     kind         = $an.Kind
-    host         = [ordered]@{
+    host         = @{
       os      = $hostInfo.Product
       version = $hostInfo.Version
       build   = $hostInfo.Build
       arch    = $hostInfo.Arch
     }
-    requires     = [ordered]@{
+    requires     = @{
       build   = $an.RequiresBuild
       version = $an.RequiresVersion
       source  = $an.RequiresSource
       label   = $(if ($an.RequiresBuild -gt 0) { Get-MsoaBuildLabel $an.RequiresBuild } else { '' })
     }
     architectures = $an.Arch
-    architecture = [ordered]@{
+    architecture = @{
       ok       = $an.ArchOk
       emulated = $an.ArchEmulated
       reason   = $an.ArchReason
     }
-    gate         = [ordered]@{
+    gate         = @{
       needsPatch    = (Test-MsoaGateNeeded)
       requiredBuild = $an.RequiresBuild
       hostBuild     = $hostInfo.Build
     }
-    manifest     = [ordered]@{
+    manifest     = @{
       source           = $an.ManifestSource
       executionLevel   = $(if ($an.Manifest) { $an.Manifest.ExecutionLevel } else { '' })
       maxVersionTested = $(if ($an.Manifest) { $an.Manifest.MaxVersionTested } else { '' })
       supportedOs      = $(if ($an.Manifest) { @($an.Manifest.SupportedOsNames) } else { @() })
     }
-    pe           = [ordered]@{
+    pe           = @{
       machine          = $(if ($an.Pe) { $an.Pe.MachineName } else { '' })
       subsystem        = $(if ($an.Pe) { $an.Pe.SubsystemName } else { '' })
       osVersion        = $(if ($an.Pe) { $an.Pe.OsVersion } else { '' })
@@ -775,7 +775,7 @@ function New-MsoaCompatJson {
     }
     frameworks   = @($frameworks)
     libraries    = @($libraries)
-    compatibility = [ordered]@{ layers = @($layers) }
+    compatibility = @{ layers = @($layers) }
     advisory     = @($an.Advisory)
     verdict      = $Verdict
     plan         = @($plan)

@@ -124,7 +124,7 @@ function Get-JsonFromOutput {
   $end = $Text.LastIndexOf('}')
   if ($start -lt 0 -or $end -le $start) { return $null }
   try {
-    return (ConvertFrom-Json -InputObject $Text.Substring($start, $end - $start + 1))
+    return (ConvertFrom-MsoaJson -Text $Text.Substring($start, $end - $start + 1))
   }
   catch {
     return $null
@@ -316,7 +316,7 @@ Write-Section 'compat --json'
 $compat = Invoke-MsoaChild -CliArguments @('compat', $msixPath, '--json')
 CheckEqual 'compat --json exits 0' '0' $compat.Code
 $json = $null
-try { $json = ConvertFrom-Json -InputObject $compat.Output } catch { $json = $null }
+try { $json = ConvertFrom-MsoaJson -Text $compat.Output } catch { $json = $null }
 Check 'compat --json is JSON' ([bool]$json) $compat.Output
 if ($json) {
   CheckEqual 'schema is 1' '1' $json.schema
@@ -331,7 +331,7 @@ if ($json) {
 
 $compatExe = Invoke-MsoaChild -CliArguments @('compat', $exePath, '--json')
 $exeJson = $null
-try { $exeJson = ConvertFrom-Json -InputObject $compatExe.Output } catch { $exeJson = $null }
+try { $exeJson = ConvertFrom-MsoaJson -Text $compatExe.Output } catch { $exeJson = $null }
 Check 'compat --json works on an .exe' ([bool]$exeJson) $compatExe.Output
 if ($exeJson) {
   CheckEqual 'an .exe verdict is no-declared-gate' 'no-declared-gate' $exeJson.verdict
@@ -360,7 +360,7 @@ CheckEqual 'the copy advertises Windows 10' '10.0' $translatedPe.OsVersion
 CheckMatch 'the copy manifest is lowered' '10.0.19045.0' $translatedPe.Manifest
 CheckEqual 'the original is untouched' '6.1' (Read-MsoaPeInfo -Path $exePath).OsVersion
 
-$metadata = ConvertFrom-Json -InputObject (Read-MsoaTextFile -Path (Join-Path $resultDir 'TestApp.msoa.json'))
+$metadata = ConvertFrom-MsoaJson -Text (Read-MsoaTextFile -Path (Join-Path $resultDir 'TestApp.msoa.json'))
 CheckEqual 'the metadata records the target build' '19045' $metadata.target.build
 Check 'the metadata lists what changed' (@($metadata.changes).Count -ge 1)
 
@@ -410,8 +410,8 @@ $layerTarget = Join-Path $work 'LayeredApp.exe'
 [void](New-TestPeFile -Path $layerTarget)
 $layer = Invoke-MsoaChild -CliArguments @('layer', $layerTarget, '--layer', 'WIN7RTM')
 CheckEqual 'msoa layer exits 0' '0' $layer.Code $layer.Output
-$store = ConvertFrom-Json -InputObject (Read-MsoaTextFile -Path $env:MSOA_LAYER_STORE)
-CheckEqual 'the layer is recorded for the path' '~ WIN7RTM' $store.PSObject.Properties[$layerTarget].Value
+$store = ConvertFrom-MsoaJson -Text (Read-MsoaTextFile -Path $env:MSOA_LAYER_STORE)
+CheckEqual 'the layer is recorded for the path' '~ WIN7RTM' (Get-MsoaJsonProperty -Data $store -Name $layerTarget)
 
 $list = Invoke-MsoaChild -CliArguments @('layer', '--list')
 CheckMatch 'the list shows the entry' 'LayeredApp' $list.Output
@@ -455,6 +455,109 @@ CheckEqual 'the copy now accepts Windows 10 22H2' '19045' $folderInfo.MinBuild
 $inspectMsix = Invoke-MsoaChild -CliArguments @('inspect', $folder)
 CheckEqual 'inspect works on the unpacked copy' '0' $inspectMsix.Code
 CheckMatch 'and reports the lowered minimum' '10\.0\.19045\.0' $inspectMsix.Output
+
+# ---------------------------------------------------------------------------
+# PowerShell 2.0
+# ---------------------------------------------------------------------------
+
+Write-Section 'PowerShell 2.0'
+
+# win/lib, win/bin and install.ps1 are what a Windows XP SP3 machine loads with
+# PowerShell 2.0, a Windows 8 one with 3.0, Windows 8.1 with 4.0, Windows 10 and
+# 11 with 5.1. The compat layer is exempt: a fallback has to name the cmdlet it
+# replaces. Everything else must avoid the constructs 2.0 lacks, and on a Linux
+# or PowerShell 7 runner this scan is the only mechanical check of that.
+$shipped = New-Object System.Collections.ArrayList
+foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $script:PortRoot 'lib') -Filter '*.ps1')) {
+  if ($file.Name -ne '05-compat.ps1') { [void]$shipped.Add($file.FullName) }
+}
+foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $script:PortRoot 'bin') -Filter '*.ps1')) {
+  [void]$shipped.Add($file.FullName)
+}
+[void]$shipped.Add((Join-Path (Split-Path -Parent $script:PortRoot) 'install.ps1'))
+Check 'the shipped scripts are found' ($shipped.Count -ge 10) ("count: {0}" -f $shipped.Count)
+
+$shippedText = ''
+foreach ($file in $shipped) {
+  foreach ($line in [System.IO.File]::ReadAllLines($file)) {
+    if ($line.TrimStart().StartsWith('#')) { continue }
+    $shippedText = $shippedText + "`n" + $line
+  }
+}
+
+foreach ($construct in @(
+    @('the [ordered] accelerator', '\[ordered\]'),
+    @('the [pscustomobject] accelerator', '\[pscustomobject\]'),
+    @('ConvertTo-Json', 'ConvertTo-Json'),
+    @('ConvertFrom-Json', 'ConvertFrom-Json'),
+    @('Invoke-WebRequest', 'Invoke-WebRequest'),
+    @('Invoke-RestMethod', 'Invoke-RestMethod'),
+    @('Get-CimInstance', 'Get-CimInstance'),
+    @('Expand-Archive', 'Expand-Archive'),
+    @('Get-Content -Raw', '-Raw\b'),
+    @('$PSScriptRoot', '\$PSScriptRoot'),
+    @('Get-ChildItem -File', 'Get-ChildItem[^\r\n]*-File\b'),
+    @('Select-String -Quiet', '-Quiet\b'),
+    @('the -in operator', '\s-in\s'),
+    @('the -notin operator', '\s-notin\s'))) {
+  Check ('shipped scripts avoid ' + $construct[0]) (-not ($shippedText -match $construct[1]))
+}
+
+$env:MSOA_LEGACY_COMPAT = '1'
+CheckEqual 'the built-in JSON backends are chosen' 'builtin' (Get-MsoaJsonBackend)
+$document = @{
+  schema = 1
+  name   = 'Test "quoted"'
+  units  = @(1, 2.5, $true, $false, $null)
+  nested = @{ ok = $true; text = "line`nbreak" }
+}
+$legacyText = ConvertTo-MsoaJson -Value $document -Compress
+CheckMatch 'the built-in writer escapes a quote' '\\"quoted\\"' $legacyText
+CheckMatch 'the built-in writer escapes a newline' 'line\\nbreak' $legacyText
+$legacyBack = ConvertFrom-MsoaJson -Text $legacyText
+CheckEqual 'the built-in reader returns the schema' '1' (Get-MsoaJsonProperty -Data $legacyBack -Name 'schema')
+CheckEqual 'the built-in reader keeps every array item' '5' (@(Get-MsoaJsonProperty -Data $legacyBack -Name 'units').Count)
+CheckEqual 'the built-in reader keeps a number' '2.5' (@(Get-MsoaJsonProperty -Data $legacyBack -Name 'units')[1])
+CheckEqual 'the built-in reader keeps a nested value' 'True' (Get-MsoaJsonProperty -Data (Get-MsoaJsonProperty -Data $legacyBack -Name 'nested') -Name 'ok')
+CheckEqual 'the built-in reader restores an escape' "line`nbreak" (Get-MsoaJsonProperty -Data (Get-MsoaJsonProperty -Data $legacyBack -Name 'nested') -Name 'text')
+$legacyEmpty = ConvertFrom-MsoaJson -Text '{"a":[],"b":{},"c":""}'
+CheckEqual 'an empty array stays an array' '0' (@(Get-MsoaJsonProperty -Data $legacyEmpty -Name 'a').Count)
+CheckEqual 'an empty object has no keys' '0' (@(Get-MsoaJsonKeys -Data (Get-MsoaJsonProperty -Data $legacyEmpty -Name 'b')).Count)
+$refused = $false
+try { [void](ConvertFrom-MsoaJson -Text '{"a":') } catch { $refused = $true }
+Check 'invalid JSON is refused' $refused
+
+$legacyCompat = Invoke-MsoaChild -CliArguments @('compat', $msixPath, '--json')
+$legacyJson = Get-JsonFromOutput $legacyCompat.Output
+Check 'compat --json runs on the built-in writer' ([bool]$legacyJson) $legacyCompat.Output
+if ($legacyJson) {
+  CheckEqual 'and still reports the verdict' 'translatable' $legacyJson.verdict
+  CheckEqual 'and still reports the required build' '22000' $legacyJson.requires.build
+}
+Remove-Item Env:MSOA_LEGACY_COMPAT
+
+$env:MSOA_LEGACY_HTTP = '1'
+CheckEqual 'the WebRequest client is chosen when forced' 'webrequest' (Get-MsoaHttpBackend)
+Remove-Item Env:MSOA_LEGACY_HTTP
+
+$env:MSOA_LEGACY_ARCHIVE = '1'
+Reset-MsoaArchiveBackend
+$legacyArchive = Get-MsoaArchiveBackend
+if ($legacyArchive -eq 'shell') {
+  $shellManifest = Read-MsoaZipEntryText -Path $msixPath -Entry 'AppxManifest.xml'
+  CheckMatch 'Explorer zip support reads the package manifest' 'TargetDeviceFamily' ([string]$shellManifest)
+  $shellOut = Join-Path $work 'shell-unpack'
+  Expand-MsoaMsix -Path $msixPath -Destination $shellOut
+  Check 'Explorer zip support unpacks the package' (Test-Path -LiteralPath (Join-Path $shellOut 'AppxManifest.xml'))
+  Check 'and drops the invalid signature' (-not (Test-Path -LiteralPath (Join-Path $shellOut 'AppxSignature.p7x')))
+}
+else {
+  Write-Host '  skip the Explorer zip path (this host has no Shell.Application)'
+  CheckEqual 'an unsupported archive backend is reported as none' 'none' $legacyArchive
+}
+Remove-Item Env:MSOA_LEGACY_ARCHIVE
+Reset-MsoaArchiveBackend
+CheckEqual 'the managed zip backend comes back' 'zipfile' (Get-MsoaArchiveBackend)
 
 # ---------------------------------------------------------------------------
 # network layer
@@ -595,6 +698,8 @@ $doctor = Invoke-MsoaChild -CliArguments @('doctor')
 CheckEqual 'msoa doctor exits 0' '0' $doctor.Code $doctor.Output
 CheckMatch 'and reports the network layer' 'msoa online' $doctor.Output
 CheckMatch 'and the layer store' 'Layers' $doctor.Output
+CheckMatch 'and names the compatibility backends' 'cmdlet' $doctor.Output
+CheckMatch 'and the zip backend' 'zipfile' $doctor.Output
 
 $scan = Invoke-MsoaChild -CliArguments @('scan', $exePath)
 CheckEqual 'msoa scan exits 0' '0' $scan.Code

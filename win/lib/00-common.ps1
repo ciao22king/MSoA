@@ -1,10 +1,13 @@
 # MSoA for Windows — shared helpers.
 #
-# Everything under win/lib has to load and run on the PowerShell 5.1 that ships
-# with Windows 10 and Windows 11, and on PowerShell 7 on Windows, Linux and
-# macOS (the test suite runs the same files on Linux). That rules out the
-# ternary operator, the null-coalescing operators, -AsHashtable, PowerShell
-# classes and an unguarded $IsWindows.
+# Everything under win/lib has to load and run on the Windows PowerShell a
+# machine actually has: 2.0 on Windows XP SP3 and a stock Windows 7, 3.0 on
+# Windows 8, 4.0 on Windows 8.1, 5.1 on Windows 10 and 11 — and on PowerShell 7
+# on Windows, Linux and macOS, because the test suite runs the same files on
+# Linux. That rules out the ternary operator, the null-coalescing operators,
+# -AsHashtable, the [ordered] and [pscustomobject] accelerators, the JSON
+# cmdlets, Invoke-WebRequest, Get-CimInstance, PowerShell classes and an
+# unguarded $IsWindows. 05-compat.ps1 carries the stand-ins for each.
 
 $script:MsoaProgram = 'msoa'
 $script:MsoaTagline = 'MSoA - More Support of Apps'
@@ -35,7 +38,7 @@ function Initialize-MsoaContext {
   if (-not $version) {
     $file = Join-Path $script:MsoaRoot 'VERSION'
     if (Test-Path -LiteralPath $file -PathType Leaf) {
-      $version = (Get-Content -LiteralPath $file -Raw)
+      $version = [System.IO.File]::ReadAllText($file)
     }
   }
   if (-not $version) {
@@ -318,15 +321,6 @@ function Write-MsoaTextFile {
     New-Item -ItemType Directory -Path $parent -Force | Out-Null
   }
   [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
-}
-
-function ConvertTo-MsoaJson {
-  param($Value, [switch]$Compress)
-  $depth = 12
-  if ($Compress) {
-    return (ConvertTo-Json -InputObject $Value -Depth $depth -Compress)
-  }
-  return (ConvertTo-Json -InputObject $Value -Depth $depth)
 }
 
 # ---------------------------------------------------------------------------

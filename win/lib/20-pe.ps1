@@ -83,7 +83,7 @@ function Get-MsoaSubsystemName {
 function Read-MsoaPeInfo {
   param([Parameter(Mandatory = $true)][string]$Path)
 
-  $info = [ordered]@{
+  $info = @{
     Path              = $Path
     Valid             = $false
     Size              = 0
@@ -111,24 +111,24 @@ function Read-MsoaPeInfo {
 
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
     $info.Error = 'not a file'
-    return [pscustomobject]$info
+    return $info
   }
 
   $bytes = [System.IO.File]::ReadAllBytes($Path)
   $info.Size = $bytes.Length
   if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) {
     $info.Error = 'no MZ header'
-    return [pscustomobject]$info
+    return $info
   }
 
   $peOffset = [int](Get-MsoaUInt32 $bytes 0x3c)
   if ($peOffset -le 0 -or ($peOffset + 24) -gt $bytes.Length) {
     $info.Error = 'no PE header'
-    return [pscustomobject]$info
+    return $info
   }
   if ($bytes[$peOffset] -ne 0x50 -or $bytes[$peOffset + 1] -ne 0x45) {
     $info.Error = 'no PE signature'
-    return [pscustomobject]$info
+    return $info
   }
 
   $info.Valid = $true
@@ -170,7 +170,7 @@ function Read-MsoaPeInfo {
   $dirs = @()
   for ($i = 0; $i -lt [Math]::Min($rvaCount, 16); $i++) {
     $entry = $optional + $dataDirOffset + ($i * 8)
-    $dirs += [pscustomobject]@{
+    $dirs += @{
       Rva  = Get-MsoaUInt32 $bytes $entry
       Size = Get-MsoaUInt32 $bytes ($entry + 4)
     }
@@ -181,7 +181,7 @@ function Read-MsoaPeInfo {
   for ($i = 0; $i -lt $sectionCount; $i++) {
     $s = $sectionTable + ($i * 40)
     if (($s + 40) -gt $bytes.Length) { break }
-    $sections += [pscustomobject]@{
+    $sections += @{
       Name             = (Get-MsoaAsciiZ $bytes $s 8)
       VirtualSize      = Get-MsoaUInt32 $bytes ($s + 8)
       VirtualAddress   = Get-MsoaUInt32 $bytes ($s + 12)
@@ -240,7 +240,7 @@ function Read-MsoaPeInfo {
     }
   }
 
-  return [pscustomobject]$info
+  return $info
 }
 
 # Get-MsoaResourceEntries — one resource directory level.
@@ -250,19 +250,19 @@ function Get-MsoaResourceEntries {
   $named = Get-MsoaUInt16 $Bytes ($Base + $DirOffset + 12)
   $ids = Get-MsoaUInt16 $Bytes ($Base + $DirOffset + 14)
   $count = $named + $ids
-  if ($count -le 0 -or $count -gt 512) { return $list }
+  if ($count -le 0 -or $count -gt 512) { return , $list }
   for ($i = 0; $i -lt $count; $i++) {
     $entry = $Base + $DirOffset + 16 + ($i * 8)
     $nameOrId = Get-MsoaUInt32 $Bytes $entry
     $target = Get-MsoaUInt32 $Bytes ($entry + 4)
-    $list += [pscustomobject]@{
+    $list += @{
       Id          = ($nameOrId -band 0x7FFFFFFF)
       IsNamed     = (($nameOrId -band 0x80000000) -ne 0)
       IsDirectory = (($target -band 0x80000000) -ne 0)
       Offset      = ($target -band 0x7FFFFFFF)
     }
   }
-  return $list
+  return , $list
 }
 
 # Get-MsoaManifestResource — walk RT_MANIFEST and return the XML plus where it
@@ -296,7 +296,7 @@ function Get-MsoaManifestResource {
       $xml = [System.Text.Encoding]::UTF8.GetString($Bytes, $offset, $size)
       $xml = $xml.Trim([char]0, [char]0xfeff).Trim()
       if ($xml -notmatch '<assembly') { continue }
-      return [pscustomobject]@{ Xml = $xml; FileOffset = $offset; Size = $size }
+      return @{ Xml = $xml; FileOffset = $offset; Size = $size }
     }
   }
   catch {
@@ -352,7 +352,7 @@ function Set-MsoaPeHeader {
   $checksum = Update-MsoaPeChecksum -Path $Path
 
   $after = Read-MsoaPeInfo -Path $Path
-  return [pscustomobject]@{
+  return @{
     Before          = $before
     After           = $after
     Checksum        = $checksum
@@ -424,12 +424,12 @@ function Set-MsoaManifestInPlace {
   )
 
   if ($Offset -lt 0 -or $Size -le 0) {
-    return [pscustomobject]@{ Ok = $false; Reason = 'no embedded manifest to rewrite' }
+    return @{ Ok = $false; Reason = 'no embedded manifest to rewrite' }
   }
 
   $encoded = [System.Text.Encoding]::UTF8.GetBytes($Xml)
   if ($encoded.Length -gt $Size) {
-    return [pscustomobject]@{
+    return @{
       Ok     = $false
       Reason = ('the new manifest needs {0} bytes, the file reserves {1}: a sidecar manifest is not supported for growth' -f $encoded.Length, $Size)
     }
@@ -437,11 +437,11 @@ function Set-MsoaManifestInPlace {
 
   $bytes = [System.IO.File]::ReadAllBytes($Path)
   if (($Offset + $Size) -gt $bytes.Length) {
-    return [pscustomobject]@{ Ok = $false; Reason = 'manifest resource is outside the file' }
+    return @{ Ok = $false; Reason = 'manifest resource is outside the file' }
   }
   for ($i = 0; $i -lt $Size; $i++) { $bytes[$Offset + $i] = 0x20 }
   [Array]::Copy($encoded, 0, $bytes, $Offset, $encoded.Length)
   [System.IO.File]::WriteAllBytes($Path, $bytes)
   [void](Update-MsoaPeChecksum -Path $Path)
-  return [pscustomobject]@{ Ok = $true; Reason = '' }
+  return @{ Ok = $true; Reason = '' }
 }

@@ -20,15 +20,15 @@ function Get-MsoaLayerRegistryPath {
 # MSOA_LAYER_STORE points at a JSON file instead of the registry: that is how
 # the test suite exercises this code on a machine that is not Windows.
 function Read-MsoaLayerStore {
-  $store = [ordered]@{}
+  $store = @{}
   if ($script:MsoaLayerStoreOverride) {
     if (Test-Path -LiteralPath $script:MsoaLayerStoreOverride -PathType Leaf) {
       $text = Read-MsoaTextFile -Path $script:MsoaLayerStoreOverride
       if ($text) {
         try {
-          $data = ConvertFrom-Json -InputObject $text
-          foreach ($property in $data.PSObject.Properties) {
-            $store[$property.Name] = [string]$property.Value
+          $data = ConvertFrom-MsoaJson -Text $text
+          foreach ($name in (Get-MsoaJsonKeys -Data $data)) {
+            $store[$name] = [string](Get-MsoaJsonProperty -Data $data -Name $name)
           }
         }
         catch {
@@ -61,7 +61,7 @@ function Save-MsoaLayerStore {
   param($Store)
 
   if ($script:MsoaLayerStoreOverride) {
-    $object = [ordered]@{}
+    $object = @{}
     foreach ($name in $Store.Keys) { $object[$name] = $Store[$name] }
     Write-MsoaTextFile -Path $script:MsoaLayerStoreOverride -Text (ConvertTo-MsoaJson $object)
     return $true
@@ -179,11 +179,11 @@ function Get-MsoaLayerEntries {
   $store = Read-MsoaLayerStore
   $rows = New-Object System.Collections.ArrayList
   foreach ($name in $store.Keys) {
-    [void]$rows.Add([pscustomobject]@{
+    [void]$rows.Add(@{
           Path   = $name
           Value  = $store[$name]
           Layers = @(ConvertFrom-MsoaLayerValue $store[$name])
         })
   }
-  return @($rows)
+  return , $rows
 }

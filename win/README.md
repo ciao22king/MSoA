@@ -1,8 +1,9 @@
 # MSoA for Windows
 
-The Windows side of MSoA, for **Windows 10 and Windows 11** on x64 and arm64. It
-is a PowerShell port of the same idea the macOS tool is built on: change the app,
-never the operating system, and say honestly what cannot be fixed.
+The Windows side of MSoA, for **Windows XP SP3 and everything after it** —
+Vista, 7, 8, 8.1, 10 and 11, on x64, x86 and arm64 where the release has them.
+It is a PowerShell port of the same idea the macOS tool is built on: change the
+app, never the operating system, and say honestly what cannot be fixed.
 
 ```powershell
 msoa detect
@@ -10,17 +11,31 @@ msoa compat  ~\Downloads\SomeApp.msix
 msoa install ~\Downloads\SomeApp.msix
 ```
 
-No administrator, no system files, no VM. Windows PowerShell 5.1 — the one that
-ships with Windows — is enough; PowerShell 7 is used when it is there.
+No administrator, no system files, no VM. The Windows PowerShell the machine
+already has is enough — 2.0 on Windows XP SP3 and Windows 7, 3.0 on 8, 4.0 on
+8.1, 5.1 on 10 and 11 — and PowerShell 7 is used when it is installed.
 
 ## Requirements
 
-- Windows 10 or Windows 11, x64 or arm64.
-- PowerShell 5.1 or newer. Nothing else: no module, no runtime, no package
-  manager.
+- Windows XP SP3 or anything after it: XP, Vista, 7, 8, 8.1, 10, 11. The port is
+  32-bit safe, so it runs from the x86 PowerShell XP has as well as the x64 one.
+- Windows PowerShell 2.0 or newer — the version each release already carries:
+
+  | Windows | What is there | What it needs |
+  | --- | --- | --- |
+  | XP SP3 | no PowerShell at all | PowerShell 2.0 (Windows Management Framework) with .NET 2.0/3.5 |
+  | Vista | 1.0, or 2.0 after WMF | nothing on Vista SP2 |
+  | 7 | 2.0 | nothing; 5.1 through WMF 5.1 is optional and nicer |
+  | 8 | 3.0 | nothing |
+  | 8.1 | 4.0 | nothing |
+  | 10, 11 | 5.1 | nothing; PowerShell 7 is used when it is installed |
+
+  Nothing else: no module, no runtime, no package manager.
 - Optional, only for repacking or signing an MSIX: `makeappx` and `signtool`
   from the Windows SDK. Without them `translate` leaves the unpacked package in
-  place and tells you how to register or sign it yourself.
+  place and tells you how to register or sign it yourself. Registering a package
+  is a Windows 10/11 feature; on an older Windows `translate` still unpacks it
+  and lowers the manifest, and says where to take it.
 
 No administrator, no system files, no registry writes outside `HKCU`. The
 compatibility layers it records live in the current user's own key, and every
@@ -29,11 +44,21 @@ change has a command that undoes it.
 On the app side the range runs from Windows XP onwards. `msoa layers` starts at
 `WINXPSP3` (5.1.2600) and ends at `WIN10RTM`, `--target` takes a build down to
 2600 so a PE header can say 5.1 or 6.x again, and an MSIX gate — which only
-exists from Windows 10 on — lives between build 10240 and the newest build. What
-it cannot do is run *on* Windows XP: the port needs PowerShell 5.1, which
-Windows 10 and 11 ship; XP has none, and while Windows 7 SP1 and 8.1 can carry
-it through the Windows Management Framework, the port is only tested on 10 and
-11.
+exists from Windows 10 on — lives between build 10240 and the newest build.
+
+On the host side the commands do not change; what answers them does, and
+`msoa doctor` says which:
+
+| Field | On 3.0 and newer | On 2.0 (XP, a stock 7) |
+| --- | --- | --- |
+| `json` | `cmdlet`: ConvertTo-Json / ConvertFrom-Json | `builtin`: the reader and writer in `win/lib/05-compat.ps1` |
+| `http` | `invoke-webrequest` | `webrequest`: System.Net.WebRequest |
+| `archives` | `zipfile`: System.IO.Compression (.NET 4.5) | `shell`: Explorer's own zip support, which is how XP reads a package |
+
+The same three backends are inside `install.ps1`, so `irm ... | iex` works on a
+machine that only has PowerShell 2.0. `MSOA_LEGACY_COMPAT=1`,
+`MSOA_LEGACY_HTTP=1` and `MSOA_LEGACY_ARCHIVE=1` force a fallback on a modern
+host, which is how the suite exercises them.
 
 ## Install
 
@@ -49,6 +74,12 @@ or without a checkout:
 irm https://raw.githubusercontent.com/ciao22king/MSoA/main/install.ps1 | iex
 ```
 
+`irm` is the PowerShell 3.0 alias of `Invoke-RestMethod`, so the one-liner is for
+PowerShell 3.0 and newer. On the 2.0 that Windows XP SP3 and a stock Windows 7
+run, use the checkout form — and on XP it is the only form that can work, because
+the download needs TLS 1.2, which XP's .NET does not have. The installer itself
+runs on 2.0 and copies files; it does not need any cmdlet the one-liner does.
+
 It installs into `%LOCALAPPDATA%\MSoA` by default and writes:
 
 ```
@@ -60,8 +91,9 @@ It installs into `%LOCALAPPDATA%\MSoA` by default and writes:
 ```
 
 `msoa.cmd` runs `pwsh.exe` when it finds one and falls back to
-`powershell.exe`, so the same shim works on a clean Windows 10 and on a machine
-with PowerShell 7.
+`powershell.exe`, so the same shim works on a clean Windows 10, on a machine with
+PowerShell 7 and on Windows XP, where it finds the shell by looking in `System32`
+instead of calling `where.exe`.
 
 | Installer option | What it does |
 | --- | --- |
@@ -412,19 +444,34 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-206 checks, and they run on Windows, Linux and macOS. The suite builds its own
+246 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
 layer store, the network layer, the JSON shapes, the installer and every command
 through the installed shim.
 
+One section exists for the PowerShell 2.0 floor: it scans every shipped script
+for the constructs 2.0 lacks — `[ordered]`, `[pscustomobject]`, the JSON
+cmdlets, `Invoke-WebRequest`, `Get-CimInstance`, `Expand-Archive`,
+`Get-Content -Raw`, `$PSScriptRoot`, `-File` on `Get-ChildItem`, `-in` — and it
+runs the fallbacks themselves: the built-in JSON reader and writer through
+`compat --json`, and Explorer's zip support through `MSOA_LEGACY_ARCHIVE=1`,
+which only a Windows runner can do. No CI image ships the PowerShell 2.0 engine,
+so the floor rests on that scan, on the 5.1 job and on the limits below — a
+claim about XP that no runner has executed is written down as a limit, not as a
+pass.
+
 What the overrides cannot prove is left to `.github/workflows/e2e-windows.yml`,
 which runs on every push to `main`:
 
 - the suite on `ubuntu-latest` with PowerShell 7 (fast feedback on the logic);
 - the suite on `windows-2022` and `windows-latest`, with PowerShell 7 **and**
-  Windows PowerShell 5.1;
+  Windows PowerShell 5.1 — including Explorer's zip path, which only a Windows
+  runner can exercise;
+- the PowerShell 2.0 clients against the real network
+  (`MSOA_LEGACY_HTTP=1`, `MSOA_LEGACY_COMPAT=1`), so the WebRequest client and
+  the built-in JSON are not only tested through the suite's own fake;
 - `detect`, `hardware` and `doctor` on a real PC;
 - `inspect` and `compat --json` on a real `powershell.exe`;
 - `translate` of a real binary, a re-read showing the lowered PE version, and
@@ -444,6 +491,7 @@ install.ps1              the installer
 win/bin/msoa.ps1         entry point
 win/bin/msoa.cmd         the shim Windows users type
 win/lib/00-common.ps1    output, versions, paths, JSON, text files
+win/lib/05-compat.ps1    the PowerShell 2.0 backends: JSON, HTTP, zip, WMI
 win/lib/10-host.ps1      the host: version, build, release name, architecture, layers
 win/lib/20-pe.ps1        PE reader/writer: header, imports, resource manifest, checksum
 win/lib/30-manifest.ps1  the .exe manifest and the MSIX package
@@ -459,6 +507,14 @@ data/win-builds.tsv      build number -> release name
 
 ## Limits
 
+- **On Windows XP the network is out of reach.** GitHub and jsDelivr only speak
+  TLS 1.2, and the newest .NET XP can carry is 4.0, which does not. `msoa
+  online`, `self-update` and the download half of `install.ps1` therefore fail
+  there at the handshake and say so. Everything local works — `scan`, `compat`,
+  `translate`, `run`, `layer`, `layers`, `revert`, `history` — and so does the
+  installer from a checkout (`powershell -File .\install.ps1`), because it
+  copies files instead of downloading them. `MSOA_OFFLINE=1` states that
+  explicitly instead of waiting for a timeout.
 - **A newer Windows cannot be simulated.** Layers lie downwards. Installing a
   Windows 11 feature that Windows 10 does not have is not something any tool can
   do, and `msoa compat` says so.
@@ -482,6 +538,8 @@ data/win-builds.tsv      build number -> release name
 | --- | --- |
 | `msoa` is not recognised, right after installing | Open a new terminal: the `PATH` change is for new sessions. `-NoPath` installs are run by full path. |
 | `running scripts is disabled on this system` | Use the installed `msoa.cmd` (it passes `-ExecutionPolicy Bypass`) or `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
+| `msoa` says PowerShell 2.0 is required | XP has no PowerShell until the Windows Management Framework is installed. Install it, then run `powershell -File .\install.ps1` from a checkout: on XP the download half of the one-line installer cannot reach GitHub. |
+| `doctor` reports `archives: none` | The host has neither .NET 4.5 nor Explorer's zip support (a non-Windows development host, typically). Packages cannot be read there; `.exe` commands still work. |
 | `translate` says the manifest does not fit | The resource is too small; MSoA will not produce a broken executable. Repack the binary with its original tool, then translate that. |
 | `Add-AppxPackage failed` | Developer mode is required for an unsigned package: Settings → For developers, or sign the result yourself with `signtool`. |
 | The app still says it needs a newer Windows | It checks at run time. `msoa run <app> --layer WIN7RTM` (an older Windows is all a layer can report). |

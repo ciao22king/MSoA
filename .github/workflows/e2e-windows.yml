@@ -190,6 +190,17 @@ jobs:
           if ($offline.offline -ne $true) { throw "offline mode was not reported" }
           if (@($offline.endpoints).Count -ne 0) { throw "offline mode made a request" }
           Remove-Item Env:MSOA_OFFLINE
+          # The Windows XP path on a machine that can reach GitHub: the
+          # System.Net.WebRequest client and the built-in JSON reader/writer.
+          $env:MSOA_LEGACY_HTTP = '1'
+          $env:MSOA_LEGACY_COMPAT = '1'
+          & $msoa online --json | Set-Content -Path legacy-client.json -Encoding utf8
+          Remove-Item Env:MSOA_LEGACY_HTTP
+          Remove-Item Env:MSOA_LEGACY_COMPAT
+          $legacy = Get-Content legacy-client.json -Raw | ConvertFrom-Json
+          Write-Host "WebRequest client reachable: $($legacy.summary.reachable)"
+          if (@($legacy.endpoints).Count -lt 3) { throw "the WebRequest client probed no endpoint" }
+          if (-not $legacy.userAgent.StartsWith('msoa/')) { throw "unexpected user agent: $($legacy.userAgent)" }
           & $msoa doctor | Select-String 'msoa online'
 
       - name: self-update --dry-run

@@ -11,7 +11,7 @@ $script:MsoaHostCache = $null
 function Get-MsoaHostInfo {
   if ($script:MsoaHostCache) { return $script:MsoaHostCache }
 
-  $info = [ordered]@{
+  $info = @{
     IsWindows      = $script:MsoaIsWindows
     Product        = ''
     Edition        = ''
@@ -24,6 +24,7 @@ function Get-MsoaHostInfo {
     Arch           = 'unknown'
     ArchRaw        = ''
     IsServer       = $false
+    ServicePack    = ''
     Simulated      = $false
   }
 
@@ -37,6 +38,14 @@ function Get-MsoaHostInfo {
       elseif ($props.PSObject.Properties['ReleaseId']) { $info.Release = [string]$props.ReleaseId }
       if ($props.PSObject.Properties['CurrentMajorVersionNumber']) { $info.Major = [int]$props.CurrentMajorVersionNumber }
       if ($props.PSObject.Properties['CurrentMinorVersionNumber']) { $info.Minor = [int]$props.CurrentMinorVersionNumber }
+      if ($props.PSObject.Properties['CSDVersion']) { $info.ServicePack = [string]$props.CSDVersion }
+      # Windows XP, Vista, 7 and 8 have no CurrentMajorVersionNumber: they
+      # report "5.1", "6.0", "6.1", "6.2" in CurrentVersion instead.
+      if ($props.PSObject.Properties['CurrentVersion'] -and $info.Major -eq 0) {
+        $current = @(([string]$props.CurrentVersion) -split '[.]')
+        if ($current.Count -ge 1) { $info.Major = [int]($current[0] -replace '[^0-9].*$', '') }
+        if ($current.Count -ge 2) { $info.Minor = [int]($current[1] -replace '[^0-9].*$', '') }
+      }
       if ($props.PSObject.Properties['CurrentBuildNumber']) { $info.Build = [int]$props.CurrentBuildNumber }
       if ($props.PSObject.Properties['UBR']) { $info.Ubr = [int]$props.UBR }
       if ($props.PSObject.Properties['InstallationType']) {
@@ -93,7 +102,16 @@ function Get-MsoaHostInfo {
   if ($info.Major -eq 0) {
     if ($info.Build -ge 22000) { $info.Major = 10; $info.Minor = 0 }
     elseif ($info.Build -ge 10240) { $info.Major = 10; $info.Minor = 0 }
-    elseif ($info.Build -gt 0) { $info.Major = 6; $info.Minor = 3 }
+    elseif ($info.Build -gt 0) {
+      # Before Windows 10 the build number still identifies the version, so an
+      # XP machine is not described as 6.3.
+      if ($info.Build -ge 9600) { $info.Major = 6; $info.Minor = 3 }
+      elseif ($info.Build -ge 9200) { $info.Major = 6; $info.Minor = 2 }
+      elseif ($info.Build -ge 7600) { $info.Major = 6; $info.Minor = 1 }
+      elseif ($info.Build -ge 6000) { $info.Major = 6; $info.Minor = 0 }
+      elseif ($info.Build -ge 3790) { $info.Major = 5; $info.Minor = 2 }
+      else { $info.Major = 5; $info.Minor = 1 }
+    }
   }
   if (-not $info.Product) {
     if ($info.Build -ge 22000) { $info.Product = 'Windows 11' }
@@ -106,7 +124,7 @@ function Get-MsoaHostInfo {
   if ($info.Ubr -gt 0) { $version = $version + '.' + $info.Ubr }
   $info.Version = $version
 
-  $script:MsoaHostCache = [pscustomobject]$info
+  $script:MsoaHostCache = $info
   return $script:MsoaHostCache
 }
 
@@ -149,6 +167,7 @@ function Get-MsoaHostDescription {
   }
   $label = $info.Product
   if ($info.Release) { $label = $label + ' ' + $info.Release }
+  if ($info.ServicePack) { $label = $label + ' ' + $info.ServicePack }
   $text = ('{0} ({1}, {2})' -f $label, $info.Version, $info.Arch)
   if ($info.Simulated) { $text = $text + ' [simulated]' }
   return $text
@@ -182,7 +201,7 @@ function Get-MsoaBuildTable {
       if (-not [int]::TryParse($cells[0].Trim(), [ref]$build)) { continue }
       $family = 'Windows 10'
       if ($cells.Count -ge 3 -and $cells[2].Trim() -eq '11') { $family = 'Windows 11' }
-      [void]$rows.Add([pscustomobject]@{
+      [void]$rows.Add(@{
           Build  = $build
           Name   = $cells[1].Trim()
           Family = $family
@@ -202,12 +221,12 @@ function Get-MsoaBuildTable {
         @(22000, '21H2', 'Windows 11'), @(22621, '22H2', 'Windows 11'),
         @(22631, '23H2', 'Windows 11'), @(26100, '24H2', 'Windows 11'),
         @(26200, '25H2', 'Windows 11'))) {
-      [void]$rows.Add([pscustomobject]@{ Build = $pair[0]; Name = $pair[1]; Family = $pair[2] })
+      [void]$rows.Add(@{ Build = $pair[0]; Name = $pair[1]; Family = $pair[2] })
     }
   }
   $sorted = @($rows | Sort-Object -Property Build)
   $script:MsoaBuildTable = $sorted
-  return $script:MsoaBuildTable
+  return , $script:MsoaBuildTable
 }
 
 # Get-MsoaBuildName — "22H2" for 19045, the nearest known lower build otherwise.
@@ -276,35 +295,35 @@ function ConvertTo-MsoaBuild {
 function Get-MsoaArchVerdict {
   param([string]$AppArch = 'unknown')
   $host_ = Get-MsoaHostArch
-  $result = [ordered]@{ Ok = $true; Emulated = $false; Reason = '' }
+  $result = @{ Ok = $true; Emulated = $false; Reason = '' }
 
-  if ($AppArch -eq 'unknown' -or $host_ -eq 'unknown') { return [pscustomobject]$result }
-  if ($AppArch -eq $host_) { return [pscustomobject]$result }
+  if ($AppArch -eq 'unknown' -or $host_ -eq 'unknown') { return $result }
+  if ($AppArch -eq $host_) { return $result }
   switch ($host_) {
     'x64' {
       if ($AppArch -eq 'x86') {
         $result.Emulated = $true
         $result.Reason = 'x86 binary, runs under WOW64'
-        return [pscustomobject]$result
+        return $result
       }
       $result.Ok = $false
       $result.Reason = "a $AppArch binary cannot run on an x64 Windows: only x86 is emulated there"
-      return [pscustomobject]$result
+      return $result
     }
     'arm64' {
       if ($AppArch -eq 'x64' -or $AppArch -eq 'x86' -or $AppArch -eq 'arm') {
         $result.Emulated = $true
         $result.Reason = "$AppArch binary, runs under the Windows emulator"
-        return [pscustomobject]$result
+        return $result
       }
     }
     'x86' {
       $result.Ok = $false
       $result.Reason = "a $AppArch binary cannot run on a 32-bit Windows"
-      return [pscustomobject]$result
+      return $result
     }
   }
-  return [pscustomobject]$result
+  return $result
 }
 
 # ---------------------------------------------------------------------------
@@ -315,19 +334,21 @@ function Get-MsoaArchVerdict {
 # makes the app see an older Windows than the one running: the shim engine has
 # no way to report a newer version, and MSoA does not pretend otherwise.
 $script:MsoaLayers = @(
-  [pscustomobject]@{ Name = 'WINXPSP3'; Reports = '5.1.2600'; Note = 'Windows XP SP3' }
-  [pscustomobject]@{ Name = 'WINVISTARTM'; Reports = '6.0.6000'; Note = 'Windows Vista' }
-  [pscustomobject]@{ Name = 'WIN7RTM'; Reports = '6.1.7600'; Note = 'Windows 7' }
-  [pscustomobject]@{ Name = 'WIN8RTM'; Reports = '6.2.9200'; Note = 'Windows 8' }
-  [pscustomobject]@{ Name = 'WIN81RTM'; Reports = '6.3.9600'; Note = 'Windows 8.1' }
-  [pscustomobject]@{ Name = 'WIN10RTM'; Reports = '10.0.10240'; Note = 'Windows 10, first release' }
-  [pscustomobject]@{ Name = 'RUNASINVOKER'; Reports = ''; Note = 'ignore a requested elevation, run as the current user' }
-  [pscustomobject]@{ Name = 'HIGHDPIAWARE'; Reports = ''; Note = 'let Windows scale the window instead of the app' }
-  [pscustomobject]@{ Name = 'DISABLEDXMAXIMIZEDWINDOWEDMODE'; Reports = ''; Note = 'allow a full-screen exclusive window' }
+  @{ Name = 'WINXPSP3'; Reports = '5.1.2600'; Note = 'Windows XP SP3' }
+  @{ Name = 'WINVISTARTM'; Reports = '6.0.6000'; Note = 'Windows Vista' }
+  @{ Name = 'WIN7RTM'; Reports = '6.1.7600'; Note = 'Windows 7' }
+  @{ Name = 'WIN8RTM'; Reports = '6.2.9200'; Note = 'Windows 8' }
+  @{ Name = 'WIN81RTM'; Reports = '6.3.9600'; Note = 'Windows 8.1' }
+  @{ Name = 'WIN10RTM'; Reports = '10.0.10240'; Note = 'Windows 10, first release' }
+  @{ Name = 'RUNASINVOKER'; Reports = ''; Note = 'ignore a requested elevation, run as the current user' }
+  @{ Name = 'HIGHDPIAWARE'; Reports = ''; Note = 'let Windows scale the window instead of the app' }
+  @{ Name = 'DISABLEDXMAXIMIZEDWINDOWEDMODE'; Reports = ''; Note = 'allow a full-screen exclusive window' }
 )
 
 function Get-MsoaLayerTable {
-  return $script:MsoaLayers
+  # The comma keeps the table an array even with one entry, which is what a
+  # PowerShell 2.0 caller needs to read .Count and [0].
+  return , $script:MsoaLayers
 }
 
 function Test-MsoaLayerName {
