@@ -859,6 +859,65 @@ Or without the CLI:
 curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/uninstall.sh | bash
 ```
 
+## Roadmap
+
+Planned work, ordered by importance. Items already shipped are marked done;
+the rest are open. PRs welcome — see the [Development](#development) section.
+
+### P0 — blocking / high impact
+
+- [ ] **Real API shim generation.** Today `msoa shim` builds a stand-in that
+  returns NULL for every symbol. Generate per-symbol stubs from the binary's
+  undefined references so a feature degrades gracefully instead of aborting.
+- [ ] **Cross-OS convert round-trip test in CI.** Exercise `msoa convert` for
+  every container pair (zip/iso/dmg/exe/app) on all three runner OSes.
+- [ ] **Windows XP end-to-end on a real XP VM.** The suite stubs the host
+  tools; a real-OS run on XP SP3 would close the last gap (TLS 1.2 is
+  unavailable there, so the local/checkout path is the only one).
+- [ ] **Document the `.msoa-shim.json` schema** and the shim's ABI contract so
+  third parties can write compatible shims by hand.
+
+### P1 — important, not blocking
+
+- [ ] **Signed, notarized release bundles.** Publish tagged releases with
+  checksums and a Sparkle feed entry so `msoa self-update` and `msoa update`
+  have a stable source of truth.
+- [ ] **Framework pack coverage.** Extend `data/frameworks.tsv` and add a
+  `msoa sysupdate` flow that pulls the newest compatible pack automatically.
+- [ ] **`.pkg` installer translation.** Translate component packages, not just
+  flat ones, and preserve pre/post-install scripts with adjusted paths.
+- [ ] **macOS 10.13–10.14 hardening.** Audit every code path on the oldest
+  supported macOS (no `stat -f`, no bash 4 features, no `readlink -f`).
+- [ ] **Windows 7/8.1 real-OS CI.** Add runners (or VMs) covering the older
+  Windows builds the port claims to support.
+- [ ] **`msoa doctor` self-check.** One command that verifies every tool MSoA
+  depends on and prints actionable install hints.
+
+### P2 — nice to have
+
+- [ ] **GUI wrapper.** A small native front-end that drives `msoa` for users
+  who do not want a terminal.
+- [ ] **Localization.** Translate user-facing messages (at least Italian and
+  Japanese, given the project's origin).
+- [ ] **Plugin system.** Allow third-party translation steps registered via a
+  config file, without editing MSoA's own scripts.
+- [ ] **Telemetry opt-in.** Anonymous, opt-in usage counts to prioritise which
+  gates and frameworks to target next.
+- [ ] **Homebrew / winget formulae.** So `brew install msoa` and
+  `winget install msoa` work once releases are published.
+
+### Done
+
+- [x] Lower both version gates (Info.plist + Mach-O minos) on macOS.
+- [x] Rebind third-party libraries and re-sign bundles.
+- [x] Stub dylibs with `--trace` and `--emit-source`.
+- [x] Network layer with retries, mirror, cache, offline and token.
+- [x] `msoa convert` between zip/iso/dmg/exe/app with a native `.app` wrapper.
+- [x] Hardware-aware tuning (cores, thinning, LZFSE, disk space, Rosetta 2).
+- [x] Windows port from XP SP3 to 11 with layers and MSIX/PE gates.
+- [x] CI on real macOS and Windows runners, including plutil + open.
+- [x] Self-update and `msoa update` / `update-all` / `sysupdate`.
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).
