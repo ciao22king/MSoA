@@ -32,6 +32,42 @@ Windows commands are in [Windows XP and later](#windows-xp-and-later).
 
 No virtual machine, no kernel extensions, no sudo, no administrator.
 
+## Why MSoA in one line
+
+Every other answer to 'this app needs a newer OS' changes the OS or pretends the
+machine is something it is not. MSoA changes only the app - its version gates,
+its libraries, its signature - and leaves the system, its updates and every
+other app untouched. One app, one change, fully reversible, and honest when
+something cannot be fixed.
+
+## What makes MSoA different
+
+- **Both gates, not one.** LaunchServices checks LSMinimumSystemVersion; dyld
+  checks the Mach-O minos (deployment target). MSoA lowers both, in the main
+  bundle and in every nested bundle, helper, XPC and framework. msoa revert
+  restores them.
+- **Honest about APIs.** It cannot add APIs your OS never had, and it says so:
+  scan and inspect name the missing framework or symbol instead of shipping an
+  app that crashes somewhere else.
+- **Shim for the genuinely missing.** When a library is absent, MSoA builds a
+  stand-in dylib that returns NULL, so the app launches and the one feature that
+  needs it degrades instead of failing to start. --trace logs every call,
+  --emit-source keeps the generated C for audit (.msoa-shim.json).
+- **Carry bytes anywhere.** msoa convert moves a payload between zip, iso, dmg,
+  exe and app on any host, with a real native macOS .app wrapper (Info.plist,
+  PkgInfo, .icns, launcher) that expands and opens the payload via Launch
+  Services. A single .exe payload is carried unchanged.
+- **Hardware-aware.** Thins universal payloads to this Mac's slice, fans work
+  out over the cores, packages with LZFSE, checks free space, detects Rosetta 2.
+- **One network layer.** Retries, timeouts, a jsDelivr mirror, a conditional
+  cache, offline mode and an optional GitHub token. msoa online shows what is
+  actually reachable.
+- **Apps and packs keep themselves current.** update picks the newest release
+  whose minimum OS this Mac satisfies; sysupdate lowers framework-pack gates.
+- **Windows too, from XP to 11.** A PowerShell port with no dependencies beyond
+  the shell the machine already has, lowering MSIX and PE gates and using the
+  compatibility layer Windows ships for runtime version checks.
+
 ## Why MSoA, and not "just use a newer macOS"
 
 The usual answer to an app that says *requires macOS 12* on a Mac running
