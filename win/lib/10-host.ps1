@@ -224,8 +224,11 @@ function Get-MsoaBuildTable {
       [void]$rows.Add(@{ Build = $pair[0]; Name = $pair[1]; Family = $pair[2] })
     }
   }
-  $sorted = @($rows | Sort-Object -Property Build)
-  $script:MsoaBuildTable = $sorted
+  # The table keeps the order the file has. Both lookups scan every row and
+  # take the nearest one, so no sort is needed — and Sort-Object cannot be
+  # trusted with it: Windows PowerShell 5.1 does not expose a hashtable's keys
+  # as properties, so -Property Build there does not sort by the build at all.
+  $script:MsoaBuildTable = @($rows)
   return , $script:MsoaBuildTable
 }
 
