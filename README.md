@@ -753,6 +753,16 @@ The Windows port has its own suite, which runs on Windows, Linux and macOS:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
+The suite stubs the host tools, so it runs anywhere; the parts that need a real
+OS are covered by GitHub Actions on every push to `main`:
+
+- `.github/workflows/e2e-macos.yml` runs the full suite on `macos-15` and
+  `macos-15-intel` (Intel and Apple Silicon), including `plutil` + `open`
+  validation of the native `.app` bundle produced by `msoa convert ... -e app`.
+- `.github/workflows/e2e-windows.yml` runs on `windows-2022` and
+  `windows-latest` with both PowerShell 7 and Windows PowerShell 5.1, exercising
+  real PE/MSIX patching, registry layers and the network.
+
 Layout:
 
 ```
@@ -764,16 +774,17 @@ lib/msoa/15-hardware.sh cores, memory, GPU, disk space, worker count
 lib/msoa/20-bundle.sh Info.plist and Mach-O helpers
 lib/msoa/30-dmg.sh    dmg/zip/pkg staging
 lib/msoa/40-inspect.sh analysis, scan, inspect
-lib/msoa/52-compat.sh the plan behind the verdict (compat, --json)
 lib/msoa/50-translate.sh the pipeline, install, run, revert
+lib/msoa/52-compat.sh the plan behind the verdict (compat, --json)
 lib/msoa/55-shim.sh   stub dylibs for system libraries this macOS lacks
+lib/msoa/60-report.sh report files and history
 lib/msoa/65-convert.sh transport wrappers between containers (convert)
 lib/msoa/convert-iso.pl minimal ISO9660 writer/reader for convert
-lib/msoa/60-report.sh report files and history
 lib/msoa/70-update.sh update, update-all, sysupdate, app registry
 lib/msoa/80-online.sh online: which endpoint answers, and what it costs
 lib/msoa/90-cli.sh    commands and dispatch
 lib/msoa/macho-minos.pl the Mach-O minos patcher
+data/AppIcon.icns     icon shipped inside every native .app wrapper (convert)
 data/frameworks.tsv   advisory framework → macOS table
 data/win-builds.tsv   Windows build → release name table (Windows port)
 tests/                stubs and smoke test
