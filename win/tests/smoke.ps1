@@ -545,6 +545,7 @@ Reset-MsoaArchiveBackend
 $legacyArchive = Get-MsoaArchiveBackend
 if ($legacyArchive -eq 'shell') {
   $shellManifest = Read-MsoaZipEntryText -Path $msixPath -Entry 'AppxManifest.xml'
+  Write-Host ('  backend: shell, manifest bytes: {0}' -f ([string]$shellManifest).Length)
   CheckMatch 'Explorer zip support reads the package manifest' 'TargetDeviceFamily' ([string]$shellManifest)
   $shellOut = Join-Path $work 'shell-unpack'
   Expand-MsoaMsix -Path $msixPath -Destination $shellOut

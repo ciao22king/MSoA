@@ -801,35 +801,62 @@ function Expand-MsoaArchiveFile {
 }
 
 # Expand-MsoaArchiveWithShell — the Windows XP path: Explorer's zip folder.
+#
+# Explorer's zip support is registered for the .zip extension, so a package is
+# copied to a temporary .zip first: Explorer would otherwise hand the caller the
+# folder the .msix sits in and extract nothing. CopyHere returns before the copy
+# is finished, so the loop watches the destination instead of trusting the call.
 function Expand-MsoaArchiveWithShell {
   param([string]$Path, [string]$Destination)
 
   if (-not (Test-Path -LiteralPath $Destination)) {
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
   }
+
+  $archive = $Path
+  $temporary = ''
+  if ([System.IO.Path]::GetExtension($Path) -ine '.zip') {
+    $temporary = Join-Path ([System.IO.Path]::GetTempPath()) ('msoa-zip-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.zip')
+    [System.IO.File]::Copy($Path, $temporary, $true)
+    $archive = $temporary
+  }
+
   $shell = New-Object -ComObject Shell.Application
   $folder = $null
   $target = $null
   try {
-    $folder = $shell.NameSpace($Path)
+    $folder = $shell.NameSpace($archive)
     if (-not $folder) { throw ('Windows cannot open {0} as a zip archive' -f $Path) }
     $target = $shell.NameSpace($Destination)
     if (-not $target) { throw ('cannot open {0} for writing' -f $Destination) }
     $expected = @($folder.Items()).Count
-    # 20 = 4 (no progress dialog) + 16 (yes to all). CopyHere returns before the
-    # copy is finished, so the loop waits for the files to appear.
-    $target.CopyHere($folder.Items(), 20)
+    # 532 = 4 (no progress dialog) + 16 (yes to all) + 512 (create a folder
+    # without asking), so a headless session never waits on a dialog.
+    $target.CopyHere($folder.Items(), 532)
     $deadline = (Get-Date).AddSeconds(120)
+    $lastCount = -1
+    $stableSince = Get-Date
     while ((Get-Date) -lt $deadline) {
-      $copied = @(Get-ChildItem -LiteralPath $Destination -Force -ErrorAction SilentlyContinue).Count
-      if ($copied -ge $expected) { break }
+      $copied = @(Get-ChildItem -LiteralPath $Destination -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer }).Count
+      if ($copied -ge $expected -and $copied -gt 0) { break }
+      if ($copied -ne $lastCount) {
+        $lastCount = $copied
+        $stableSince = Get-Date
+      }
+      elseif ($copied -gt 0 -and ((Get-Date) - $stableSince).TotalSeconds -ge 4) {
+        break
+      }
       Start-Sleep -Milliseconds 250
     }
+    if (-not (Test-Path -LiteralPath $Destination)) { throw ('{0} was not created' -f $Destination) }
   }
   finally {
     if ($target) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($target) } catch { } }
     if ($folder) { try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($folder) } catch { } }
     try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell) } catch { }
+    if ($temporary -and (Test-Path -LiteralPath $temporary)) {
+      Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+    }
   }
 }
 
