@@ -68,6 +68,22 @@ something cannot be fixed.
   the shell the machine already has, lowering MSIX and PE gates and using the
   compatibility layer Windows ships for runtime version checks.
 
+## How it works
+
+```mermaid
+flowchart LR
+    A["Input app<br/>.app .dmg .zip .pkg .exe .msix"] --> B["scan / inspect"]
+    B --> C{"Version gate?"}
+    C -->|"too high"| D["compat plan"]
+    D --> E["translate"]
+    E --> F["lower Info.plist + Mach-O minos"]
+    F --> G["rebind libs"]
+    G --> H["re-sign ad-hoc"]
+    H --> I["install / run"]
+    C -->|"ok"| I
+    I --> J["revert restores originals"]
+```
+
 ## Why MSoA, and not "just use a newer macOS"
 
 The usual answer to an app that says *requires macOS 12* on a Mac running
