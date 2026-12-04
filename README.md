@@ -790,6 +790,29 @@ The Windows symptoms — `running scripts is disabled on this system`,
 that does not apply, a manifest that does not fit — are in the
 [Windows troubleshooting table](win/README.md#troubleshooting).
 
+## Machine-readable output
+
+Two commands produce JSON that is stable enough to parse in a script or a bug
+report, and both are described by JSON Schemas shipped in the repository under
+[`data/schemas/`](data/schemas/):
+
+- `msoa compat <app> --json` prints the compatibility plan (schema 1). Schema:
+  [`data/schemas/msoa-compat.schema.json`](data/schemas/msoa-compat.schema.json).
+- `msoa shim` (and `msoa translate --shim`) write `Contents/.msoa-shim.json`
+  (schema 1) with every stubbed library, the exported symbols and whether the
+  result was verified. Schema:
+  [`data/schemas/msoa-shim.schema.json`](data/schemas/msoa-shim.schema.json).
+
+Both documents carry a `schema` field (always `1` for these formats) and a
+`generator` field with the MSoA version, so a consumer can tell which format it
+is looking at before parsing the rest. The schemas are written against JSON
+Schema draft 2020-12 and can be used to validate output with any standard
+validator, for example:
+
+```sh
+python3 -m jsonschema -i /path/to/.msoa-shim.json data/schemas/msoa-shim.schema.json
+```
+
 ## Development
 
 The test suite stubs the macOS tools (`hdiutil`, `otool`, `codesign`,
@@ -890,8 +913,12 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 - [ ] **Windows XP end-to-end on a real XP VM.** The suite stubs the host
   tools; a real-OS run on XP SP3 would close the last gap (TLS 1.2 is
   unavailable there, so the local/checkout path is the only one).
-- [ ] **Document the `.msoa-shim.json` schema** and the shim's ABI contract so
-  third parties can write compatible shims by hand.
+- [x] **Document the `.msoa-shim.json` schema** — published as
+  [`data/schemas/msoa-shim.schema.json`](data/schemas/msoa-shim.schema.json)
+  (JSON Schema draft 2020-12), alongside the `compat --json` schema at
+  [`data/schemas/msoa-compat.schema.json`](data/schemas/msoa-compat.schema.json).
+  The shim's ABI contract (stub return values, rpath layout, manifest fields)
+  is described in [`lib/msoa/55-shim.sh`](lib/msoa/55-shim.sh).
 
 ### P1 — important, not blocking
 
@@ -933,6 +960,7 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 - [x] Windows port from XP SP3 to 11 with layers and MSIX/PE gates.
 - [x] CI on real macOS and Windows runners, including plutil + open.
 - [x] Self-update and `msoa update` / `update-all` / `sysupdate`.
+- [x] JSON Schemas for `compat --json` and `.msoa-shim.json` (draft 2020-12).
 
 ## License
 

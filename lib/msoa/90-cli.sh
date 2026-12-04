@@ -411,6 +411,20 @@ msoa_cmd_doctor() {
     msoa_warn "Command Line Tools are incomplete: run xcode-select --install"
   fi
 
+  msoa_step "shim (optional)"
+  if msoa_have clang && msoa_have nm; then
+    msoa_ok "clang and nm (needed for msoa shim)"
+  else
+    msoa_note "clang and nm are missing: msoa shim will not work (run: xcode-select --install)"
+  fi
+
+  msoa_step "packaging (optional)"
+  if msoa_have pkgutil; then
+    msoa_ok "pkgutil (needed to expand .pkg installers)"
+  else
+    msoa_note "pkgutil is missing: .pkg inputs will not be staged"
+  fi
+
   msoa_step "framework packs"
   printf '%s' "$MSOAg_FW_DIRS" | tr ':' '\n' | while IFS= read -r dir; do
     [ -n "$dir" ] || continue

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ciao22king/MSoA/main/data/schemas/msoa-shim.schema.json",
+  "title": "MSoA shim manifest",
+  "description": "Machine-readable record written to Contents/.msoa-shim.json by `msoa shim` (and by `msoa translate --shim`). It describes every system library that was stubbed, the symbols exported by the stubs, and whether the result was verified.",
+  "type": "object",
+  "required": [
+    "schema",
+    "generator",
+    "app",
+    "architecture",
+    "minos",
+    "trace",
+    "verified",
+    "libraries",
+    "symbols"
+  ],
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version. Always 1 for this format."
+    },
+    "generator": {
+      "type": "string",
+      "description": "The MSoA version that produced the manifest, e.g. \"msoa v1.2.3\"."
+    },
+    "app": {
+      "type": "string",
+      "description": "Absolute path of the shimmed app bundle."
+    },
+    "architecture": {
+      "type": "string",
+      "description": "Target architecture the stubs were built for (e.g. \"x86_64\", \"arm64\")."
+    },
+    "minos": {
+      "type": "string",
+      "description": "Deployment target (macOS version) the stubs were compiled against."
+    },
+    "trace": {
+      "type": "boolean",
+      "description": "Whether the stubs were built with --trace (call reporting gated by MSOA_SHIM_LOG)."
+    },
+    "verified": {
+      "type": "boolean",
+      "description": "Whether a second pass found no load command still pointing at a missing library."
+    },
+    "libraries": {
+      "type": "array",
+      "description": "One entry per missing system library that was stubbed.",
+      "items": {
+        "type": "object",
+        "required": ["path", "shim"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Absolute path of the missing library (e.g. \"/System/Library/Frameworks/Charts.framework/...\")."
+          },
+          "shim": {
+            "type": "string",
+            "description": "Install name the stub dylib takes over, as an @rpath reference (e.g. \"@rpath/libmsoa-shim-Charts.dylib\")."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "symbols": {
+      "type": "array",
+      "description": "Every symbol exported by the stubs (stored once, not per library).",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ciao22king/MSoA/main/data/schemas/msoa-compat.schema.json",
+  "title": "MSoA compat plan",
+  "description": "Machine-readable plan printed by `msoa compat --json` (schema 1). It describes the app, the host, the launch gate, the frameworks and libraries the app links, the verdict and the command that carries the plan out.",
+  "type": "object",
+  "required": [
+    "schema",
+    "generator",
+    "app",
+    "name",
+    "bundleId",
+    "version",
+    "host",
+    "requires",
+    "architectures",
+    "architecture",
+    "gate",
+    "frameworks",
+    "libraries",
+    "verdict",
+    "plan",
+    "command"
+  ],
+  "properties": {
+    "schema": { "type": "integer", "const": 1 },
+    "generator": { "type": "string" },
+    "app": { "type": "string" },
+    "name": { "type": "string" },
+    "bundleId": { "type": "string" },
+    "version": { "type": "string" },
+    "host": {
+      "type": "object",
+      "required": ["os", "arch"],
+      "properties": {
+        "os": { "type": "string" },
+        "arch": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "requires": { "type": "string" },
+    "architectures": { "type": "string" },
+    "architecture": {
+      "type": "object",
+      "required": ["ok", "reason"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "reason": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "gate": {
+      "type": "object",
+      "required": ["needsPatch", "required", "host"],
+      "properties": {
+        "needsPatch": { "type": "boolean" },
+        "required": { "type": "string" },
+        "host": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "frameworks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "library", "minimum", "present", "shim"],
+        "properties": {
+          "name": { "type": "string" },
+          "library": { "type": "string" },
+          "minimum": { "type": "string" },
+          "present": { "type": "boolean" },
+          "shim": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "state"],
+        "properties": {
+          "path": { "type": "string" },
+          "state": { "type": "string", "enum": ["present", "missing", "bundle"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["ready", "translatable", "translatable-with-shim", "needs-packs", "blocked"]
+    },
+    "plan": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["translate", "shim", "frameworks"] }
+    },
+    "command": { "type": "string" }
+  },
+  "additionalProperties": false
+}
