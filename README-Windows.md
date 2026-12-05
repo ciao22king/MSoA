@@ -1,7 +1,13 @@
 # MSoA for Windows
 
-The Windows side of MSoA, for **Windows XP SP3 and everything after it** —
-Vista, 7, 8, 8.1, 10 and 11, on x64, x86 and arm64 where the release has them.
+How to install, run and use MSoA on Windows. The Windows side covers
+**Windows XP SP3 and everything after it** — Vista, 7, 8, 8.1, 10 and 11 — on
+x64, x86 and arm64 where the release has them.
+
+What MSoA is, why it exists and what it deliberately does not do are in the
+[main README](README.md). The Mac side has its own guide,
+[README-macOS.md](README-macOS.md).
+
 It is a PowerShell port of the same idea the macOS tool is built on: change the
 app, never the operating system, and say honestly what cannot be fixed.
 
@@ -170,6 +176,9 @@ does not invent one: an app that insists on Windows 12 on a Windows 10 PC gets a
 honest "this cannot be fixed here", not a lie that crashes later.
 
 ## Commands
+
+Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
+`install.ps1` and finds `pwsh.exe` or `powershell.exe` itself.
 
 | Command | What it does |
 | --- | --- |
@@ -594,6 +603,59 @@ data/win-builds.tsv      build number -> release name
   Authenticode. Windows still starts the copy; SmartScreen may complain.
 - **Registering an edited MSIX needs developer mode** (or a certificate you
   own), because the signature cannot survive the edit.
+
+## MSoA-0.5B — the optimiser on Windows
+
+The optimiser runs here too, with the same model and the same five plans as the
+macOS build:
+
+```powershell
+msoa optimize C:\Build\dist
+msoa optimize "Downloads" --goal speed
+msoa "compress this folder" C:\Build\dist
+msoa ai --pull                       # download the weights from Hugging Face
+```
+
+The scorer is a PowerShell port of the same 30-feature network — a stock Windows
+has no `awk`, so `win/lib/85-ai.ps1` reads `data/ai/student.tsv` and runs the
+tanh layers itself. The numbers agree with the macOS runtime to four decimals,
+and the suite checks one known profile against it, so the two builds cannot
+drift apart silently.
+
+What the host can execute is measured, not assumed. On Windows 10 1803 and newer
+`tar.exe` is bsdtar, and it writes a zip at a chosen deflate level and with
+bzip2, so all five plans are real. Where only .NET zip is available (XP, or a
+system without `tar.exe`) there is no level knob and no bzip2, so the model
+chooses between `store` and the default deflate and the command says so.
+
+The archive has the same layout on both builds, and both suites pin it: a
+directory becomes its contents at the root with no `./` prefix and one entry per
+folder (empty ones included), and a single file is stored under its own name.
+That is `zip -r out.zip .` on macOS and bsdtar with the top-level names on
+Windows; passing `.` to bsdtar would write `./name` and `./` and produce a
+different archive for the same tree.
+
+One feature cannot be identical: the model learned `gzip_ratio` from `gzip -9`
+samples, and `GZipStream` offers `Fastest`/`Optimal` only. On the 54 training
+payloads, measured with the same 64 KiB sample, the default level sits 0.0031
+above level 9 on average (worst case 0.0139, a 16 KiB source tree), and feeding
+the network either number changes **no plan choice in all 162 payload/objective
+decisions** — so there is nothing to calibrate and the port measures at the
+default. `tools/gzip-ratio-check.py` reproduces that comparison; the sample
+size, which did matter, was the thing aligned to 64 KiB.
+
+`msoa ai --pull` downloads the trained weights from
+[Hugging Face](https://huggingface.co/Ciao22/MSoA-0.5B) and validates them before
+swapping them in; a failed download leaves the bundled model untouched. Training
+is not available on this port — it needs `python3` and the measurement tree,
+which only the unix tree ships — so here the model is downloaded, never fitted.
+
+The port is tested twice: a 308-check suite that runs on Windows, Linux and
+macOS, and an end-to-end job on `windows-2022` and `windows-latest` with both
+PowerShell 7 and Windows PowerShell 5.1, which inspects a real binary, patches
+and reverts it byte-for-byte, writes and removes a real registry layer, runs
+`cmd.exe` under a layer and lowers the gate of a real `.msix` package.
+
 ## `msoa bench`
 
 The same benchmark as the macOS build, on the same twelve payloads. The bytes
