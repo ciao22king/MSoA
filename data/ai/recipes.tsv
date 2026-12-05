@@ -1,0 +1,15 @@
+# MSoA-0.5B knowledge base — what the optimiser knows without asking the web.
+# The model decides between zip plans; these rows are the levers around that
+# decision, printed next to the chosen plan so the answer is actionable.
+#
+# kind|platform|lever|command|gain|risk
+dir|any|Drop Finder metadata before packing|zip -X -r -x '*.DS_Store' -x '__MACOSX/*' out.zip .|1-3% on bundles|none
+app|macOS|Thin universal payloads to this Mac's architecture|msoa translate App.app --optimize|often 40-60% of the binary|the copy will not run on other architectures
+app|macOS|Re-sign after stripping (ad-hoc)|codesign --force --deep --sign - App.app|required after edits|loses the developer identity
+app|any|Carry the bundle in a container of the user's OS|msoa convert App.app -e dmg|none|transport only, nothing is patched
+zip|any|Already-compressed payload: store instead of deflate|msoa optimize file.zip --goal size|avoids growing the file 0.1-1%|none
+zip|any|Level 1 is 3-8x faster than level 9 for 1-4% more bytes|msoa optimize dir --goal speed|latency|bigger archive
+iso|any|Rebuild as zip before shipping|msoa convert image.iso -e zip|typically 30-70% smaller|the ISO tree is unchanged
+dmg|macOS|UDZO is the balanced format; ULFO is smaller and slower|msoa optimize App.app -e dmg|10-25% vs UDZO|ULFO needs macOS 10.11+ to mount
+exe|any|A PE32 stub with a zip overlay is already compressed twice|msoa convert setup.exe -e zip|nothing, unless the payload is text|none
+file|any|Measure before believing: gzip ratio above 0.95 means incompressible|msoa optimize file --goal size|none|none

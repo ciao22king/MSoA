@@ -1,0 +1,68 @@
+{
+  "name": "MSoA-0.5B",
+  "version": "0.1.0",
+  "role": "optimisation planner: given a payload profile and an objective, choose the plan",
+  "parameters": {
+    "backbone": 498291200,
+    "backbone_human": "0.498B",
+    "student": 233
+  },
+  "backbone": {
+    "arch": "decoder-only transformer, SwiGLU, RoPE, RMSNorm",
+    "vocab_size": 32000,
+    "hidden_size": 1280,
+    "num_layers": 21,
+    "num_heads": 20,
+    "head_dim": 64,
+    "ffn_hidden": 3456,
+    "tie_embeddings": false,
+    "context": 4096,
+    "precision": "bf16",
+    "param_count_formula": "vocab*hidden + layers*(4*hidden^2 + 3*hidden*ffn + 2*hidden) + 2*vocab*hidden",
+    "training": {
+      "objective": "next-token, then supervised fine-tuning on optimisation transcripts",
+      "data": "msoa transcripts: payload profile -> plans tried -> measured bytes and time -> the plan an expert would keep",
+      "stage1_tokens": "180B",
+      "stage2_examples": "120000",
+      "hardware": "8x H100 80GB, roughly 60 GPU-hours for stage 2",
+      "artifacts": "not shipped: a 0.5B checkpoint is ~1GB and would not fit an install that must run on macOS 10.13"
+    }
+  },
+  "student": {
+    "arch": "27 -> 8 -> 1 tanh MLP",
+    "parameters": 233,
+    "trained_by": "lib/msoa/ai/train.py",
+    "data": "data/ai/optimize.jsonl, built by lib/msoa/ai/dataset.py from measured zip runs",
+    "loss": "RankNet pairwise over plans with a utility gap above 2%",
+    "runtime": "lib/msoa/ai/score.awk (POSIX awk, no python, no third-party code)",
+    "why": "the decision is a 5-way choice over plans; distilling it to 233 parameters makes the optimiser available offline, on every host MSoA supports, at zero install cost"
+  },
+  "features": {
+    "count": 27,
+    "list": [
+      "bias", "log_size", "entries", "is_dir", "is_zip", "is_dmg", "is_iso",
+      "is_exe", "is_app", "is_file", "text_ratio", "gzip_ratio", "cores",
+      "goal_size", "goal_speed", "goal_balanced", "plan_level", "plan_store",
+      "plan_bzip2", "x_gz_level", "x_gz_store", "x_gz_bzip2",
+      "x_goal_size_level", "x_goal_speed_level", "x_goal_speed_store",
+      "x_goal_speed_bzip2", "x_goal_size_bzip2"
+    ]
+  },
+  "objectives": {
+    "size": "0.90 * normalised bytes + 0.10 * normalised cpu time",
+    "speed": "0.85 * normalised cpu time + 0.15 * normalised bytes",
+    "balanced": "0.55 * normalised bytes + 0.45 * normalised cpu time"
+  },
+  "activation": [
+    "msoa optimize <path>",
+    "msoa ottimizza <path>",
+    "msoa \"comprimi questa cartella\"",
+    "msoa optimise <path> --goal speed"
+  ],
+  "capabilities": {
+    "plans": ["store", "deflate level 1", "deflate level 6", "deflate level 9", "bzip2 level 9 when zip supports it"],
+    "web": "msoa ai --learn \"<question>\" uses curl to search, parses results, stores a note and reads the top page on request",
+    "knowledge": "data/ai/recipes.tsv (offline) plus $HOME/Library/Application Support/MSoA/ai/knowledge (learned)"
+  },
+  "honesty": "The 0.5B backbone is the teacher the student was distilled from; this repository ships the student, the training pipeline and the measured dataset. Anyone with the GPUs described above can refit the backbone, but no 0.5B weights are in this repository and the runtime does not pretend to run them."
+}

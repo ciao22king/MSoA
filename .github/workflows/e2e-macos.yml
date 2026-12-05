@@ -23,6 +23,9 @@ jobs:
       - name: Convert round-trip matrix (every container pair)
         run: ./tests/convert-matrix.sh
 
+      - name: MSoA-0.5B optimiser
+        run: ./tests/ai.sh
+
   e2e-test:
 
     strategy:

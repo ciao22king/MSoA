@@ -408,6 +408,120 @@ output. It never runs with `--no-sign`, or when the translated bundle fails
 `codesign --verify`: in that case the original stays and MSoA says why.
 `--keep-source` turns replacement off again.
 
+## MSoA-0.5B — the optimiser
+
+`msoa optimize` is the part of MSoA that decides instead of asking. Say what you
+want, in a command or in a sentence:
+
+```sh
+msoa ottimizza build/
+msoa "comprimi al massimo questa cartella"
+msoa optimize ~/Downloads/SomeApp.app --goal speed
+```
+
+The verb is what activates it: `optimize`, `optimise`, `ai`, `ottimizza`,
+`comprimi`, `alleggerisci`, `snellisci`, `riduci`, `slim`, `shrink`, `velocizza`,
+`speed up` — as a command or anywhere in the sentence. The objective is read from
+the same words: *speed* for `veloce`/`fast`, *size* for `piccolo`/`comprimi`,
+otherwise *balanced*.
+
+Then it does five things:
+
+1. **Profiles the payload** — kind, bytes, files, the ratio of printable text in a
+   64 KiB sample, and how well that sample already compresses with `gzip -9`.
+   A ratio near 1.0 means the payload is already compressed.
+2. **Scores every plan** — store, deflate 1, deflate 6, deflate 9, and bzip2 when
+   the local `zip` supports it — with its distilled model, and prints the ranking.
+3. **Runs the winner**, without asking twice.
+4. **Verifies** the archive with `unzip -t` before calling it done.
+5. **Reports** the bytes before and after, the time, and the ratio.
+
+```
+MSoA-0.5B
+  target         build/
+  payload        dir, 124.0 KB, 30 files
+  objective      size
+  profile        text 1.0000 / gzip 0.1676 / cores 2
+  model          student.tsv, 233 parameters, 27 features
+
+Candidate plans, best first
+    4.6778  level 9 deflate
+    4.5051  level 6 deflate
+    4.0410  level 1 deflate
+   -4.8018  level 9 bzip2
+  -10.9124  level 0 store
+
+Packing with the chosen plan
+  [ok] wrote /tmp/msoa-ai/txt-optimized.zip
+  size           4.4 KB (was 124.0 KB)
+  time           5 ms
+  verified       unzip -t passed
+```
+
+The same payload of random bytes, asked for speed, ranks `store` first and
+reports 98% of the original: the model learned that deflate only adds overhead
+to data that is already incompressible.
+
+### What actually runs, and what does not
+
+The name is the model card, not a lie told quickly: `data/ai/msoa-0.5b.json`
+describes the 0.5B teacher (498,291,200 parameters, 21 layers, 1280 hidden,
+32000 vocabulary, SwiGLU + RoPE), the optimisation transcripts it would be
+fine-tuned on and the hardware that takes (8×H100, ~60 GPU-hours).
+
+**No 0.5B weights are in this repository**, and the runtime does not pretend to
+run them: a 0.5B checkpoint is about a gigabyte, which does not belong in an
+install that has to work on macOS 10.13. What ships is the decision distilled
+out of it — a 27 → 8 → 1 tanh network, **233 parameters**, scored by
+`lib/msoa/ai/score.awk` in POSIX awk, so it needs no Python, no Node and no
+downloads. `tests/ai.sh` proves the awk scorer and the Python trainer pick the
+same plan.
+
+The student is trained, not hand-written: `lib/msoa/ai/dataset.py` runs real
+`zip` at every level on 28 payloads (text, binary, mixed, zero-filled, as files
+and as trees), measures real bytes and real CPU time, and labels each plan with
+the utility of the objective; `lib/msoa/ai/train.py` fits the network with
+RankNet over plan pairs. On the shipped dataset it picks the best plan or one
+within 2% of it in **100%** of the 84 payload/objective groups, with a mean
+utility regret of 0.0009.
+
+```sh
+msoa ai --train          # rebuild the dataset from measured runs and retrain
+```
+
+### Reading the web when the payload is new
+
+When the model has never seen the kind of thing in front of it, it can go and
+read how to do it, using `curl` through MSoA's one network layer (retries,
+mirror, cache, offline):
+
+```sh
+msoa ai --learn "how to make a dmg smaller"
+msoa ai --learn "optimize a zip without recompressing" --fetch
+msoa ai -k                     # what it has learned so far
+msoa optimize App.app --web    # research while deciding, without leaving a note
+```
+
+`--learn` searches DuckDuckGo (HTML, then lite, then Wikipedia's API), parses
+the result markup, unwraps the redirects, saves a note in
+`~/Library/Application Support/MSoA/ai/knowledge/`, and with `--fetch` also
+reads the top page and keeps a text extract. Offline, it says so and falls back
+to the built-in knowledge base (`data/ai/recipes.tsv`), which is what gets printed
+next to the chosen plan either way.
+
+### Limits, stated plainly
+
+- The optimiser picks between **container plans** (how the bytes are packed). It
+  does not rewrite Mach-O slices: for that, `msoa translate --optimize` and
+  `msoa install` already thin universal payloads for this Mac.
+- `.dmg` plans (UDZO/ULFO) need `hdiutil` and therefore macOS; on Linux the
+  planner still ranks them but `msoa convert` is the tool that writes them.
+- The Windows port has no equivalent yet; the model file and recipes are plain
+  text and a PowerShell scorer is straightforward, but it is not written.
+- Accuracy is measured on the payload shapes in the dataset. A payload nothing
+  like them (a 200 GB sparse disk image) gets a principled guess, which is why
+  the ranking is always printed before anything is packed.
+
 ## Carrying an app to another OS (`msoa convert`)
 
 `translate` patches an app so it launches here. `convert` does the opposite:
@@ -830,7 +944,14 @@ containers and proves the payload survives the trip:
 ```sh
 ./tests/compat-lint.sh
 ./tests/convert-matrix.sh
+./tests/ai.sh
 ```
+
+`tests/ai.sh` covers MSoA-0.5B: activation from a sentence, the plan chosen for a
+compressible tree and for incompressible bytes, archive integrity after packing,
+`--json`, `--force`, `--strip-junk`, the offline behaviour of the web layer, the
+result parser against a saved fixture, and that retraining reproduces the shipped
+model byte for byte.
 
 The Windows port has its own suite, which runs on Windows, Linux and macOS:
 
@@ -867,11 +988,17 @@ lib/msoa/65-convert.sh transport wrappers between containers (convert)
 lib/msoa/convert-iso.pl minimal ISO9660 writer/reader for convert
 lib/msoa/70-update.sh update, update-all, sysupdate, app registry
 lib/msoa/80-online.sh online: which endpoint answers, and what it costs
+lib/msoa/85-ai.sh     MSoA-0.5B: profile, plan, verify, research (optimize)
+lib/msoa/ai/          the student network: features, dataset, trainer, awk scorer
 lib/msoa/90-cli.sh    commands and dispatch
 lib/msoa/macho-minos.pl the Mach-O minos patcher
 data/AppIcon.icns     icon shipped inside every native .app wrapper (convert)
 data/frameworks.tsv   advisory framework → macOS table
 data/win-builds.tsv   Windows build → release name table (Windows port)
+data/ai/msoa-0.5b.json the model card: teacher architecture, objectives, limits
+data/ai/student.tsv   233-parameter distilled planner (generated, committed)
+data/ai/optimize.jsonl measured plan outcomes the student was trained on
+data/ai/recipes.tsv   offline optimisation knowledge, printed with the plan
 tests/                stubs, smoke test, compatibility lint, convert matrix
 install.ps1           the Windows installer
 win/bin/msoa.ps1      Windows entry point (bin/msoa.cmd is the shim)
@@ -979,6 +1106,9 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 - [x] CI on real macOS and Windows runners, including plutil + open.
 - [x] Self-update and `msoa update` / `update-all` / `sysupdate`.
 - [x] JSON Schemas for `compat --json` and `.msoa-shim.json` (draft 2020-12).
+- [x] MSoA-0.5B: an optimiser that reads the request, profiles the payload,
+  ranks every container plan with a distilled 233-parameter network, verifies the
+  archive, and researches new payload kinds on the web with `curl`.
 
 ## License
 

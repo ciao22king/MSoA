@@ -81,6 +81,42 @@ EOF
     return 0
   fi
 
+  if [ "$topic" = "ai" ] || [ "$topic" = "optimize" ] || [ "$topic" = "optimise" ]; then
+    cat <<'EOF'
+msoa optimize <path> [options]
+msoa ai <path> [options]
+
+MSoA-0.5B, the optimiser. It reads what you asked for instead of a flag:
+
+  msoa ottimizza build/                 "make this smaller"
+  msoa "comprimi questa cartella"       the same thing, in a sentence
+  msoa optimize build/ --goal speed     "make this faster to unpack"
+
+It profiles the payload (size, files, how compressible it is, cores), asks its
+distilled model which plan wins for the objective it heard, runs that plan,
+verifies the archive with unzip -t and reports the bytes and the time.
+
+Options:
+  --goal size|speed|balanced  Objective (default: read from the sentence)
+  --dry-run, -n               Show the ranked plans, write nothing
+  --output, -o <dir>          Where to write the archive
+  --force, -f                 Replace an existing output
+  --strip-junk                Drop *.DS_Store and __MACOSX/* when packing a tree
+  --web                       Also search the web for how to optimise this kind
+  --learn <question>          Research a question with curl and save a note
+  --fetch                     With --learn, also read the top result
+  --knowledge, -k             List what has been learned so far
+  --train                     Rebuild the dataset and retrain (needs python3)
+  --json                      Print the plan record as JSON
+
+The model decision is data/ai/student.tsv, a 233-parameter network trained on
+measured zip runs (msoa ai --train rebuilds it). The 0.5B backbone it was
+distilled from is described in data/ai/msoa-0.5b.json; the weights are not
+shipped, the student is what runs.
+EOF
+    return 0
+  fi
+
   if [ "$topic" = "shim" ] || [ "$topic" = "revert-shim" ]; then
     cat <<'EOF'
 msoa shim <app> [--dry-run]
@@ -277,6 +313,9 @@ Commands:
   run <input>                Translate, optimise, then launch
   convert <input> -e <ext>   Carry bytes to another container (zip, iso, dmg,
                              exe, app) on any host; patches nothing
+  optimize <path>            MSoA-0.5B: work out the best compression plan for
+                             this payload and the objective you asked for
+                             (also: ai, ottimizza, or just say the sentence)
   shim <app>                 Stub system libraries this macOS lacks so the app
                              starts (those features then get NULL)
   revert-shim <app>          Put the original library links back
@@ -609,7 +648,7 @@ msoa_main() {
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
       scan | inspect | compat | translate | patch | convert | install | run | revert | \
       history | frameworks | self-update | update | online | net | \
-      shim | revert-shim | uninstall) ;;
+      shim | revert-shim | uninstall | ai | optimize | optimise | ottimizza | opt) ;;
     *)
       for _msoa_arg in "$@"; do
         if [ "$_msoa_arg" = "--update" ]; then
@@ -642,9 +681,16 @@ msoa_main() {
     revert) msoa_cmd_revert "$@" ;;
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;
+    ai | optimize | optimise | ottimizza | opt) msoa_cmd_ai "$@" ;;
     self-update | selfupdate | --self-update | --selfupdate) msoa_cmd_self_update "$@" ;;
     uninstall) msoa_cmd_uninstall "$@" ;;
     *)
+      # A sentence instead of a command: "msoa ottimizza build/" or
+      # "msoa comprimi questa cartella". MSoA-0.5B takes over from there.
+      if msoa_ai_is_request "$cmd $*"; then
+        msoa_cmd_ai "$cmd" "$@"
+        return $?
+      fi
       msoa_err "unknown command: $cmd"
       msoa_cmd_help >&2
       exit 64

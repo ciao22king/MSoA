@@ -1,0 +1,3 @@
+# Python bytecode from the AI trainer
+__pycache__/
+*.pyc

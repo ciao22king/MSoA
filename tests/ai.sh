@@ -1,0 +1,219 @@
+#!/bin/bash
+#
+# MSoA-0.5B tests.
+#
+# The optimiser is only worth having if three things are true, so this file
+# checks exactly those:
+#   1. it activates from a sentence, not only from a subcommand;
+#   2. the plan it picks is the one that wins for the objective it heard, on a
+#      payload where the answer is not a matter of opinion;
+#   3. the archive it writes contains the same tree it read, verified by unzip.
+#
+#   ./tests/ai.sh
+
+set -o pipefail
+
+root=$(cd -P "$(dirname "$0")/.." && pwd) || exit 1
+work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-ai.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+
+export MSOA_STATE_DIR="$work/state"
+export MSOAg_STATE_DIR="$work/state"
+export MSOA_ALLOW_UNSUPPORTED=1
+
+MSOA="$root/bin/msoa"
+pass=0
+fail=0
+
+check() { # <0|1> <description>
+  if [ "$1" = "1" ]; then
+    printf 'PASS  %s\n' "$2"
+    pass=$((pass + 1))
+  else
+    printf 'FAIL  %s\n' "$2"
+    fail=$((fail + 1))
+  fi
+}
+
+contains() {
+  case "$1" in
+    *"$2"*) return 0 ;;
+  esac
+  return 1
+}
+
+# --- payloads -------------------------------------------------------------
+
+mkdir -p "$work/text" "$work/random" "$work/junk"
+i=1
+while [ "$i" -le 25 ]; do
+  printf 'msoa optimization transcript, plan %s, measured bytes per level\n' "$i" \
+    >"$work/text/f$i.txt"
+  i=$((i + 1))
+done
+# 400 KiB of incompressible bytes: every deflate level only adds overhead.
+head -c 400000 /dev/urandom >"$work/random/blob.bin"
+
+printf 'x\n' >"$work/junk/keep.txt"
+printf 'finder junk\n' >"$work/junk/.DS_Store"
+mkdir -p "$work/junk/__MACOSX"
+printf 'resource fork\n' >"$work/junk/__MACOSX/._keep.txt"
+
+# --- 1. activation from a sentence ---------------------------------------
+
+out=$("$MSOA" "ottimizza questa cartella" "$work/text" --goal size 2>&1)
+check "$(contains "$out" 'MSoA-0.5B' && echo 1 || echo 0)" \
+  "a sentence activates the optimiser"
+check "$(contains "$out" 'objective      size' && echo 1 || echo 0)" \
+  "the objective is read from the sentence/flag"
+
+first_plan=$(printf '%s\n' "$out" | awk '/^ +-?[0-9.]+ +level/ { print $3 " " $4; exit }')
+check "$([ "$first_plan" = "9 deflate" ] && echo 1 || echo 0)" \
+  "compressible text chooses level 9 (got: ${first_plan:-none})"
+
+check "$(contains "$out" 'unzip -t passed' && echo 1 || echo 0)" \
+  "the archive it wrote verifies with unzip -t"
+
+# --- 2. the plan really is the best one for this payload ------------------
+
+# Same payload, every plan, straight from the runtime: the winner must match
+# what the command chose, otherwise the report would be a story, not a result.
+prof="$work/profile.txt"
+{
+  printf 'kind dir\n'
+  printf 'bytes %s\n' "$(du -sk "$work/text" | awk '{ print $1 * 1024 }')"
+  printf 'entries %s\n' "$(find "$work/text" -type f | wc -l | tr -d ' ')"
+  printf 'text_ratio 1.0000\n'
+  printf 'gzip_ratio 0.2000\n'
+  printf 'cores 2\n'
+  printf 'goal size\n'
+} >"$prof"
+ranked=$( {
+  cat "$prof"
+  printf 'plan 0 store\nplan 1 deflate\nplan 6 deflate\nplan 9 deflate\n'
+} | awk -v model="$root/data/ai/student.tsv" -f "$root/lib/msoa/ai/score.awk" | sort -rn)
+awk_best=$(printf '%s\n' "$ranked" | head -1 | cut -f2,3 | tr '\t' ' ')
+check "$([ "$awk_best" = "9 deflate" ] && echo 1 || echo 0)" \
+  "score.awk alone picks level 9 for a text tree (got: $awk_best)"
+check "$([ "$(printf '%s\n' "$ranked" | wc -l | tr -d ' ')" = "4" ] && echo 1 || echo 0)" \
+  "score.awk scores every candidate plan"
+
+# --- 3. incompressible payload: the plan must change ---------------------
+
+out=$("$MSOA" optimize "$work/random" --goal speed 2>&1)
+first_plan=$(printf '%s\n' "$out" | awk '/^ +-?[0-9.]+ +level/ { print $3 " " $4; exit }')
+check "$([ "$first_plan" = "0 store" ] && echo 1 || echo 0)" \
+  "incompressible payload for speed chooses store (got: ${first_plan:-none})"
+check "$(contains "$out" '98% of the original' || contains "$out" '9[0-9]% of the original' && echo 1 || echo 0)" \
+  "storing an incompressible payload does not inflate it"
+
+# --- 4. the bytes survive ------------------------------------------------
+
+mkdir -p "$work/out"
+"$MSOA" optimize "$work/text" --goal size -o "$work/out" >/dev/null 2>&1
+zip_file="$work/out/text-optimized.zip"
+check "$([ -f "$zip_file" ] && echo 1 || echo 0)" "the archive lands where -o points"
+if [ -f "$zip_file" ]; then
+  mkdir -p "$work/unzipped"
+  ( cd "$work/unzipped" && unzip -q "$zip_file" )
+  if diff -r "$work/text" "$work/unzipped" >/dev/null 2>&1; then
+    check 1 "the extracted tree is identical to the source"
+  else
+    check 0 "the extracted tree is identical to the source"
+  fi
+fi
+
+# --- 5. overwrite protection and --force --------------------------------
+
+rc=0
+"$MSOA" optimize "$work/text" --goal size -o "$work/out" >/dev/null 2>&1 || rc=$?
+check "$([ "$rc" = "1" ] && echo 1 || echo 0)" "an existing output is not overwritten without --force"
+rc=0
+"$MSOA" optimize "$work/text" --goal size -o "$work/out" --force >/dev/null 2>&1 || rc=$?
+check "$([ "$rc" = "0" ] && echo 1 || echo 0)" "--force replaces it"
+
+# --- 6. dry run writes nothing ------------------------------------------
+
+rm -rf "$work/drystate" "$work/dryout"
+out=$(MSOA_STATE_DIR="$work/drystate" MSOAg_STATE_DIR="$work/drystate" \
+  "$MSOA" ottimizza "$work/text" -n -o "$work/dryout" 2>&1)
+check "$(contains "$out" 'dry run' && echo 1 || echo 0)" "dry run says so"
+check "$([ ! -e "$work/dryout" ] && echo 1 || echo 0)" "dry run writes no archive"
+
+# --- 7. json record ------------------------------------------------------
+
+# --json puts the human report on stderr, so stdout must be JSON and nothing else.
+json=$(MSOA_STATE_DIR="$work/jsonstate" MSOAg_STATE_DIR="$work/jsonstate" \
+  "$MSOA" optimize "$work/text" --goal speed --json 2>/dev/null)
+case "$json" in
+  *'"model": "msoa-0.5b"'*) check 1 "the plan record is JSON and names the model" ;;
+  *) check 0 "the plan record is JSON and names the model" ;;
+esac
+if command -v python3 >/dev/null 2>&1; then
+  if printf '%s\n' "$json" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
+    check 1 "the plan record parses as JSON"
+  else
+    check 0 "the plan record parses as JSON"
+  fi
+fi
+
+# --- 8. junk stripping ---------------------------------------------------
+
+"$MSOA" optimize "$work/junk" --goal size --strip-junk -o "$work/junkout" >/dev/null 2>&1
+if [ -f "$work/junkout/junk-optimized.zip" ]; then
+  listing=$(unzip -Z1 "$work/junkout/junk-optimized.zip")
+  case "$listing" in
+    *DS_Store* | *__MACOSX*) check 0 "--strip-junk drops Finder metadata" ;;
+    *) check 1 "--strip-junk drops Finder metadata" ;;
+  esac
+else
+  check 0 "--strip-junk drops Finder metadata"
+fi
+
+# --- 9. the web layer, offline ------------------------------------------
+
+out=$(MSOA_OFFLINE=1 "$MSOA" ai --learn "how to make a dmg smaller" 2>&1)
+rc=$?
+check "$(contains "$out" 'offline' || contains "$out" 'no answer' && echo 1 || echo 0)" \
+  "offline mode says it could not reach the web"
+check "$([ "$rc" = "1" ] && echo 1 || echo 0)" "offline research reports failure instead of pretending"
+
+check "$(contains "$(MSOA_OFFLINE=1 "$MSOA" ai -k 2>&1)" 'knowledge' && echo 1 || echo 0)" \
+  "--knowledge lists what has been learned"
+
+# --- 10. research parsing, from a fixture -------------------------------
+
+cat >"$work/results.html" <<'HTML'
+<div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fzip&amp;rut=abc">How zip levels work</a></div>
+<div class="result"><a rel="nofollow" class="result-link" href="https://example.org/optimize">Optimising an archive</a></div>
+HTML
+parsed=$(bash -c ". '$root/lib/msoa/00-common.sh'; . '$root/lib/msoa/05-net.sh'; . '$root/lib/msoa/85-ai.sh'; msoa_ai_parse_results '$work/results.html'")
+check "$(contains "$parsed" 'https://example.com/zip' && echo 1 || echo 0)" \
+  "search results are parsed and the redirect is unwrapped"
+check "$(contains "$parsed" 'Optimising an archive' && echo 1 || echo 0)" \
+  "both result markup variants are understood"
+
+# --- 11. unknown commands are still unknown -----------------------------
+
+rc=0
+"$MSOA" frobnicate >/dev/null 2>&1 || rc=$?
+check "$([ "$rc" = "64" ] && echo 1 || echo 0)" "an unrelated word is not treated as a request"
+
+check "$(contains "$("$MSOA" help ai 2>&1)" 'MSoA-0.5B' && echo 1 || echo 0)" \
+  "msoa help ai documents the optimiser"
+
+# --- 12. the model is reproducible --------------------------------------
+
+if command -v python3 >/dev/null 2>&1; then
+  trained=$(cd "$root" && python3 lib/msoa/ai/train.py --out "$work/student.tsv" 2>&1)
+  check "$(contains "$trained" 'within 2%: 100.0%' && echo 1 || echo 0)" \
+    "retraining reproduces 100% practical accuracy"
+  if cmp -s "$work/student.tsv" "$root/data/ai/student.tsv"; then
+    check 1 "the shipped model is the one the pipeline produces"
+  else
+    check 0 "the shipped model is the one the pipeline produces"
+  fi
+fi
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" = "0" ]
