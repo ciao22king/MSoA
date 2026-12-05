@@ -441,20 +441,20 @@ MSoA-0.5B
   target         build/
   payload        dir, 124.0 KB, 30 files
   objective      size
-  profile        text 1.0000 / gzip 0.1676 / cores 2
-  model          student.tsv, 233 parameters, 27 features
+  profile        text 1.0000 / gzip 0.1318 / cores 2
+  model          student.tsv, 785 parameters, 30 -> 16 -> 16 -> 1
 
 Candidate plans, best first
-    4.6778  level 9 deflate
-    4.5051  level 6 deflate
-    4.0410  level 1 deflate
-   -4.8018  level 9 bzip2
-  -10.9124  level 0 store
+    5.8097  level 9 bzip2
+    4.5250  level 9 deflate
+    3.5281  level 6 deflate
+    3.1810  level 1 deflate
+    1.8775  level 0 store
 
 Packing with the chosen plan
-  [ok] wrote /tmp/msoa-ai/txt-optimized.zip
+  [ok] wrote /tmp/msoa-ai-out.bGxFdz/ex-optimized.zip
   size           4.4 KB (was 124.0 KB)
-  time           5 ms
+  time           6 ms
   verified       unzip -t passed
 ```
 
@@ -472,18 +472,32 @@ fine-tuned on and the hardware that takes (8×H100, ~60 GPU-hours).
 **No 0.5B weights are in this repository**, and the runtime does not pretend to
 run them: a 0.5B checkpoint is about a gigabyte, which does not belong in an
 install that has to work on macOS 10.13. What ships is the decision distilled
-out of it — a 27 → 8 → 1 tanh network, **233 parameters**, scored by
+out of it — a 30 → 16 → 16 → 1 tanh network, **785 parameters**, scored by
 `lib/msoa/ai/score.awk` in POSIX awk, so it needs no Python, no Node and no
 downloads. `tests/ai.sh` proves the awk scorer and the Python trainer pick the
-same plan.
+same plan, value by value.
 
-The student is trained, not hand-written: `lib/msoa/ai/dataset.py` runs real
-`zip` at every level on 28 payloads (text, binary, mixed, zero-filled, as files
-and as trees), measures real bytes and real CPU time, and labels each plan with
-the utility of the objective; `lib/msoa/ai/train.py` fits the network with
-RankNet over plan pairs. On the shipped dataset it picks the best plan or one
-within 2% of it in **100%** of the 84 payload/objective groups, with a mean
-utility regret of 0.0009.
+The student is trained, not hand-written:
+
+- `lib/msoa/ai/dataset.py` runs real `zip` at every level on **54 payloads**
+  (text, source, binary, skewed, mixed, zero-filled; files and directory trees;
+  16 KiB to 4 MiB), measures the bytes it really wrote, and labels each plan
+  with the utility of the objective. Time is a **calibrated cost model** — the
+  throughput of each plan measured at 4 MiB and scaled linearly — because
+  timing a 64 KiB payload measures `zip`'s startup noise, and that made the same
+  payload choose different plans on different runs.
+- `lib/msoa/ai/train.py` fits the network with RankNet over the measured order,
+  plus a target margin and weight decay so the winner's logit does not run to
+  the horizon (an unregularised ranker memorised the training payloads).
+- The reported number is **5-fold cross-validation by payload**: every group is
+  predicted by a model that never saw that payload.
+
+On the shipped dataset: **90.7% of 162 payload/objective groups get exactly the
+best plan out-of-fold**, 93.8% within 2% utility, with a mean regret of 0.008.
+Fitted on everything (what ships) it is 97.5% exact. The remaining misses are
+near-degenerate cases — zero-filled payloads where every deflate level writes
+the same 4,200 bytes — where "which is best" is decided by measurement noise
+rather than by a rule.
 
 ```sh
 msoa ai --train          # rebuild the dataset from measured runs and retrain
@@ -508,6 +522,20 @@ the result markup, unwraps the redirects, saves a note in
 reads the top page and keeps a text extract. Offline, it says so and falls back
 to the built-in knowledge base (`data/ai/recipes.tsv`), which is what gets printed
 next to the chosen plan either way.
+
+### How the objective is measured
+
+Both objectives are **log gains**, not fractions of a fixed scale:
+
+| objective | utility |
+| --- | --- |
+| `size` | `ln(payload / archive) + 0.02 · ln(slowest / this)` |
+| `speed` | `ln(slowest / this) + 0.25 · ln(payload / archive)` |
+| `balanced` | `0.5 · ln(payload / archive) + 0.5 · ln(slowest / this)` |
+
+The second term is a sanity bound, not a competing objective. At 0.10 (the
+first attempt) "size" preferred a 9% larger archive because it was 3 ms faster;
+at 0.25 "speed" cannot hand back a 50× larger archive to save milliseconds.
 
 ### Limits, stated plainly
 
@@ -950,8 +978,9 @@ containers and proves the payload survives the trip:
 `tests/ai.sh` covers MSoA-0.5B: activation from a sentence, the plan chosen for a
 compressible tree and for incompressible bytes, archive integrity after packing,
 `--json`, `--force`, `--strip-junk`, the offline behaviour of the web layer, the
-result parser against a saved fixture, and that retraining reproduces the shipped
-model byte for byte.
+result parser against a saved fixture, that the shipped model has only finite
+weights and actually separates the plans, that the awk runtime and the Python
+trainer agree value by value, and that a short retrain still learns.
 
 The Windows port has its own suite, which runs on Windows, Linux and macOS:
 
@@ -996,7 +1025,7 @@ data/AppIcon.icns     icon shipped inside every native .app wrapper (convert)
 data/frameworks.tsv   advisory framework → macOS table
 data/win-builds.tsv   Windows build → release name table (Windows port)
 data/ai/msoa-0.5b.json the model card: teacher architecture, objectives, limits
-data/ai/student.tsv   233-parameter distilled planner (generated, committed)
+data/ai/student.tsv   785-parameter distilled planner (generated, committed)
 data/ai/optimize.jsonl measured plan outcomes the student was trained on
 data/ai/recipes.tsv   offline optimisation knowledge, printed with the plan
 tests/                stubs, smoke test, compatibility lint, convert matrix
@@ -1107,7 +1136,7 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 - [x] Self-update and `msoa update` / `update-all` / `sysupdate`.
 - [x] JSON Schemas for `compat --json` and `.msoa-shim.json` (draft 2020-12).
 - [x] MSoA-0.5B: an optimiser that reads the request, profiles the payload,
-  ranks every container plan with a distilled 233-parameter network, verifies the
+  ranks every container plan with a distilled 785-parameter network, verifies the
   archive, and researches new payload kinds on the web with `curl`.
 
 ## License

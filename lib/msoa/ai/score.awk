@@ -1,9 +1,9 @@
 # MSoA-0.5B — distilled student (runtime).
 #
-# Runs the 27 -> 8 -> 1 tanh network that lib/msoa/ai/train.py fits, in POSIX awk,
-# so the optimiser works on a macOS 10.13 machine with no python3 and no
-# third-party runtime. The network is small on purpose: the decision is "which
-# plan", not "write the plan".
+# Runs the tanh network that lib/msoa/ai/train.py fits, in POSIX awk, so the
+# optimiser works on a macOS 10.13 machine with no python3 and no third-party
+# runtime. The layer sizes come from the model file (DIMS), so the student can
+# grow without touching this file.
 #
 # Input, from stdin, "key value" per line:
 #   bytes entries kind text_ratio gzip_ratio cores goal
@@ -23,17 +23,25 @@ BEGIN {
   feat[23] = "x_goal_size_level"; feat[24] = "x_goal_speed_level"
   feat[25] = "x_goal_speed_store"; feat[26] = "x_goal_speed_bzip2"
   feat[27] = "x_goal_size_bzip2"
-  NF_FEAT = 27
+  feat[28] = "x_size_level"; feat[29] = "x_size_store"; feat[30] = "x_size_bzip2"
 
   while ((getline line < model) > 0) {
     if (line ~ /^#/ || line == "") continue
     split(line, f, "\t")
-    if (f[1] == "B1") B1[f[2] + 0] = f[3] + 0
-    else if (f[1] == "W1") W1[(f[2] + 0) SUBSEP (f[3] + 0)] = f[4] + 0
-    else if (f[1] == "W2") W2[f[2] + 0] = f[3] + 0
-    else if (f[1] == "B2") B2 = f[2] + 0
+    if (f[1] == "DIMS") {
+      L = 0
+      for (i = 2; i <= 5; i++) {
+        D[i - 1] = f[i] + 0
+        if (i < 5) L++
+      }
+    } else if (f[1] == "W1" || f[1] == "W2" || f[1] == "W3") {
+      W[substr(f[1], 2) SUBSEP (f[2] + 0) SUBSEP (f[3] + 0)] = f[4] + 0
+    } else if (f[1] == "B1" || f[1] == "B2" || f[1] == "B3") {
+      B[substr(f[1], 2) SUBSEP (f[2] + 0)] = f[3] + 0
+    }
   }
   close(model)
+  NF_FEAT = D[1]
   goal = "balanced"
   cores = 4
   np = 0
@@ -99,13 +107,20 @@ END {
     X[25] = gp * store
     X[26] = gp * bz
     X[27] = gs * bz
+    X[28] = lg * lv
+    X[29] = lg * store
+    X[30] = lg * bz
 
-    s = B2
-    for (j = 0; j < 8; j++) {
-      z = B1[j]
-      for (i = 1; i <= NF_FEAT; i++) z += W1[j SUBSEP i] * X[i]
-      s += W2[j] * tanh(z)
+    for (i = 1; i <= NF_FEAT; i++) A[i] = X[i]
+    for (l = 1; l <= L; l++) {
+      for (j = 1; j <= D[l + 1]; j++) {
+        z = B[l SUBSEP j]
+        for (i = 1; i <= D[l]; i++) z += W[l SUBSEP j SUBSEP i] * A[i]
+        N[j] = (l < L) ? tanh(z) : z
+      }
+      for (j = 1; j <= D[l + 1]; j++) A[j] = N[j]
     }
-    printf "%.6f\t%d\t%s\n", s, plevel[p], pmethod[p]
+
+    printf "%.6f\t%d\t%s\n", A[1], plevel[p], pmethod[p]
   }
 }

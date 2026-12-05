@@ -23,6 +23,22 @@ msoa_ai_state() {
 
 msoa_ai_lower() { printf '%s' "$*" | tr '[:upper:]' '[:lower:]'; }
 
+# The model card in the header, not a number hardcoded in this file.
+msoa_ai_model_params() {
+  sed -n 's/^# .*, \([0-9][0-9]*\) parameters.*/\1/p' "$MSOAg_AI_MODEL" 2>/dev/null | head -1
+}
+
+msoa_ai_model_dims() {
+  local dims
+  dims=$(sed -n 's/^DIMS[[:space:]]*//p' "$MSOAg_AI_MODEL" 2>/dev/null |
+    head -1 | tr '\t' ' ')
+  if [ -n "$dims" ]; then
+    printf '%s\n' "$dims" | awk '{ for (i = 1; i <= NF; i++) printf "%s%s", (i > 1 ? " -> " : ""), $i }'
+  else
+    printf 'unknown shape\n'
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # activation: does this sentence ask for an optimisation?
 # ---------------------------------------------------------------------------
@@ -90,18 +106,42 @@ msoa_ai_bytes() { # <path> — apparent size, no external tools
   fi
 }
 
+# msoa_ai_chunks <file> <windows> <bytes> — evenly spaced windows, not the head.
+# A half-text/half-random payload looks compressible if you only read its first
+# 64 KiB, which is exactly the wrong input for a compression decision.
+msoa_ai_chunks() {
+  perl -e '
+    my ($f, $n, $c) = @ARGV;
+    my $s = -s $f or exit 0;
+    open(my $h, "<", $f) or exit 0;
+    binmode $h;
+    if ($s <= $n * $c) { local $/; print <$h>; exit 0 }
+    for my $i (0 .. $n - 1) {
+      my $off = ($n == 1) ? int(($s - $c) / 2) : int(($s - $c) * $i / ($n - 1));
+      seek($h, $off, 0);
+      read($h, my $b, $c);
+      print $b;
+    }
+  ' "$1" "$2" "$3"
+}
+
 # msoa_ai_sample <path> <file> — up to 64 KiB that represent the payload.
 msoa_ai_sample() {
-  local t="$1" out="$2" f n
+  local t="$1" out="$2" f n step
   : >"$out"
   if [ ! -d "$t" ]; then
-    head -c 65536 "$t" >>"$out" 2>/dev/null || true
+    msoa_ai_chunks "$t" 16 4096 >>"$out" 2>/dev/null || true
+    head -c 65536 "$out" >"$out.cut" 2>/dev/null && mv "$out.cut" "$out"
     return 0
   fi
-  n=0
-  find "$t" -type f 2>/dev/null | head -12 | while IFS= read -r f; do
-    head -c 8192 "$f" 2>/dev/null
-  done >"$out"
+  n=$(find "$t" -type f 2>/dev/null | wc -l | tr -d ' ')
+  step=1
+  [ "$n" -gt 16 ] && step=$((n / 16))
+  find "$t" -type f 2>/dev/null | awk -v step="$step" '(NR - 1) % step == 0' | head -16 |
+    while IFS= read -r f; do
+      msoa_ai_chunks "$f" 1 4096 2>/dev/null
+    done >"$out"
+  head -c 65536 "$out" >"$out.cut" 2>/dev/null && mv "$out.cut" "$out"
 }
 
 msoa_ai_text_ratio() { # <sample-file>
@@ -481,7 +521,7 @@ msoa_cmd_ai() {
   msoa_field "objective" "$goal"
   msoa_field "profile" "text $(awk '$1 == "text_ratio" { print $2 }' "$tmp/profile") / gzip $(awk '$1 == "gzip_ratio" { print $2 }' "$tmp/profile") / cores $(awk '$1 == "cores" { print $2 }' "$tmp/profile")"
   if [ "$model_ok" = "1" ]; then
-    msoa_field "model" "$(basename "$MSOAg_AI_MODEL"), 233 parameters, 27 features"
+    msoa_field "model" "$(basename "$MSOAg_AI_MODEL"), $(msoa_ai_model_params) parameters, $(msoa_ai_model_dims)"
   else
     msoa_field "model" "none (rules only)"
   fi

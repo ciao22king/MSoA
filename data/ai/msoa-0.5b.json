@@ -5,7 +5,7 @@
   "parameters": {
     "backbone": 498291200,
     "backbone_human": "0.498B",
-    "student": 233
+    "student": 785
   },
   "backbone": {
     "arch": "decoder-only transformer, SwiGLU, RoPE, RMSNorm",
@@ -29,29 +29,40 @@
     }
   },
   "student": {
-    "arch": "27 -> 8 -> 1 tanh MLP",
-    "parameters": 233,
+    "arch": "30 -> 16 -> 16 -> 1 tanh MLP",
+    "parameters": 785,
     "trained_by": "lib/msoa/ai/train.py",
-    "data": "data/ai/optimize.jsonl, built by lib/msoa/ai/dataset.py from measured zip runs",
-    "loss": "RankNet pairwise over plans with a utility gap above 2%",
+    "data": "data/ai/optimize.jsonl: 810 rows, 54 payloads, 6 shapes (text, source, binary, skewed, mixed, zeros), 5 plans, sized from 16 KiB to 4 MiB, as files and as directory trees",
+    "loss": "RankNet pairwise over the measured total order, with a target margin (label smoothing) and decoupled weight decay",
+    "evaluation": "5-fold cross-validation by payload, so every reported group is predicted by a model that never saw that payload",
     "runtime": "lib/msoa/ai/score.awk (POSIX awk, no python, no third-party code)",
-    "why": "the decision is a 5-way choice over plans; distilling it to 233 parameters makes the optimiser available offline, on every host MSoA supports, at zero install cost"
+    "why": "the decision is a 5-way choice over plans; distilling it to 785 parameters makes the optimiser available offline, on every host MSoA supports, at zero install cost"
+  },
+  "measured": {
+    "protocol": "5-fold cross-validation by payload: 162 groups, none predicted by a model that saw its payload",
+    "exact_plan_out_of_fold": 0.907,
+    "within_2_percent": 0.938,
+    "mean_regret": 0.0082,
+    "exact_plan_fit_on_all": 0.975,
+    "known_misses": "zero-filled payloads where every deflate level writes the same bytes, and bzip2-versus-deflate-9 gaps below the measurement resolution"
   },
   "features": {
-    "count": 27,
+    "count": 30,
     "list": [
       "bias", "log_size", "entries", "is_dir", "is_zip", "is_dmg", "is_iso",
       "is_exe", "is_app", "is_file", "text_ratio", "gzip_ratio", "cores",
       "goal_size", "goal_speed", "goal_balanced", "plan_level", "plan_store",
       "plan_bzip2", "x_gz_level", "x_gz_store", "x_gz_bzip2",
       "x_goal_size_level", "x_goal_speed_level", "x_goal_speed_store",
-      "x_goal_speed_bzip2", "x_goal_size_bzip2"
+      "x_goal_speed_bzip2", "x_goal_size_bzip2",
+      "x_size_level", "x_size_store", "x_size_bzip2"
     ]
   },
   "objectives": {
-    "size": "0.90 * normalised bytes + 0.10 * normalised cpu time",
-    "speed": "0.85 * normalised cpu time + 0.15 * normalised bytes",
-    "balanced": "0.55 * normalised bytes + 0.45 * normalised cpu time"
+    "size": "ln(payload/archive) + 0.02 * ln(slowest/this): bytes decide, time only breaks ties",
+    "speed": "ln(slowest/this) + 0.25 * ln(payload/archive): time decides, but not by handing back a 50x larger archive",
+    "balanced": "0.5 * ln(payload/archive) + 0.5 * ln(slowest/this)",
+    "note": "log gains, not min-max fractions: a plan that halves the output must beat a plan that is 3 ms faster"
   },
   "activation": [
     "msoa optimize <path>",

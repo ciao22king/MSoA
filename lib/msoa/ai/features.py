@@ -39,6 +39,9 @@ FEATURES = [
     "x_goal_speed_store",
     "x_goal_speed_bzip2",
     "x_goal_size_bzip2",
+    "x_size_level",
+    "x_size_store",
+    "x_size_bzip2",
 ]
 
 CONTAINER_KINDS = ("zip", "dmg", "iso", "exe", "app")
@@ -89,6 +92,12 @@ def features(profile, plan, goal):
         "x_goal_speed_store": (1.0 if goal == "speed" else 0.0) * store,
         "x_goal_speed_bzip2": (1.0 if goal == "speed" else 0.0) * bzip2,
         "x_goal_size_bzip2": (1.0 if goal == "size" else 0.0) * bzip2,
+        # Size interactions. bzip2 pays a fixed per-block overhead, so it only
+        # wins above a payload size; store only wins below one. Without these the
+        # network cannot express "bzip2 above 100 KiB", which is the real rule.
+        "x_size_level": min(1.0, math.log2(size + 1) / 24.0) * level,
+        "x_size_store": min(1.0, math.log2(size + 1) / 24.0) * store,
+        "x_size_bzip2": min(1.0, math.log2(size + 1) / 24.0) * bzip2,
     }
 
 
