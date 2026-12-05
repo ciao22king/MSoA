@@ -50,13 +50,54 @@ bzip2-vs-deflate-9 gaps sit below the measurement resolution.
 The shipped weights are bit-identical to the ones this card describes; the awk
 runtime and the trainer agree to within 5e-7 on all 162 groups.
 
-That is cross-validation on the training distribution. What the shipped model
-earns on payloads it never saw is measured separately, plan by plan, on both
-builds: [**MSoA-bench**](https://huggingface.co/datasets/Ciao22/MSoA-bench) —
-twelve generated payloads, every available plan measured, the chosen plan scored
-against the best one measured. It is where the `speed` objective's mistakes are
-visible (it over-estimates the cost of compression), so it is worth reading
-before trusting this model with a very large tree.
+That table is cross-validation on the training distribution. The numbers below
+are not: they come from [**MSoA-bench**](https://huggingface.co/datasets/Ciao22/MSoA-bench),
+which generates twelve payloads the model was not trained on, measures every plan
+the machine can run on each of them, and scores the plan the model picks against
+the best one measured. Nothing is looked up — the best plan is discovered per
+payload, and `regret` is the utility the choice gave up against it.
+
+### MSoA-bench: what it earns on payloads it was not trained on
+
+Twelve payloads: text, source, binary, skewed (a tenth text, the rest zeros),
+mixed (half text, half incompressible) and zeros, each as one file and as a
+twenty-file tree, 128–512 KB.
+
+| objective | exact | mean regret | mean size vs best | worst case |
+| --- | --- | --- | --- | --- |
+| `size` | 6/12 | **0.0024** | **+0.2%** | +2.8% |
+| `speed` | 6/12 | 0.2006 | +136.8% | +728.7% |
+| `balanced` | 5/12 | 0.0954 | +24.5% | +98.0% |
+
+**`size` is the objective it was trained hardest on, and it shows:** every choice
+is optimal or within 3% of it, and a 0.0024 regret is within the noise of the
+measurement.
+
+**`speed` is where it is wrong, and the error is systematic:** it over-estimates
+what compression costs in time, so as soon as speed has half the weight it
+reaches for `store` on payloads that halve. The clearest case is `source-file`,
+where it stores 524408 bytes instead of the 63282 bytes `1 deflate` writes — a
+728% larger archive, to save a couple of milliseconds. `zeros-file` is the
+opposite tell: `9 deflate` (263 B) where `9 bzip2` writes 164 B.
+
+Read that as the model's stated limit rather than a surprise: it was labelled
+with timings scaled from 4 MB payloads, and at half a megabyte the per-archive
+overhead dominates, so the labels overstate compression's cost. Fixing it means
+relabelling the training set with a fitted time model, which is not what these
+weights are.
+
+The same benchmark runs on the Windows port, and the two builds make the same
+decision on all 36 case/objective rows — a test fails if they do not. Byte counts
+differ by a few hundred bytes between encoders and timings differ more, which is
+why the Windows record is published separately instead of merged.
+
+Reproduce it in seconds:
+
+```sh
+msoa ai --pull        # these weights
+msoa bench            # the table above
+msoa bench --json     # the record, one row per case and objective
+```
 
 ## Quickstart
 
