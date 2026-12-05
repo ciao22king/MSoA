@@ -1,0 +1,27 @@
+{
+  "model_type": "msoa-planner",
+  "architectures": ["MsoaPlanner"],
+  "hidden_sizes": [30, 16, 16, 1],
+  "activation": "tanh",
+  "parameters": 785,
+  "features": 30,
+  "weights_file": "student.tsv",
+  "runtime": "score.awk",
+  "teacher_spec": "msoa-0.5b.json",
+  "task": "choose a zip plan (store, deflate 1/6/9, bzip2 9) for a payload profile and an objective",
+  "objectives": ["size", "speed", "balanced"],
+  "training": {
+    "data": "optimize.jsonl",
+    "rows": 810,
+    "payloads": 54,
+    "loss": "RankNet pairwise with target margin 0.9, Adam, decoupled weight decay",
+    "evaluation": "5-fold cross-validation by payload"
+  },
+  "metrics": {
+    "exact_plan_out_of_fold": 0.907,
+    "within_2_percent": 0.938,
+    "mean_regret": 0.0082,
+    "exact_plan_fit_on_all": 0.975
+  },
+  "license": "apache-2.0"
+}

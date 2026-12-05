@@ -410,6 +410,9 @@ output. It never runs with `--no-sign`, or when the translated bundle fails
 
 ## MSoA-0.5B — the optimiser
 
+Model card, weights and the measured dataset: [Ciao22/MSoA-0.5B](https://huggingface.co/Ciao22/MSoA-0.5B)
+on Hugging Face. `tools/publish-hf.sh` republishes them from this tree.
+
 `msoa optimize` is the part of MSoA that decides instead of asking. Say what you
 want, in a command or in a sentence:
 
