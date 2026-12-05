@@ -183,6 +183,7 @@ honest "this cannot be fixed here", not a lie that crashes later.
 | `msoa install <app>` | Translate, then register the result (packages) |
 | `msoa run <app>` | Start it with the compatibility layer it expects, writing nothing |
 | `msoa convert <input> -e <ext>` | Carry the bytes to another container (`zip`, `iso`, `dmg`, `exe`, `app`) on any host; patches nothing |
+| `msoa optimize <path>` | Profile the payload, pick the zip plan with MSoA-0.5B, pack and verify it (`--goal size|speed|balanced`, `--dry-run`, `--pull`) |
 | `msoa layer <app> --layer NAME` | Record a per-user layer; `--list` shows them |
 | `msoa unlayer <app>` | Remove one again (`--all` clears every entry) |
 | `msoa layers` | The layers Windows offers and what version each one reports |
@@ -482,12 +483,14 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-281 checks, and they run on Windows, Linux and macOS. The suite builds its own
+297 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
 layer store, the network layer, the JSON shapes, the installer and every command
-through the installed shim.
+through the installed shim. The optimiser is checked against the macOS numbers
+on a known profile, from a sentence, on incompressible bytes, and through a
+`--pull` that is served from a folder so the test needs no network.
 
 One section exists for the PowerShell 2.0 floor: it scans every shipped script
 for the constructs 2.0 lacks — `[ordered]`, `[pscustomobject]`, the JSON
@@ -538,6 +541,7 @@ win/lib/50-translate.ps1 translate, install, run, revert, history, reports
 win/lib/65-convert.ps1  transport wrappers between containers (convert)
 win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
+win/lib/85-ai.ps1        MSoA-0.5B: profile, score, pack, verify, --pull
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite
 win/tests/fixtures.ps1   PE and MSIX fixtures the tests build
@@ -568,6 +572,12 @@ data/win-builds.tsv      build number -> release name
   Authenticode. Windows still starts the copy; SmartScreen may complain.
 - **Registering an edited MSIX needs developer mode** (or a certificate you
   own), because the signature cannot survive the edit.
+- **The optimiser packs, it does not retrain here.** `msoa optimize` runs the
+  same trained model as the macOS build and can download it (`msoa ai --pull`),
+  but fitting it needs `python3` and the measurement tree, which only the unix
+  tree ships. On a host without `tar.exe` the zip writer has no level knob and
+  no bzip2, so the model picks between `store` and the default deflate and says
+  so on the same line.
 - **Nothing here is a licence check bypass.** MSoA does not remove activation,
   Store DRM, or a publisher's own version check.
 

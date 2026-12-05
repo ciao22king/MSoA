@@ -20,6 +20,45 @@ function Show-MsoaHelp {
   param([string]$Topic = '')
 
   switch -regex ($Topic) {
+    '^(optimize|optimise|ottimizza|ai|opt)$' {
+      Write-MsoaLine @'
+  msoa optimize <path> [options]
+  msoa ai <path> [options]
+
+MSoA-0.5B, the optimiser. It reads what you asked for instead of a flag:
+
+  msoa ottimizza build\                 "make this smaller"
+  msoa "comprimi questa cartella"       the same thing, in a sentence
+  msoa optimize build\ --goal speed     "make this faster to unpack"
+
+It profiles the payload (size, files, how compressible it is, cores), asks its
+distilled model which plan wins for the objective it heard, runs that plan,
+verifies the archive and reports the bytes and the time.
+
+Options:
+  --goal size|speed|balanced  Objective (default: read from the sentence)
+  --dry-run, -n               Show the ranked plans, write nothing
+  --output, -o <dir>          Where to write the archive
+  --force, -f                 Replace an existing output
+  --strip-junk                Drop *.DS_Store and __MACOSX\* when packing
+  --pull                      Download the trained model from Hugging Face
+  --json                      Print the plan record as JSON
+
+The plans are the ones the macOS build ranks: store, deflate 1, deflate 6,
+deflate 9 and bzip2 9. A host with a bsdtar that can write zip at a chosen
+level gets all five; plain .NET zip has no level knob and no bzip2, so there
+the model chooses between store and the default deflate and says so.
+
+The model is data/ai/student.tsv, 785 parameters, the same file the macOS
+build runs (msoa ai --pull fetches it: https://huggingface.co/Ciao22/MSoA-0.5B).
+Training it needs python3 and the measurement tree, which this port does not
+ship: here the trained model is downloaded, not fitted.
+
+  msoa optimize build\ --dry-run
+  msoa ottimizza \"downloads\" --goal speed
+'@
+      return 0
+    }
     '^(translate|patch|install)$' {
       Write-MsoaLine @'
 msoa translate <app.exe|package.msix> [options]
@@ -699,6 +738,12 @@ function Invoke-MsoaMain {
     'self-update' = 'self-update'
     'selfupdate' = 'self-update'
     'uninstall' = 'uninstall'
+    'ai'        = 'ai'
+    'optimize'  = 'ai'
+    'optimise'  = 'ai'
+    'optimizer' = 'ai'
+    'opt'       = 'ai'
+    'ottimizza' = 'ai'
     'version'   = 'version'
     '--version' = 'version'
     '-V'        = 'version'
@@ -718,6 +763,12 @@ function Invoke-MsoaMain {
       # A path as the first word: compat is the useful default.
       $rest = @($Arguments)
       $command = 'compat'
+    }
+    elseif (Test-MsoaAiRequest -Text ($command + ' ' + ($rest -join ' '))) {
+      # "msoa comprimi questa cartella": the verb is in the sentence, not in
+      # front of it, so the optimiser takes the whole command line.
+      $rest = @($Arguments)
+      $command = 'ai'
     }
     else {
       Write-MsoaError ('unknown command: {0}' -f $command)
@@ -750,6 +801,7 @@ function Invoke-MsoaMain {
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }
+    'ai' { return (Invoke-MsoaAi -Arguments $rest) }
   }
   Write-MsoaError ('unknown command: {0}' -f $command)
   return 64

@@ -246,6 +246,30 @@ try {
   Set-Content -LiteralPath $shim -Value $shimText -Encoding ASCII
   Write-InstallerLine ('installed msoa {0} into {1}' -f $version, $share)
 
+  # MSoA-0.5B ships trained, so the optimiser works the moment the install ends.
+  # This refreshes the weights from Hugging Face when there is a network and
+  # says so plainly when there is not: either way the bundled model is there.
+  $modelShell = $null
+  if (Get-Command 'pwsh' -ErrorAction SilentlyContinue) { $modelShell = 'pwsh' }
+  elseif (Get-Command 'powershell' -ErrorAction SilentlyContinue) { $modelShell = 'powershell' }
+  if ($modelShell) {
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      & $modelShell -NoProfile -ExecutionPolicy Bypass -File $installedScript ai --pull 2>&1 | Out-Null
+      $modelCode = $LASTEXITCODE
+    }
+    finally {
+      $ErrorActionPreference = $previousPreference
+    }
+    if ($modelCode -eq 0) {
+      Write-InstallerLine 'MSoA-0.5B: trained model downloaded from Hugging Face'
+    }
+    else {
+      Write-InstallerLine 'MSoA-0.5B: offline, using the bundled trained model'
+    }
+  }
+
   if (-not $NoPath) {
     $userPath = [System.Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not $userPath) { $userPath = '' }

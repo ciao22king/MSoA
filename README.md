@@ -313,6 +313,7 @@ side so one manual covers both:
 | `msoa history` | Past translations, their result and what they changed |
 | `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
 | `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
+| `msoa optimize <path>` | Profile the payload, pick the zip plan with MSoA-0.5B, pack and verify it |
 | `msoa uninstall [--purge]` | Remove MSoA from this user |
 
 Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
@@ -333,7 +334,37 @@ Windows 11 25H2 (26200), and a build number decides whether the PC is reported
 as Windows 10 or Windows 11, because the registry still says "Windows 10" on
 Windows 11.
 
-The port is tested twice: a 281-check suite that runs on Windows, Linux and
+### MSoA-0.5B on Windows
+
+The optimiser runs here too, with the same model and the same five plans as the
+macOS build:
+
+```powershell
+msoa optimize C:\Build\dist
+msoa ottimizza "Downloads" --goal speed
+msoa "comprimi questa cartella" C:\Build\dist
+msoa ai --pull                       # download the weights from Hugging Face
+```
+
+The scorer is a PowerShell port of the same 30-feature network — a stock Windows
+has no `awk`, so `win/lib/85-ai.ps1` reads `data/ai/student.tsv` and runs the
+tanh layers itself. The numbers agree with the macOS runtime to four decimals,
+and the suite checks one known profile against it, so the two builds cannot
+drift apart silently.
+
+What the host can execute is measured, not assumed. On Windows 10 1803 and newer
+`tar.exe` is bsdtar, and it writes a zip at a chosen deflate level and with
+bzip2, so all five plans are real. Where only .NET zip is available (XP, or a
+system without `tar.exe`) there is no level knob and no bzip2, so the model
+chooses between `store` and the default deflate and the command says so.
+
+`msoa ai --pull` downloads the trained weights from
+[Hugging Face](https://huggingface.co/Ciao22/MSoA-0.5B) and validates them before
+swapping them in; a failed download leaves the bundled model untouched. Training
+is not available on this port — it needs `python3` and the measurement tree,
+which only the unix tree ships — so here the model is downloaded, never fitted.
+
+The port is tested twice: a 297-check suite that runs on Windows, Linux and
 macOS, and an end-to-end job on `windows-2022` and `windows-latest` with both
 PowerShell 7 and Windows PowerShell 5.1, which inspects a real binary, patches
 and reverts it byte-for-byte, writes and removes a real registry layer, runs

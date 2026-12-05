@@ -848,6 +848,102 @@ CheckEqual 'a missing input exits 1' '1' $missing.Code
 CheckMatch 'and says what is wrong' 'cannot find' ($missing.Output + $missing.Output)
 
 # ---------------------------------------------------------------------------
+# MSoA-0.5B
+# ---------------------------------------------------------------------------
+
+Write-Section 'MSoA-0.5B'
+
+$aiText = Join-Path $work 'ai-text'
+New-Item -ItemType Directory -Path $aiText -Force | Out-Null
+$textIndex = 1
+while ($textIndex -le 25) {
+  # ~2 KB per file: big enough that compressing it is worth the zip overhead,
+  # which is what makes this payload a compressible tree rather than a toy.
+  $line = ('msoa optimization transcript, plan {0}, measured bytes per level. ' -f $textIndex) * 30
+  Write-MsoaTextFile -Path (Join-Path $aiText ('f{0}.txt' -f $textIndex)) -Text $line
+  $textIndex++
+}
+$aiRandom = Join-Path $work 'ai-random.bin'
+$randomBytes = New-Object byte[] 400000
+$random = New-Object System.Random(7)
+$random.NextBytes($randomBytes)
+[System.IO.File]::WriteAllBytes($aiRandom, $randomBytes)
+
+$aiRun = Invoke-MsoaChild -CliArguments @('ai', $aiText, '--goal', 'size', '--dry-run')
+$aiFirst = ''
+foreach ($line in ($aiRun.Output -split "`n")) {
+  if ($line -match '^\s+-?[0-9.,]+\s+level ([0-9]+) ([a-z0-9]+)') {
+    $aiFirst = $Matches[1] + ' ' + $Matches[2]
+    break
+  }
+}
+Check 'compressible text asked for size picks the strongest plan' ([bool]($aiFirst -match '^(6|9) ')) $aiRun.Output
+CheckMatch 'the model line names the shipped student' '785 parameters' $aiRun.Output
+CheckMatch 'the profile is measured, not guessed' 'text 1\.0000' $aiRun.Output
+
+$aiSpeed = Invoke-MsoaChild -CliArguments @('optimize', $aiRandom, '--goal', 'speed', '--dry-run')
+$firstPlan = ''
+foreach ($line in ($aiSpeed.Output -split "`n")) {
+  if ($line -match '^\s+-?[0-9.,]+\s+level ([0-9]+) ([a-z0-9]+)') {
+    $firstPlan = $Matches[1] + ' ' + $Matches[2]
+    break
+  }
+}
+CheckEqual 'incompressible bytes asked for speed choose store' '0 store' $firstPlan
+
+# The numbers the macOS runtime prints for a known profile. Same weights, same
+# features, same arithmetic: if this drifts, the two builds disagree.
+$aiModel = Read-MsoaAiModel
+CheckEqual 'the model loads with its shape' '30 -> 16 -> 16 -> 1' (Format-MsoaAiDims -Model $aiModel)
+CheckEqual 'the model loads all its parameters' '785' $aiModel.Params
+$parityProfile = @{ Bytes = 127000; Entries = 30; Kind = 'dir'; TextRatio = 1.0; GzipRatio = 0.1318; Cores = 2 }
+$bzipPlan = New-Object PSObject -Property @{ Level = 9; Method = 'bzip2' }
+$deflatePlan = New-Object PSObject -Property @{ Level = 1; Method = 'deflate' }
+$bzipScore = Invoke-MsoaAiScore -Model $aiModel -Vector (Get-MsoaAiVector -Profile $parityProfile -Plan $bzipPlan -Goal 'size')
+$deflateScore = Invoke-MsoaAiScore -Model $aiModel -Vector (Get-MsoaAiVector -Profile $parityProfile -Plan $deflatePlan -Goal 'size')
+$scoreNote = ('bzip2 {0:F4}, deflate 1 {1:F4}' -f $bzipScore, $deflateScore)
+Check 'the PowerShell scorer matches the macOS numbers' ([Math]::Abs($bzipScore - 5.8097) -lt 0.002 -and [Math]::Abs($deflateScore - 3.1810) -lt 0.002) $scoreNote
+
+# A verb inside the sentence, not in front of it.
+$sentence = Invoke-MsoaChild -CliArguments @('comprimi', $aiText, '--dry-run')
+CheckMatch 'a verb in the sentence activates the optimiser' 'MSoA-0.5B' $sentence.Output
+Check 'the optimiser refuses to run without a path' ((Invoke-MsoaChild -CliArguments @('ai')).Code -ne 0)
+
+# --pull: a folder can act as the mirror, so this needs no network.
+$aiMirror = Join-Path $work 'ai-mirror'
+New-Item -ItemType Directory -Path $aiMirror -Force | Out-Null
+Copy-Item -LiteralPath (Get-MsoaAiModelPath) -Destination (Join-Path $aiMirror 'student.tsv')
+$aiModelCopy = Join-Path $work 'model.tsv'
+Copy-Item -LiteralPath (Get-MsoaAiModelPath) -Destination $aiModelCopy
+$env:MSOA_AI_MODEL = $aiModelCopy
+$env:MSOA_AI_HF = $aiMirror
+$pull = Invoke-MsoaChild -CliArguments @('ai', '--pull')
+Check 'ai --pull installs the model from the mirror' ($pull.Code -eq 0 -and [bool]($pull.Output -match '785 parameters')) $pull.Output
+
+$pullBytes = [System.IO.File]::ReadAllBytes($aiModelCopy)
+Remove-Item -LiteralPath (Join-Path $aiMirror 'student.tsv') -Force
+$badPull = Invoke-MsoaChild -CliArguments @('ai', '--pull')
+$afterBytes = [System.IO.File]::ReadAllBytes($aiModelCopy)
+$unchanged = ($pullBytes.Length -eq $afterBytes.Length)
+if ($unchanged) {
+  for ($i = 0; $i -lt $pullBytes.Length; $i++) {
+    if ($pullBytes[$i] -ne $afterBytes[$i]) { $unchanged = $false; break }
+  }
+}
+Check 'a missing download fails loudly' ($badPull.Code -ne 0) $badPull.Output
+Check 'a failed download leaves the model alone' $unchanged
+
+$aiOut = Join-Path $work 'ai-out'
+$pack = Invoke-MsoaChild -CliArguments @('ai', $aiText, '--goal', 'size', '--output', $aiOut)
+$aiZip = Join-Path $aiOut 'ai-text-optimized.zip'
+Check 'ai writes an archive' (Test-Path -LiteralPath $aiZip) $pack.Output
+Check 'the archive holds the tree' ((Test-MsoaAiArchive -ZipPath $aiZip) -ge 25) $pack.Output
+Check 'the archive is smaller than the payload' ((Get-Item -LiteralPath $aiZip).Length -lt 8000)
+CheckMatch 'it reports what it saved' 'of the original' $pack.Output
+
+Remove-Item Env:MSOA_AI_MODEL -ErrorAction SilentlyContinue
+
+# ---------------------------------------------------------------------------
 # installer
 # ---------------------------------------------------------------------------
 
