@@ -605,6 +605,36 @@ The second term is a sanity bound, not a competing objective. At 0.10 (the
 first attempt) "size" preferred a 9% larger archive because it was 3 ms faster;
 at 0.25 "speed" cannot hand back a 50× larger archive to save milliseconds.
 
+### What it earns: `msoa bench`
+
+The formula above is also the benchmark. `msoa bench` generates twelve payloads
+— six shapes, each as one file and as a twenty-file tree — measures every plan
+this Mac can run on each of them, and scores the plan the model picks against
+the best one measured here:
+
+```
+  case         objective chosen     best         bytes        regret
+  text-file    size   9 bzip2    9 bzip2      377          0.0000
+  source-file  speed  0 store    1 deflate    63282        0.4109
+  mixed-file   size   9 deflate  9 deflate    263608       0.0000
+  ...
+  size      exact 6/12   mean regret 0.0024   mean size +0.2%   worst +2.8%
+  speed     exact 6/12   mean regret 0.2006   mean size +136.8%   worst +728.7%
+  balanced  exact 5/12   mean regret 0.0954   mean size +24.5%   worst +98.0%
+```
+
+`regret` is utility given up against the measured best, so a row is a result and
+not a vote: nothing in the table was written down in advance. `--json` prints
+the record (payload digest, profile, chosen plan, best plan, bytes, milliseconds
+per row), and the Windows build produces the same record for the same bytes —
+`tests/bench.sh` fails if the two disagree on a single decision.
+
+The numbers are published, including the parts the model gets wrong:
+[`Ciao22/MSoA-bench`](https://huggingface.co/datasets/Ciao22/MSoA-bench). On
+this machine `size` is optimal or within 3% everywhere, and `speed` is where it
+loses — on `source-file` it stores a payload that `1 deflate` halves, to save a
+couple of milliseconds.
+
 ### Limits, stated plainly
 
 - The optimiser picks between **container plans** (how the bytes are packed). It
@@ -612,8 +642,9 @@ at 0.25 "speed" cannot hand back a 50× larger archive to save milliseconds.
   `msoa install` already thin universal payloads for this Mac.
 - `.dmg` plans (UDZO/ULFO) need `hdiutil` and therefore macOS; on Linux the
   planner still ranks them but `msoa convert` is the tool that writes them.
-- The Windows port has no equivalent yet; the model file and recipes are plain
-  text and a PowerShell scorer is straightforward, but it is not written.
+- The Windows port has the same optimiser (`win/lib/85-ai.ps1`, `msoa optimize`
+  / `msoa ai`), the same model file and the same scorer. `msoa bench` runs there
+  too, and the test suite compares the plan each build chooses.
 - Accuracy is measured on the payload shapes in the dataset. A payload nothing
   like them (a 200 GB sparse disk image) gets a principled guess, which is why
   the ranking is always printed before anything is packed.

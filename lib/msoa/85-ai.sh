@@ -150,9 +150,13 @@ msoa_ai_entries() { # <path>
   fi
 }
 
-msoa_ai_bytes() { # <path> — apparent size, no external tools
+msoa_ai_bytes() { # <path> — apparent size, no block rounding
   if [ -d "$1" ]; then
-    du -sk "$1" 2>/dev/null | awk '{ printf "%d\n", $1 * 1024 }'
+    # du -sk rounds every file up to a 4 KiB block, which made the same tree 20%
+    # bigger here than on Windows (and than the training data). The feature is
+    # the sum of the file sizes, so the sum is what this reports.
+    find "$1" -type f -print0 2>/dev/null |
+      perl -0ne 'chomp; $s += -s $_ if -f $_; END { printf "%d\n", $s + 0 }'
   else
     wc -c <"$1" 2>/dev/null | tr -d ' '
   fi
@@ -189,7 +193,10 @@ msoa_ai_sample() {
   n=$(find "$t" -type f 2>/dev/null | wc -l | tr -d ' ')
   step=1
   [ "$n" -gt 16 ] && step=$((n / 16))
-  find "$t" -type f 2>/dev/null | awk -v step="$step" '(NR - 1) % step == 0' | head -16 |
+  # Sorted, because the Windows sampler sorts too: the same tree has to
+  # produce the same 16 files on both builds, or the model sees different
+  # features for the same payload.
+  find "$t" -type f 2>/dev/null | LC_ALL=C sort | awk -v step="$step" '(NR - 1) % step == 0' | head -16 |
     while IFS= read -r f; do
       msoa_ai_chunks "$f" 1 4096 2>/dev/null
     done >"$out"
@@ -289,13 +296,22 @@ msoa_ai_build() {
   local start end size base dir
   start=$(msoa_ai_now_ms)
   if [ "$kind" = "dir" ]; then
+    # A tree takes the level too. Without the flag zip compresses at its
+    # default (-6), so "store" used to hand back a compressed archive while the
+    # report said store — the benchmark found it, tests/ai.sh now pins it.
+    local -a zip_args
+    zip_args=(-q -X)
+    if [ "$method" = "bzip2" ]; then
+      zip_args=("${zip_args[@]}" -Z bzip2 -9)
+    else
+      zip_args=("${zip_args[@]}" "-$level")
+    fi
+    zip_args=("${zip_args[@]}" -r "$out" .)
     if [ "$strip" = "1" ]; then
       # -x takes the rest of the command line as patterns, so it comes last.
-      ( cd "$target" && zip -q -X -r "$out" . \
-          -x '*.DS_Store' -x '__MACOSX/*' ) >/dev/null 2>&1 || return 1
-    else
-      ( cd "$target" && zip -q -X -r "$out" . ) >/dev/null 2>&1 || return 1
+      zip_args=("${zip_args[@]}" -x '*.DS_Store' -x '__MACOSX/*')
     fi
+    ( cd "$target" && zip "${zip_args[@]}" ) >/dev/null 2>&1 || return 1
   else
     base=$(basename "$target")
     dir=$(dirname "$target")

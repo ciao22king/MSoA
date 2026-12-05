@@ -106,8 +106,12 @@ out=$("$MSOA" optimize "$work/random" --goal speed 2>&1)
 first_plan=$(printf '%s\n' "$out" | awk '/^ +-?[0-9.]+ +level/ { print $3 " " $4; exit }')
 check "$([ "$first_plan" = "0 store" ] && echo 1 || echo 0)" \
   "incompressible payload for speed chooses store (got: ${first_plan:-none})"
-check "$(contains "$out" '98% of the original' || contains "$out" '9[0-9]% of the original' && echo 1 || echo 0)" \
-  "storing an incompressible payload does not inflate it"
+# Store adds the per-file headers and the central directory, nothing else. The
+# ratio is measured against the apparent payload size now, not `du`'s 1 KB
+# blocks, so the honest band is 100-102% rather than "under 100%".
+ratio=$(printf '%s\n' "$out" | sed -n 's/^ *ratio *\([0-9][0-9]*\)% of the original.*/\1/p' | head -1)
+check "$([ -n "$ratio" ] && [ "$ratio" -ge 98 ] && [ "$ratio" -le 102 ] && echo 1 || echo 0)" \
+  "storing an incompressible payload does not inflate it (ratio ${ratio:-?}%)"
 
 # --- 4. the bytes survive ------------------------------------------------
 

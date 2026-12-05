@@ -81,6 +81,31 @@ EOF
     return 0
   fi
 
+  if [ "$topic" = "bench" ] || [ "$topic" = "benchmark" ]; then
+    cat <<'EOF'
+msoa bench [--json] [--keep DIR]
+
+MSoA-bench: what the optimiser's decisions are actually worth.
+
+Twelve payloads — text, source, binary, skewed, mixed and zeros, each as a
+single file and as a twenty-file tree — are generated from a seed, every plan
+this host can run is measured on each one, and the plan the model picks is
+scored against the best one measured. The score is the utility the choice earns
+under the objective's own formula (log bytes gained, plus the speed term), not
+"did it pick the plan I wrote down": the benchmark measures, it does not replay.
+
+Options:
+  --json        The record: one row per case and objective, with payload digests
+  --keep DIR    Keep the generated payloads there
+
+The cases live in data/bench/cases.tsv and the generator, the formulas and the
+record are shared with the Windows build, so `msoa bench --json` on macOS and on
+Windows describe the same twelve payloads and can be compared decision by
+decision. Published with the model: https://huggingface.co/datasets/Ciao22/MSoA-bench
+EOF
+    return 0
+  fi
+
   if [ "$topic" = "ai" ] || [ "$topic" = "optimize" ] || [ "$topic" = "optimise" ]; then
     cat <<'EOF'
 msoa optimize <path> [options]
@@ -314,7 +339,8 @@ Commands:
                              install into /Applications, drop the installer
   run <input>                Translate, optimise, then launch
   convert <input> -e <ext>   Carry bytes to another container (zip, iso, dmg,
-                             exe, app) on any host; patches nothing
+                             exe, app)
+  bench                      MSoA-bench: score the optimiser's decisions on any host; patches nothing
   optimize <path>            MSoA-0.5B: work out the best compression plan for
                              this payload and the objective you asked for
                              (also: ai, ottimizza, or just say the sentence)
@@ -650,7 +676,7 @@ msoa_main() {
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
       scan | inspect | compat | translate | patch | convert | install | run | revert | \
       history | frameworks | self-update | update | online | net | \
-      shim | revert-shim | uninstall | ai | optimize | optimise | ottimizza | opt) ;;
+      shim | revert-shim | uninstall | ai | optimize | optimise | ottimizza | opt | bench) ;;
     *)
       for _msoa_arg in "$@"; do
         if [ "$_msoa_arg" = "--update" ]; then
@@ -684,6 +710,7 @@ msoa_main() {
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;
     ai | optimize | optimise | ottimizza | opt) msoa_cmd_ai "$@" ;;
+    bench) msoa_cmd_bench "$@" ;;
     self-update | selfupdate | --self-update | --selfupdate) msoa_cmd_self_update "$@" ;;
     uninstall) msoa_cmd_uninstall "$@" ;;
     *)

@@ -184,6 +184,7 @@ honest "this cannot be fixed here", not a lie that crashes later.
 | `msoa run <app>` | Start it with the compatibility layer it expects, writing nothing |
 | `msoa convert <input> -e <ext>` | Carry the bytes to another container (`zip`, `iso`, `dmg`, `exe`, `app`) on any host; patches nothing |
 | `msoa optimize <path>` | Profile the payload, pick the zip plan with MSoA-0.5B, pack and verify it (`--goal size|speed|balanced`, `--dry-run`, `--pull`) |
+| `msoa bench` | Score the optimiser on twelve generated payloads (`--json`, `--keep DIR`) |
 | `msoa layer <app> --layer NAME` | Record a per-user layer; `--list` shows them |
 | `msoa unlayer <app>` | Remove one again (`--all` clears every entry) |
 | `msoa layers` | The layers Windows offers and what version each one reports |
@@ -544,6 +545,7 @@ win/lib/65-convert.ps1  transport wrappers between containers (convert)
 win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
 win/lib/85-ai.ps1        MSoA-0.5B: profile, score, pack, verify, --pull
+win/lib/86-bench.ps1     MSoA-bench: the twelve payloads, measured
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite
 win/tests/fixtures.ps1   PE and MSIX fixtures the tests build
@@ -574,6 +576,32 @@ data/win-builds.tsv      build number -> release name
   Authenticode. Windows still starts the copy; SmartScreen may complain.
 - **Registering an edited MSIX needs developer mode** (or a certificate you
   own), because the signature cannot survive the edit.
+## `msoa bench`
+
+The same benchmark as the macOS build, on the same twelve payloads. The bytes
+are generated from the shape and the size alone, so the two builds can compare
+digests instead of trusting each other; the plans are measured with the zip
+writer available here, so the sizes are this machine's, not a table.
+
+```powershell
+msoa bench                 # table: chosen plan, best measured, regret
+msoa bench --json          # the record, one row per case and objective
+```
+
+```
+  case         objective chosen     best              bytes   regret
+  text-file    size       9 bzip2    9 bzip2             449   0.0000
+  source-file  speed      0 store    1 deflate         63325   0.4532
+  ...
+  size      exact 8/12   mean regret 0.0002   mean size +0.0%   worst +0.0%
+  speed     exact 5/12   mean regret 0.1539   mean size +143.5%   worst +728.2%
+```
+
+Without a bsdtar the port measures fewer plans (no `9 bzip2`, one deflate level)
+and says so in the `plans` line: the benchmark measures what this Windows can
+actually write, which is the point. Results for both builds are published at
+[`Ciao22/MSoA-bench`](https://huggingface.co/datasets/Ciao22/MSoA-bench).
+
 - **The optimiser packs, it does not retrain here.** `msoa optimize` runs the
   same trained model as the macOS build and can download it (`msoa ai --pull`),
   but fitting it needs `python3` and the measurement tree, which only the unix

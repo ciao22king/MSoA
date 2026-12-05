@@ -1,0 +1,7 @@
+build,objective,cases,exact,mean_regret,mean_bytes_over_best,worst_bytes_over_best
+macos,size,12,6,0.0024,0.0023,0.0277
+macos,speed,12,6,0.2006,1.3681,7.2868
+macos,balanced,12,5,0.0954,0.245,0.9805
+windows,size,12,8,0.0002,0.0,0.0
+windows,speed,12,5,0.1539,1.4348,7.2824
+windows,balanced,12,6,0.0687,0.2188,0.9818

@@ -20,6 +20,30 @@ function Show-MsoaHelp {
   param([string]$Topic = '')
 
   switch -regex ($Topic) {
+    '^(bench|benchmark)$' {
+      Write-MsoaLine @'
+  msoa bench [--json] [--keep DIR]
+
+MSoA-bench: what the optimiser's decisions are actually worth.
+
+Twelve payloads — text, source, binary, skewed, mixed and zeros, each as a
+single file and as a twenty-file tree — are generated from a seed, every plan
+this host can run is measured on each one, and the plan the model picks is
+scored against the best one measured. The score is the utility the choice earns
+under the objective's own formula (log bytes gained, plus the speed term), not
+"did it pick the plan I wrote down": the benchmark measures, it does not replay.
+
+Options:
+  --json        The record: one row per case and objective, with payload digests
+  --keep DIR    Keep the generated payloads there
+
+The cases, the generator and the record are the same files the macOS build
+runs, so `msoa bench --json` on both describes the same twelve payloads and can
+be compared decision by decision. Published with the model:
+https://huggingface.co/datasets/Ciao22/MSoA-bench
+'@
+      return 0
+    }
     '^(optimize|optimise|ottimizza|ai|opt)$' {
       Write-MsoaLine @'
   msoa optimize <path> [options]
@@ -739,6 +763,7 @@ function Invoke-MsoaMain {
     'selfupdate' = 'self-update'
     'uninstall' = 'uninstall'
     'ai'        = 'ai'
+    'bench'     = 'bench'
     'optimize'  = 'ai'
     'optimise'  = 'ai'
     'optimizer' = 'ai'
@@ -802,6 +827,7 @@ function Invoke-MsoaMain {
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }
     'ai' { return (Invoke-MsoaAi -Arguments $rest) }
+    'bench' { return (Invoke-MsoaBench -Arguments $rest) }
   }
   Write-MsoaError ('unknown command: {0}' -f $command)
   return 64

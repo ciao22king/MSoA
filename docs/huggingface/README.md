@@ -50,6 +50,14 @@ bzip2-vs-deflate-9 gaps sit below the measurement resolution.
 The shipped weights are bit-identical to the ones this card describes; the awk
 runtime and the trainer agree to within 5e-7 on all 162 groups.
 
+That is cross-validation on the training distribution. What the shipped model
+earns on payloads it never saw is measured separately, plan by plan, on both
+builds: [**MSoA-bench**](https://huggingface.co/datasets/Ciao22/MSoA-bench) —
+twelve generated payloads, every available plan measured, the chosen plan scored
+against the best one measured. It is where the `speed` objective's mistakes are
+visible (it over-estimates the cost of compression), so it is worth reading
+before trusting this model with a very large tree.
+
 ## Quickstart
 
 No `pip install`, no `torch`. The student is a TSV of floats:
