@@ -12,9 +12,9 @@
   <a href="#"><img alt="No VM" src="https://img.shields.io/badge/virtual%20machine-not%20required-lightgrey"></a>
   <a href="#"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen?logo=github&logoColor=white"></a>
 
-[!IMPORTANT]
-the project is in beta so please do not complain that something does not work. please open an issue and we’ll fix it.
-anyone Who wanna contribute that can but do not include code from others
+
+> [!IMPORTANT]
+> the project is in beta so please do not complain that something does not work. please open an issue and we’ll fix it. anyone Who wanna contribute that can but do not include code from others
 
 
 <h1>MSoA — More Support of Apps</h1>
