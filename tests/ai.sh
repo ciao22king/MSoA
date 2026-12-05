@@ -125,6 +125,22 @@ if [ -f "$zip_file" ]; then
   fi
 fi
 
+# The layout win/lib/85-ai.ps1 has to reproduce byte for byte in names: the
+# contents of a tree at the root, no "./" prefix, one entry per directory and,
+# for a single file, just its name. If this changes, change the port too.
+mkdir -p "$work/layout/sub" "$work/layout/empty"
+printf 'alpha\n' >"$work/layout/a.txt"
+printf 'beta\n' >"$work/layout/sub/b.txt"
+"$MSOA" optimize "$work/layout" --goal size -o "$work/layoutout" >/dev/null 2>&1
+layout=$(unzip -Z1 "$work/layoutout/layout-optimized.zip" 2>/dev/null | sort | tr '\n' ' ')
+check "$([ "$layout" = "a.txt empty/ sub/ sub/b.txt " ] && echo 1 || echo 0)" \
+  "a directory is packed as its contents, with folder entries (got: ${layout:-nothing})"
+printf 'one file\n' >"$work/single.bin"
+"$MSOA" optimize "$work/single.bin" --goal speed -o "$work/singleout" >/dev/null 2>&1
+single=$(unzip -Z1 "$work/singleout/single.bin-optimized.zip" 2>/dev/null | tr '\n' ' ')
+check "$([ "$single" = "single.bin " ] && echo 1 || echo 0)" \
+  "a single file is packed under its own name (got: ${single:-nothing})"
+
 # --- 5. overwrite protection and --force --------------------------------
 
 rc=0

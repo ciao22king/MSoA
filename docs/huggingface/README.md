@@ -108,7 +108,8 @@ It also activates from plain language: `msoa "comprimi questa cartella"`,
 
 ## Inputs and outputs
 
-Features (30, all cheap to measure — a 16 KiB stratified sample, not the payload):
+Features (30, all cheap to measure — a 64 KiB stratified sample of sixteen 4 KiB
+windows, not the payload):
 
 `bias`, `log_size`, `entries`, container flags (`is_dir`, `is_zip`, `is_dmg`,
 `is_iso`, `is_exe`, `is_app`, `is_file`), `text_ratio`, `gzip_ratio`, `cores`,

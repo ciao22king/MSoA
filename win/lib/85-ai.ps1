@@ -217,16 +217,17 @@ function Invoke-MsoaAiPull {
 # profiling the payload
 # ---------------------------------------------------------------------------
 
-# Get-MsoaAiSampleBytes — the same idea as the macOS sampler: a payload is
-# judged on bytes taken from all over it, never on its head, or a file that is
-# half text and half random would look compressible.
-function Get-MsoaAiSampleBytes {
-  param([string]$Path, [long]$Size = 0, [int]$Limit = 16384)
+# Get-MsoaAiChunks — the macOS sampler, byte for byte: up to $Chunks windows of
+# $Chunk bytes spread from the start to the end of the file, or the whole file
+# when it is no bigger than that. Reading the head instead would call a file
+# that is half text and half random "compressible".
+function Get-MsoaAiChunks {
+  param([string]$Path, [long]$Size = 0, [int]$Chunks = 16, [int]$Chunk = 4096)
 
   if ($Size -le 0) { return , (New-Object byte[] 0) }
   $stream = [System.IO.File]::OpenRead($Path)
   try {
-    if ($Size -le $Limit) {
+    if ($Size -le ($Chunks * $Chunk)) {
       $buffer = New-Object byte[] ([int]$Size)
       $read = $stream.Read($buffer, 0, [int]$Size)
       if ($read -le 0) { return , (New-Object byte[] 0) }
@@ -234,16 +235,16 @@ function Get-MsoaAiSampleBytes {
       [System.Array]::Copy($buffer, $out, $read)
       return , $out
     }
-    $window = 1024
-    $count = [int]($Limit / $window)
-    $buffer = New-Object byte[] ($window * $count)
+    $buffer = New-Object byte[] ($Chunk * $Chunks)
     $position = 0
-    for ($i = 0; $i -lt $count; $i++) {
-      $span = $Size - $window
+    for ($i = 0; $i -lt $Chunks; $i++) {
+      $span = $Size - $Chunk
       if ($span -lt 1) { $span = 1 }
-      $offset = [long](($span * $i) / [Math]::Max(1, ($count - 1)))
+      $offset = 0
+      if ($Chunks -gt 1) { $offset = [long](($span * $i) / ($Chunks - 1)) }
+      else { $offset = [long]([Math]::Floor($span / 2)) }
       $stream.Position = $offset
-      $read = $stream.Read($buffer, $position, $window)
+      $read = $stream.Read($buffer, $position, $Chunk)
       $position = $position + $read
     }
     $out = New-Object byte[] $position
@@ -266,9 +267,13 @@ function Get-MsoaAiTextRatio {
 }
 
 # The mac build measures this with gzip -9. GZipStream has no level until .NET
-# 4.5 and only Fastest/Optimal after that, so the ratio here is the default:
-# close enough to tell "compresses well" from "already compressed", which is the
-# only thing the feature was trained to carry.
+# 4.5 and only Fastest/Optimal after that, so this is the framework default.
+# tools/gzip-ratio-check.py measures the difference on the 54 training payloads
+# (same 64 KiB sample): level 6 sits +0.0031 above level 9 on average, worst
+# case +0.0139 on a 16 KiB source tree, and no plan choice changes in all 162
+# payload/objective decisions. Calibrating was tried and is not worth it: the
+# fit (ratio9 = 1.0055 * ratio6 - 0.0052) changes nothing either. The number
+# that mattered was the sample size, which is why this reads 64 KiB like macOS.
 function Get-MsoaAiGzipRatio {
   param([byte[]]$Bytes)
   if (-not $Bytes -or $Bytes.Length -eq 0) { return 0.5 }
@@ -325,14 +330,16 @@ function Get-MsoaAiProfile {
   if ($cores -lt 1) { $cores = 1 }
   $profile.Cores = $cores
 
-  $limit = 16384
+  # The sample the model was trained on: 64 KiB, in sixteen 4 KiB windows, and
+  # for a tree one middle window from up to sixteen evenly spaced files.
+  $limit = 65536
   $sample = New-Object byte[] $limit
   $taken = 0
 
   if (Test-Path -LiteralPath $Target -PathType Container) {
     $profile.Kind = 'dir'
     $files = @(Get-ChildItem -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue |
-      Where-Object { -not $_.PSIsContainer })
+      Where-Object { -not $_.PSIsContainer } | Sort-Object -Property FullName)
     $profile.Entries = $files.Count
     foreach ($file in $files) { $profile.Bytes = $profile.Bytes + $file.Length }
     if ($files.Count -gt 0) {
@@ -342,7 +349,7 @@ function Get-MsoaAiProfile {
       $picked = 0
       while ($index -lt $files.Count -and $picked -lt 16) {
         $file = $files[$index]
-        $part = Get-MsoaAiSampleBytes -Path $file.FullName -Size $file.Length -Limit 1024
+        $part = Get-MsoaAiChunks -Path $file.FullName -Size $file.Length -Chunks 1 -Chunk 4096
         if ($part.Length -gt 0) {
           $copy = [Math]::Min($part.Length, $limit - $taken)
           if ($copy -gt 0) {
@@ -361,8 +368,8 @@ function Get-MsoaAiProfile {
     $item = Get-Item -LiteralPath $Target
     $profile.Bytes = $item.Length
     $profile.Entries = 1
-    $part = Get-MsoaAiSampleBytes -Path $Target -Size $item.Length -Limit $limit
-    $taken = $part.Length
+    $part = Get-MsoaAiChunks -Path $Target -Size $item.Length -Chunks 16 -Chunk 4096
+    $taken = [Math]::Min($part.Length, $limit)
     if ($taken -gt 0) { [System.Array]::Copy($part, 0, $sample, 0, $taken) }
   }
 
@@ -562,55 +569,78 @@ function New-MsoaAiArchive {
   }
   if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
 
+  $isDir = Test-Path -LiteralPath $Source -PathType Container
+
   if (Test-MsoaAiTar) {
     $option = 'zip:compression=deflate,zip:compression-level=' + $Plan.Level
     if ($Plan.Method -eq 'store') { $option = 'zip:compression=store' }
     if ($Plan.Method -eq 'bzip2') { $option = 'zip:compression=bzip2' }
-    $isDir = Test-Path -LiteralPath $Source -PathType Container
+    $excludes = @()
+    if ($StripJunk) { $excludes = @('--exclude', '*.DS_Store', '--exclude', '__MACOSX/*') }
     if ($isDir) {
+      # The macOS build runs `zip -r out.zip .` from inside the tree: the
+      # contents land at the root with no "./" prefix, and every directory gets
+      # its own entry. Handing bsdtar the top-level names (it recurses into them)
+      # produces exactly that layout, where passing "." would write "./" and
+      # "./name" — a different archive for the same tree.
       $root = $Source
-      $entry = '.'
+      $entries = @(Get-ChildItem -LiteralPath $Source -Force |
+        Sort-Object -Property Name | ForEach-Object { $_.Name })
     }
     else {
       $root = Split-Path -Parent $Source
       if (-not $root) { $root = (Get-Location).Path }
-      $entry = [System.IO.Path]::GetFileName($Source)
+      $entries = @([System.IO.Path]::GetFileName($Source))
     }
-    Push-Location -LiteralPath $root
-    try {
-      & tar -a -c -f $ZipPath --format zip --options $option $entry 2>$null | Out-Null
-      $code = $LASTEXITCODE
-    }
-    finally {
-      Pop-Location
+    $code = 1
+    if ($entries.Count -gt 0) {
+      $arguments = @('-C', $root, '-a', '-c', '-f', $ZipPath, '--format', 'zip',
+        '--options', $option) + $excludes + $entries
+      try {
+        & tar @arguments 2>$null | Out-Null
+        $code = $LASTEXITCODE
+      }
+      catch {
+        $code = 1
+      }
     }
     if ($code -eq 0 -and (Test-Path -LiteralPath $ZipPath)) { return }
     Remove-Item -LiteralPath $ZipPath -Force -ErrorAction SilentlyContinue
   }
 
-  if (-not (Test-MsoaAiTar) -and $Plan.Method -eq 'store' -and (Get-MsoaArchiveBackend) -eq 'zipfile') {
+  # The .NET writer: no level knob, but the same layout as Info-ZIP — contents
+  # at the root, one entry per directory (empty ones included), and for a single
+  # file just its name.
+  if ('System.IO.Compression.ZipFile' -as [type]) {
     Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction SilentlyContinue
+    $level = [System.IO.Compression.CompressionLevel]::Optimal
+    if ($Plan.Method -eq 'store') { $level = [System.IO.Compression.CompressionLevel]::NoCompression }
     $archive = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
-      if (Test-Path -LiteralPath $Source -PathType Container) {
-        $files = @(Get-ChildItem -LiteralPath $Source -Recurse -Force | Where-Object { -not $_.PSIsContainer })
-        foreach ($file in $files) {
-          if ($StripJunk -and (Test-MsoaAiJunk -Path $file.FullName)) { continue }
-          $relative = $file.FullName.Substring($Source.TrimEnd('\', '/').Length + 1) -replace '\\', '/'
-          [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $relative, [System.IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+      if ($isDir) {
+        $prefix = $Source.TrimEnd('\', '/').Length + 1
+        $items = @(Get-ChildItem -LiteralPath $Source -Recurse -Force | Sort-Object -Property FullName)
+        foreach ($item in $items) {
+          if ($StripJunk -and (Test-MsoaAiJunk -Path $item.FullName)) { continue }
+          $relative = $item.FullName.Substring($prefix) -replace '\\', '/'
+          if ($item.PSIsContainer) {
+            [void]$archive.CreateEntry($relative + '/')
+          }
+          else {
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $item.FullName, $relative, $level) | Out-Null
+          }
         }
       }
       else {
         $name = [System.IO.Path]::GetFileName($Source)
-        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $Source, $name, [System.IO.Compression.CompressionLevel]::NoCompression) | Out-Null
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $Source, $name, $level) | Out-Null
       }
     }
     finally { $archive.Dispose() }
     return
   }
 
-  # The .NET writer (or Explorer's own zip on XP): the plan's level cannot be
-  # expressed there, so this is the host's default compression.
+  # Explorer's own zip on XP, which cannot set a level or add empty folders.
   New-MsoaConvertArchive -Source $Source -ZipPath $ZipPath
 }
 

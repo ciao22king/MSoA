@@ -941,6 +941,49 @@ Check 'the archive holds the tree' ((Test-MsoaAiArchive -ZipPath $aiZip) -ge 25)
 Check 'the archive is smaller than the payload' ((Get-Item -LiteralPath $aiZip).Length -lt 8000)
 CheckMatch 'it reports what it saved' 'of the original' $pack.Output
 
+# The layout tests/ai.sh pins on the macOS side: contents at the root, no "./"
+# prefix, one entry per directory (empty ones included), and a single file
+# stored under its own name.
+function Get-ZipEntryNames {
+  param([string]$Path = '')
+  Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction SilentlyContinue
+  $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
+  try {
+    $names = @()
+    foreach ($entry in $archive.Entries) { $names += $entry.FullName }
+    return (($names | Sort-Object) -join ' ')
+  }
+  finally { $archive.Dispose() }
+}
+
+$layoutDir = Join-Path $work 'ai-layout'
+New-Item -ItemType Directory -Path (Join-Path $layoutDir 'sub') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $layoutDir 'empty') -Force | Out-Null
+Write-MsoaTextFile -Path (Join-Path $layoutDir 'a.txt') -Text ('alpha ' * 300)
+Write-MsoaTextFile -Path (Join-Path (Join-Path $layoutDir 'sub') 'b.txt') -Text ('beta ' * 300)
+$layoutOut = Join-Path $work 'ai-layout-out'
+[void](Invoke-MsoaChild -CliArguments @('ai', $layoutDir, '--goal', 'size', '--output', $layoutOut))
+$layoutZip = Join-Path $layoutOut 'ai-layout-optimized.zip'
+CheckEqual 'a directory is packed as its contents, with folder entries' 'a.txt empty/ sub/ sub/b.txt' (Get-ZipEntryNames -Path $layoutZip)
+
+$singleFile = Join-Path $work 'single.bin'
+Write-MsoaTextFile -Path $singleFile -Text ('one file ' * 200)
+$singleOut = Join-Path $work 'ai-single-out'
+[void](Invoke-MsoaChild -CliArguments @('ai', $singleFile, '--goal', 'speed', '--output', $singleOut))
+$singleZip = Join-Path $singleOut 'single.bin-optimized.zip'
+CheckEqual 'a single file is packed under its own name' 'single.bin' (Get-ZipEntryNames -Path $singleZip)
+
+# The feature the model reads, at the size it was trained on: 64 KiB, and the
+# whole file when it is smaller.
+$bigSample = Get-MsoaAiChunks -Path $aiRandom -Size 400000 -Chunks 16 -Chunk 4096
+CheckEqual 'a large payload is sampled as 64 KiB in 4 KiB windows' '65536' $bigSample.Length
+$smallPath = Join-Path $work 'small-sample.bin'
+Write-MsoaTextFile -Path $smallPath -Text 'tiny'
+$smallSample = Get-MsoaAiChunks -Path $smallPath -Size 4 -Chunks 16 -Chunk 4096
+CheckEqual 'a payload smaller than a window is read whole' '4' $smallSample.Length
+$textProfile = Get-MsoaAiProfile -Target $aiText
+Check 'a text tree profiles as text and compresses well' ($textProfile.TextRatio -gt 0.95 -and $textProfile.GzipRatio -lt 0.35) ('text {0:F3} gzip {1:F3}' -f $textProfile.TextRatio, $textProfile.GzipRatio)
+
 Remove-Item Env:MSOA_AI_MODEL -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------------------

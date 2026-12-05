@@ -483,14 +483,16 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-297 checks, and they run on Windows, Linux and macOS. The suite builds its own
+302 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
 layer store, the network layer, the JSON shapes, the installer and every command
 through the installed shim. The optimiser is checked against the macOS numbers
-on a known profile, from a sentence, on incompressible bytes, and through a
-`--pull` that is served from a folder so the test needs no network.
+on a known profile, from a sentence, on incompressible bytes, through a `--pull`
+that is served from a folder so the test needs no network, and on the archive
+layout — the same entry names `tests/ai.sh` pins on the macOS side, for a tree
+with a nested and an empty folder and for a single file.
 
 One section exists for the PowerShell 2.0 floor: it scans every shipped script
 for the constructs 2.0 lacks — `[ordered]`, `[pscustomobject]`, the JSON

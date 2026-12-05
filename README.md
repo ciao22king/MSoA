@@ -358,6 +358,22 @@ bzip2, so all five plans are real. Where only .NET zip is available (XP, or a
 system without `tar.exe`) there is no level knob and no bzip2, so the model
 chooses between `store` and the default deflate and the command says so.
 
+The archive has the same layout on both builds, and both suites pin it: a
+directory becomes its contents at the root with no `./` prefix and one entry per
+folder (empty ones included), and a single file is stored under its own name.
+That is `zip -r out.zip .` on macOS and bsdtar with the top-level names on
+Windows; passing `.` to bsdtar would write `./name` and `./` and produce a
+different archive for the same tree.
+
+One feature cannot be identical: the model learned `gzip_ratio` from `gzip -9`
+samples, and `GZipStream` offers `Fastest`/`Optimal` only. On the 54 training
+payloads, measured with the same 64 KiB sample, the default level sits 0.0031
+above level 9 on average (worst case 0.0139, a 16 KiB source tree), and feeding
+the network either number changes **no plan choice in all 162 payload/objective
+decisions** — so there is nothing to calibrate and the port measures at the
+default. `tools/gzip-ratio-check.py` reproduces that comparison; the sample
+size, which did matter, was the thing aligned to 64 KiB.
+
 `msoa ai --pull` downloads the trained weights from
 [Hugging Face](https://huggingface.co/Ciao22/MSoA-0.5B) and validates them before
 swapping them in; a failed download leaves the bundled model untouched. Training
@@ -477,8 +493,10 @@ otherwise *balanced*.
 Then it does five things:
 
 1. **Profiles the payload** — kind, bytes, files, the ratio of printable text in a
-   16 KiB stratified sample, and how well that sample already compresses with
-   `gzip -9`. A ratio near 1.0 means the payload is already compressed.
+   64 KiB stratified sample (sixteen 4 KiB windows spread over the payload, or
+   one middle window from sixteen files of a tree), and how well that sample
+   already compresses with `gzip -9`. A ratio near 1.0 means it is already
+   compressed.
 2. **Scores every plan** — store, deflate 1, deflate 6, deflate 9, and bzip2 when
    the local `zip` supports it — with its distilled model, and prints the ranking.
 3. **Runs the winner**, without asking twice.
