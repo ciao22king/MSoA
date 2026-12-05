@@ -17,6 +17,12 @@ jobs:
       - name: Run Unit Smoke Tests
         run: ./tests/smoke.sh
 
+      - name: Compatibility lint (bash 3.2, BSD userland)
+        run: ./tests/compat-lint.sh
+
+      - name: Convert round-trip matrix (every container pair)
+        run: ./tests/convert-matrix.sh
+
   e2e-test:
 
     strategy:
@@ -239,6 +245,12 @@ jobs:
           msoa convert /tmp/convout/FutureApp.iso -e zip --output /tmp/convback --force
           cmp /tmp/convout/FutureApp.zip /tmp/convback/FutureApp.zip
           echo "CONVERT OK"
+
+      - name: Convert round-trip matrix with the real ditto
+        run: |
+          set -e
+          ./tests/compat-lint.sh
+          ./tests/convert-matrix.sh
 
       - name: Validate the native .app bundle on macOS (plutil + open)
         run: |

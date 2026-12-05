@@ -271,8 +271,11 @@ msoa_net_json_field() {
 msoa_net_cache_dir() { printf '%s\n' "$MSOAg_STATE_DIR/cache"; }
 
 msoa_file_mtime() { # <file> — epoch seconds, 0 when unknown
+  # perl is a dependency anyway and its stat is identical on every macOS,
+  # including 10.13 where `stat -c` does not exist and `stat -f` differs by
+  # build; this keeps the function free of host-specific flags.
   local t
-  t=$(stat -f %m "$1" 2>/dev/null) || t=$(stat -c %Y "$1" 2>/dev/null) || t=0
+  t=$(perl -e 'my $t = (stat($ARGV[0]))[9]; print defined $t ? $t : 0' "$1" 2>/dev/null) || t=0
   case "$t" in
     '' | *[!0-9]*) t=0 ;;
   esac

@@ -822,6 +822,16 @@ The test suite stubs the macOS tools (`hdiutil`, `otool`, `codesign`,
 ./tests/smoke.sh
 ```
 
+Two focused suites check the promises the README makes. The compatibility lint
+keeps every script inside what the oldest supported macOS provides (bash 3.2
+and the BSD userland), and the convert matrix walks every ordered pair of
+containers and proves the payload survives the trip:
+
+```sh
+./tests/compat-lint.sh
+./tests/convert-matrix.sh
+```
+
 The Windows port has its own suite, which runs on Windows, Linux and macOS:
 
 ```powershell
@@ -862,7 +872,7 @@ lib/msoa/macho-minos.pl the Mach-O minos patcher
 data/AppIcon.icns     icon shipped inside every native .app wrapper (convert)
 data/frameworks.tsv   advisory framework → macOS table
 data/win-builds.tsv   Windows build → release name table (Windows port)
-tests/                stubs and smoke test
+tests/                stubs, smoke test, compatibility lint, convert matrix
 install.ps1           the Windows installer
 win/bin/msoa.ps1      Windows entry point (bin/msoa.cmd is the shim)
 win/lib/              the Windows port, one file per concern
@@ -908,8 +918,11 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 - [ ] **Real API shim generation.** Today `msoa shim` builds a stand-in that
   returns NULL for every symbol. Generate per-symbol stubs from the binary's
   undefined references so a feature degrades gracefully instead of aborting.
-- [ ] **Cross-OS convert round-trip test in CI.** Exercise `msoa convert` for
-  every container pair (zip/iso/dmg/exe/app) on all three runner OSes.
+- [x] **Cross-OS convert round-trip test in CI.**
+  [`tests/convert-matrix.sh`](tests/convert-matrix.sh) converts one payload to
+  every container (zip/iso/dmg/exe/app) and back, for every ordered pair, and
+  diffs the recovered tree; it runs in CI on the Linux smoke job and on the
+  macOS runners, where the real `ditto` is used instead of the stub.
 - [ ] **Windows XP end-to-end on a real XP VM.** The suite stubs the host
   tools; a real-OS run on XP SP3 would close the last gap (TLS 1.2 is
   unavailable there, so the local/checkout path is the only one).
@@ -929,12 +942,17 @@ the rest are open. PRs welcome — see the [Development](#development) section.
   `msoa sysupdate` flow that pulls the newest compatible pack automatically.
 - [ ] **`.pkg` installer translation.** Translate component packages, not just
   flat ones, and preserve pre/post-install scripts with adjusted paths.
-- [ ] **macOS 10.13–10.14 hardening.** Audit every code path on the oldest
-  supported macOS (no `stat -f`, no bash 4 features, no `readlink -f`).
+- [x] **macOS 10.13–10.14 hardening.**
+  [`tests/compat-lint.sh`](tests/compat-lint.sh) now fails the build on bash 4
+  features and GNU-only flags, so the claim cannot rot silently. The audit found
+  one `stat -c` fallback in `lib/msoa/05-net.sh`, replaced with a `perl` `stat`
+  that behaves the same on every macOS; `readlink` is called without `-f`.
 - [ ] **Windows 7/8.1 real-OS CI.** Add runners (or VMs) covering the older
   Windows builds the port claims to support.
-- [ ] **`msoa doctor` self-check.** One command that verifies every tool MSoA
-  depends on and prints actionable install hints.
+- [x] **`msoa doctor` self-check.** One command that verifies every tool MSoA
+  depends on (ditto, codesign, hdiutil, otool/lipo/install_name_tool, clang,
+  nm, pkgutil, PlistBuddy, the framework packs and the network layer) and prints
+  an actionable install hint for each one that is missing.
 
 ### P2 — nice to have
 

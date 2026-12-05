@@ -18,6 +18,12 @@ jobs:
         shell: pwsh
         run: ./win/tests/smoke.ps1
 
+      - name: Compatibility lint (bash 3.2, BSD userland)
+        run: ./tests/compat-lint.sh
+
+      - name: Convert round-trip matrix (every container pair)
+        run: ./tests/convert-matrix.sh
+
   e2e-test:
 
     strategy:
