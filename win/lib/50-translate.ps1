@@ -196,7 +196,7 @@ function Invoke-MsoaTranslate {
     '--target', '-t', '--output', '-o', '--layer', '--manifest-os'
   ) -FlagOptions @(
     '--as-invoker', '--no-pe', '--replace', '--force', '-f', '--dry-run', '-n',
-    '--strict', '--no-pack'
+    '--strict', '--no-pack', '--fetch', '--no-fetch'
   )
   if ($parsed.Positional.Count -eq 0) {
     Stop-Msoa 'usage: msoa translate <app.exe|package.msix> [options]'
@@ -252,6 +252,7 @@ function Invoke-MsoaTranslate {
         -AsInvoker:(Test-MsoaOption $options '--as-invoker') `
         -ManifestOs:(Get-MsoaOption $options '--manifest-os') `
         -Layer:(Get-MsoaOption $options '--layer') `
+        -NoFetch:(Test-MsoaOption $options '--no-fetch') `
         -Replace:(Test-MsoaOption $options '--replace')
     }
   }
@@ -278,6 +279,7 @@ function Invoke-MsoaTranslateExe {
     [switch]$AsInvoker,
     [string]$ManifestOs = '',
     [string]$Layer = '',
+    [switch]$NoFetch,
     [switch]$Replace
   )
 
@@ -418,6 +420,15 @@ function Invoke-MsoaTranslateExe {
   if ($layerNames.Count -gt 0) {
     $value = Set-MsoaLayer -Path $targetExe -Layers $layerNames
     Write-MsoaOk ('compatibility layer recorded for the copy: {0}' -f $value)
+  }
+
+  # The imports the loader cannot satisfy are the reason an old app dies at
+  # start-up with "the DLL could not be found". A build that is already on this
+  # PC, or one an open-source project publishes, is copied next to the copy;
+  # only what is still missing is reported. --no-fetch keeps this offline.
+  if (-not $NoFetch -and $Analysis.Libraries.Count -gt 0) {
+    $missing = Invoke-MsoaLibraryResolution -Libraries $Analysis.Libraries -Destination $targetDir -DryRun:$DryRun
+    foreach ($name in $missing) { [void]$changes.Add(('missing library: {0}' -f $name)) }
   }
 
   $metadataDocument = @{
@@ -632,7 +643,7 @@ function Invoke-MsoaInstall {
     '--target', '-t', '--output', '-o', '--layer', '--manifest-os'
   ) -FlagOptions @(
     '--as-invoker', '--no-pe', '--replace', '--force', '-f', '--dry-run', '-n',
-    '--strict', '--no-pack'
+    '--strict', '--no-pack', '--desktop', '--no-desktop', '--fetch', '--no-fetch'
   )
   if ($parsed.Positional.Count -eq 0) {
     Stop-Msoa 'usage: msoa install <app.exe|package.msix> [options]'
@@ -643,6 +654,8 @@ function Invoke-MsoaInstall {
   # install is translate, then register the result: same options, one step.
   $translateArguments = @($input)
   foreach ($name in $options.Keys) {
+    # Desktop icons are an install decision; translate has no such option.
+    if ($name -ieq '--desktop' -or $name -ieq '--no-desktop') { continue }
     $value = $options[$name]
     if ($value -is [bool]) {
       if ($value) { $translateArguments += $name }
@@ -689,6 +702,42 @@ function Invoke-MsoaInstall {
     Write-MsoaWarn ('Add-AppxPackage failed: {0}' -f $_.Exception.Message)
     Write-MsoaNote 'developer mode is required to register an unsigned package'
     return 1
+  }
+
+  # Same promise as on macOS: install leaves a launcher on the Desktop that
+  # keeps the app's own icon. It points at the registered executable, and the
+  # link is named after the app so it is obvious it is the MSoA copy.
+  if (-not (Test-MsoaOption $options '--no-desktop')) {
+    try {
+      $installed = Get-AppxPackage -Name $package.Name -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+      $installRoot = $folder
+      if ($installed -and $installed.InstallLocation) { $installRoot = $installed.InstallLocation }
+      $manifestText = [System.IO.File]::ReadAllText((Join-Path $installRoot 'AppxManifest.xml'))
+      $exeRel = ''
+      if ($manifestText -match '<Application[^>]*Executable="([^"]+)"') { $exeRel = $Matches[1] }
+      if (-not $exeRel) { throw 'no executable in the manifest' }
+      $exe = Join-Path $installRoot ($exeRel -replace '/', '\')
+      if (-not (Test-Path -LiteralPath $exe)) { throw ('{0} does not exist' -f $exe) }
+      $desktop = [Environment]::GetFolderPath('Desktop')
+      if (-not $desktop) { throw 'no Desktop folder' }
+      $link = Join-Path $desktop ('{0} (MSoA).lnk' -f $package.Name)
+      $shell = New-Object -ComObject WScript.Shell
+      try {
+        $shortcut = $shell.CreateShortcut($link)
+        $shortcut.TargetPath = $exe
+        $shortcut.WorkingDirectory = $installRoot
+        $shortcut.IconLocation = $exe
+        $shortcut.Save()
+      }
+      finally {
+        try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell) } catch { }
+      }
+      Write-MsoaOk ('desktop icon: {0}' -f $link)
+    }
+    catch {
+      Write-MsoaWarn ('could not create the desktop icon: {0}' -f $_.Exception.Message)
+    }
   }
   return 0
 }

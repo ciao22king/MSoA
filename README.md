@@ -421,7 +421,7 @@ the JSON and the troubleshooting table.
 | `msoa compat <input>` | What it would exactly take to run here — gate, absent frameworks, missing dylibs — plus the command that does it (`--json` for scripts) |
 | `msoa inspect <input>` | Full report: bundles, Mach-O payloads, min OS, SDK, dependencies |
 | `msoa translate <input>` | Produce a translated copy |
-| `msoa install <input>` | **The whole job in one command**: lower the gates, optimise for this Mac, install into `/Applications`, drop the installer (`--keep-source` keeps it) |
+| `msoa install <input>` | **The whole job in one command**: lower the gates, fetch missing frameworks, optimise for this Mac, install into `/Applications`, drop the installer (`--keep-source` keeps it) and put an icon on the Desktop (`--no-desktop` skips it) |
 | `msoa run <input>` | Translate, optimise for this Mac and launch |
 | `msoa convert <input> -e <ext>` | Carry the bytes to another container (`zip`, `iso`, `dmg`, `exe`, `app`) on any host; patches nothing |
 | `msoa update <app\|name>` | Update an app to its newest version this macOS can run (also `msoa App.app --update`) |
@@ -443,6 +443,15 @@ the JSON and the troubleshooting table.
 --format app|dmg|auto  Rebuild the result as .app or .dmg (default: like the input)
 --output, -o <dir>     Where to write the result
 --frameworks <dir>     Extra directory with replacement frameworks/dylibs
+--fetch / --no-fetch   When a third-party framework is missing: use a build
+                       already on this Mac (Homebrew, MacPorts,
+                       MSOA_LIBRARY_PATH), else fetch an open-source release,
+                       adapt it to this macOS and add it to ~/.msoa/frameworks;
+                       if nothing downloads, name the open-source projects to
+                       build from (install does this)
+--desktop / --no-desktop
+                       Put a launcher on the Desktop named "<App> (MSoA).app"
+                       that keeps the app's own icon (install does this)
 --optimize             Thin universal payloads to this Mac's architecture
                        (install and run do this already)
 --no-optimize          Keep universal payloads
@@ -460,14 +469,29 @@ the JSON and the troubleshooting table.
 
 ### One command does everything
 
-`msoa install` is the everyday path. It lowers both launch gates, optimises the
-bundle for this Mac, puts it in `/Applications` (or `~/Applications` when
-`/Applications` is not writable) and removes the installer, in one run:
+`msoa install` is the everyday path. It lowers both launch gates, fetches the
+third-party frameworks the app is missing, optimises the bundle for this Mac,
+puts it in `/Applications` (or `~/Applications` when `/Applications` is not
+writable), removes the installer and leaves an icon on the Desktop, in one run:
 
 ```sh
 msoa install ~/Downloads/SomeApp-12.dmg
 # -> /Applications/SomeApp.app, optimised for this Mac, installer gone
+# -> ~/Desktop/SomeApp (MSoA).app, same icon as the app
 ```
+
+Missing frameworks are satisfied in four steps, cheapest first. The bundle is
+checked first — many packages ship their own — then the Mac itself: Homebrew,
+MacPorts, `--frameworks` and `MSOA_LIBRARY_PATH` are searched for a compatible
+build, which needs no network at all. Only then is the web used: the project's
+GitHub releases first (that is where open-source projects publish ready-made
+builds), then a general search. A library is accepted only when it is the right
+one with a slice for this Mac; its deployment target is lowered to this macOS,
+it is signed ad hoc, put in `~/.msoa/frameworks` and rebound into the app. When
+nothing can be downloaded, `install` says so and names the open-source projects
+that build the library, or calls it vendor-only so you know a replacement app is
+the way forward. `--no-fetch` turns the whole lookup off; `--no-desktop` leaves
+the Desktop untouched.
 
 The individual steps stay available when you want to look before you leap:
 `msoa scan` first, `msoa translate` with `--optimize` and `--replace` by hand,
@@ -773,7 +797,9 @@ Sparkle appcasts, an app's installer — goes through one layer
 - **A conditional cache.** The compatibility table is fetched with
   `If-None-Match`, so a repeated `msoa sysupdate` costs a `304` instead of a
   download, and the last good copy is used when the network is down
-  (`MSOA_CACHE_TTL`, default 300s).
+  (`MSOA_CACHE_TTL`, default 300s). Library searches are cached too, for longer
+  (`MSOA_SEARCH_TTL`, default one day), so the second app that needs the same
+  framework costs no request at all.
 - **Offline mode.** `MSOA_OFFLINE=1` makes every request fail immediately and
   honestly instead of stalling.
 
@@ -883,11 +909,17 @@ Everything the probes return can be overridden for testing through
 `MSOA_HW_GPU`, `MSOA_HW_METAL`, `MSOA_HW_AVX2`, `MSOA_HW_DISK_FREE_KB`
 and `MSOAg_JOBS`.
 
+`MSOA_LIBRARY_PATH` (colon-separated directories) is where the dependency
+lookup looks before it downloads anything; `MSOA_GITHUB_TOKEN` lifts the
+anonymous rate limit on the release search.
+
 ## Framework packs
 
 Some apps link libraries Apple never shipped with your macOS — Sparkle builds
-for newer SDKs, custom dylibs, backported frameworks. MSoA does not download
-anything on its own; you supply the libraries and it wires them in.
+for newer SDKs, custom dylibs, backported frameworks. `msoa install` and `msoa
+translate --fetch` find them: a build already on this Mac, else an open-source
+release, adapted to this macOS. You can still supply your own, and that always
+wins over a download.
 
 ```sh
 mkdir -p ~/.msoa/frameworks
@@ -898,6 +930,10 @@ mkdir -p ~/.msoa/frameworks
 
 msoa translate SomeApp.app --frameworks ~/my-backports
 ```
+
+`MSOA_LIBRARY_PATH` (colon-separated directories) adds your own folders to the
+same search, so a library kept next to your other builds is picked up without a
+download. `--no-fetch` then keeps the run on what is already on this Mac.
 
 Use `msoa scan` first: it lists exactly which libraries are missing.
 

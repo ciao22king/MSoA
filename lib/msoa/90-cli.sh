@@ -26,6 +26,16 @@ Options:
   --format app|dmg|auto  Rebuild the result as .app or .dmg (default: like the input)
   --output, -o <dir>     Where to write the result (default: ~/Applications/MSoA)
   --frameworks <dir>     Extra directory with replacement frameworks/dylibs
+  --fetch / --no-fetch   When a third-party framework is missing: use a build
+                         already on this Mac (Homebrew, MacPorts,
+                         MSOA_LIBRARY_PATH), else fetch an open-source release,
+                         adapt it to this macOS and add it to
+                         ~/.msoa/frameworks; if nothing arrives, name the
+                         open-source projects to build it from
+                         (install does this)
+  --desktop / --no-desktop
+                         Put a launcher on the Desktop named "<App> (MSoA).app"
+                         that keeps the app's own icon (install does this)
   --optimize             Thin universal payloads to this Mac's architecture
                          (install and run do this already)
   --no-optimize          Keep universal payloads
@@ -335,8 +345,9 @@ Commands:
   compat <app|dmg|zip|pkg>   What it would take to run here, and the command
                              that does it (--json for scripts)
   translate <input>          Produce a copy that can launch on this macOS
-  install <input>            One command: translate, optimise for this Mac,
-                             install into /Applications, drop the installer
+  install <input>            One command: translate, fetch missing frameworks,
+                             optimise for this Mac, install into /Applications,
+                             drop the installer and put an icon on the Desktop
   run <input>                Translate, optimise, then launch
   convert <input> -e <ext>   Carry bytes to another container (zip, iso, dmg,
                              exe, app)
@@ -366,6 +377,16 @@ translate options:
   --format app|dmg|auto  Rebuild the result as .app or .dmg (default: like the input)
   --output, -o <dir>     Where to write the result (default: ~/Applications/MSoA)
   --frameworks <dir>     Extra directory with replacement frameworks/dylibs
+  --fetch / --no-fetch   When a third-party framework is missing: use a build
+                         already on this Mac (Homebrew, MacPorts,
+                         MSOA_LIBRARY_PATH), else fetch an open-source release,
+                         adapt it to this macOS and add it to
+                         ~/.msoa/frameworks; if nothing arrives, name the
+                         open-source projects to build it from
+                         (install does this)
+  --desktop / --no-desktop
+                         Put a launcher on the Desktop named "<App> (MSoA).app"
+                         that keeps the app's own icon (install does this)
   --optimize             Thin universal payloads to this Mac's architecture
                          (install and run do this already)
   --no-optimize          Keep universal payloads
@@ -389,6 +410,7 @@ convert options:
 
 Examples:
   msoa install ~/Downloads/SomeApp-12.dmg   # usually the only one you need
+  msoa install SomeApp.dmg --no-desktop     # no icon on the Desktop
   msoa --update "Some App"                  # newest version, translated
   msoa --update "Some App" --check           # is there anything newer?
   msoa "/Applications/Some App.app" --update   # the same thing

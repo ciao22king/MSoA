@@ -222,7 +222,7 @@ check "$st" "strict mode fails on an unresolved dependency"
 
 pack="$work/pack"
 mkdir -p "$pack/Sparkle.framework/Versions/A"
-printf 'stub framework binary\n' >"$pack/Sparkle.framework/Versions/A/Sparkle"
+cp "$app/Contents/MacOS/MyApp" "$pack/Sparkle.framework/Versions/A/Sparkle"
 
 out=$("$MSOA" translate "$app" --output "$work/out2" --frameworks "$pack" 2>&1)
 rc=$?
@@ -234,6 +234,37 @@ check "$p2" "the missing framework is rebound into the bundle"
 
 [ -d "$work/out2/MyApp.app/Contents/Frameworks/Sparkle.framework" ] && p3=1 || p3=0
 check "$p3" "the framework pack is copied into Contents/Frameworks"
+
+grep -q 'install_name_tool -id @rpath/Sparkle.framework/Versions/A/Sparkle' "$MSOA_TEST_LOG" && p4=1 || p4=0
+check "$p4" "a copied framework is pointed at itself, not at its build machine"
+
+# --- a library that is already on this Mac --------------------------------
+
+local_lib="$work/local-libs"
+mkdir -p "$local_lib/Sparkle.framework/Versions/A"
+cp "$app/Contents/MacOS/MyApp" "$local_lib/Sparkle.framework/Versions/A/Sparkle"
+# install drops the installer by default, so it gets a copy of the fixture.
+mkdir -p "$work/auto-src"
+cp -R "$app" "$work/auto-src/MyApp.app"
+
+out=$(HOME="$work/home-local" MSOA_OFFLINE=1 MSOA_LIBRARY_PATH="$local_lib" \
+  "$MSOA" install "$work/auto-src/MyApp.app" --output "$work/inst-local" --no-desktop 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && fl1=1 || fl1=0
+check "$fl1" "install works offline when the library is already on this Mac"
+contains "$out" "found Sparkle.framework on this Mac" && fl2=1 || fl2=0
+check "$fl2" "a library already on this Mac is used without a download"
+[ -d "$work/inst-local/MyApp.app/Contents/Frameworks/Sparkle.framework" ] && fl3=1 || fl3=0
+check "$fl3" "the found library is copied into the bundle"
+
+# --- nothing to download: name the open-source way in ---------------------
+
+mkdir -p "$work/none-src"
+cp -R "$app" "$work/none-src/MyApp.app"
+out=$(HOME="$work/home-none" MSOA_OFFLINE=1 "$MSOA" install "$work/none-src/MyApp.app" \
+  --output "$work/inst-none" --no-desktop 2>&1)
+contains "$out" "vendor-only" && fl4=1 || fl4=0
+check "$fl4" "a vendor-only library is named as such instead of failing silently"
 
 # --- revert ---------------------------------------------------------------
 
@@ -312,6 +343,25 @@ MSOA_TEST_ARCHS="x86_64 arm64" "$MSOA" install "$work/noopt-src/Keep.app" \
 grep -q 'lipo -thin' "$MSOA_TEST_LOG" && io6=0 || io6=1
 check "$io5" "--no-optimize still installs"
 check "$io6" "--no-optimize keeps universal payloads"
+
+# --- desktop icon ---------------------------------------------------------
+mkdir -p "$work/home/Desktop" "$work/desk-src"
+cp -R "$app" "$work/desk-src/DeskApp.app"
+HOME="$work/home" "$MSOA" install "$work/desk-src/DeskApp.app" \
+  --output "$work/desk-out" --no-fetch >/dev/null 2>&1 && dk1=1 || dk1=0
+check "$dk1" "install succeeds and drops the installer"
+[ -L "$work/home/Desktop/DeskApp (MSoA).app" ] && dk2=1 || dk2=0
+check "$dk2" "install puts an icon on the Desktop"
+[ "$(readlink "$work/home/Desktop/DeskApp (MSoA).app" 2>/dev/null)" = "$work/desk-out/DeskApp.app" ] && dk3=1 || dk3=0
+check "$dk3" "the desktop icon points at the installed app"
+
+mkdir -p "$work/desk2-src"
+cp -R "$app" "$work/desk2-src/NoIcon.app"
+HOME="$work/home" "$MSOA" install "$work/desk2-src/NoIcon.app" \
+  --output "$work/desk2-out" --no-desktop --no-fetch >/dev/null 2>&1 && dk4=1 || dk4=0
+check "$dk4" "install succeeds with --no-desktop"
+[ -e "$work/home/Desktop/NoIcon (MSoA).app" ] && dk5=0 || dk5=1
+check "$dk5" "--no-desktop leaves the Desktop alone"
 
 # --- history --------------------------------------------------------------
 

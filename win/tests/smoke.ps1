@@ -432,6 +432,42 @@ $layeredLauncher = Read-MsoaTextFile -Path (Join-Path (Join-Path (Join-Path $wor
 CheckMatch 'the launcher sets __COMPAT_LAYER' '__COMPAT_LAYER=WIN8RTM' $layeredLauncher
 
 # ---------------------------------------------------------------------------
+# missing libraries
+# ---------------------------------------------------------------------------
+
+Write-Section 'missing libraries'
+
+$librarySource = Join-Path $work 'library-source'
+New-Item -ItemType Directory -Path $librarySource -Force | Out-Null
+$probeLibrary = Join-Path $librarySource 'msoa-probe.dll'
+Copy-Item -LiteralPath $exePath -Destination $probeLibrary
+
+$previousLibraryPath = $env:MSOA_LIBRARY_PATH
+$env:MSOA_LIBRARY_PATH = $librarySource
+$libraryOut = Join-Path $work 'library-out'
+New-Item -ItemType Directory -Path $libraryOut -Force | Out-Null
+
+$found = Find-MsoaLibrary -Name 'msoa-probe.dll'
+CheckEqual 'a DLL already on this PC is found' $probeLibrary $found
+Check 'its architecture is accepted' (Test-MsoaLibraryArch -Path $probeLibrary)
+
+$resolved = Resolve-MsoaMissingLibrary -Name 'msoa-probe.dll' -Destination $libraryOut
+Check 'a DLL already on this PC is copied next to the app' ([bool]$resolved -and (Test-Path -LiteralPath (Join-Path $libraryOut 'msoa-probe.dll')))
+
+$env:MSOA_OFFLINE = '1'
+$offlineHint = Get-HostOutput { Show-MsoaLibraryAlternatives -Name 'vendor-only-probe' }
+CheckMatch 'an unresolvable DLL is named as vendor-only' 'vendor-only' $offlineHint
+Remove-Item Env:MSOA_OFFLINE -ErrorAction SilentlyContinue
+
+if ($previousLibraryPath) { $env:MSOA_LIBRARY_PATH = $previousLibraryPath }
+else { Remove-Item Env:MSOA_LIBRARY_PATH -ErrorAction SilentlyContinue }
+
+$noFetch = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'nofetch'), '--no-fetch')
+CheckEqual 'translate accepts --no-fetch' '0' $noFetch.Code $noFetch.Output
+$translateHelp = Invoke-MsoaChild -CliArguments @('help', 'translate')
+CheckMatch 'help covers --no-fetch' '--no-fetch' $translateHelp.Output
+
+# ---------------------------------------------------------------------------
 # translate (msix)
 # ---------------------------------------------------------------------------
 

@@ -346,9 +346,14 @@ msoa_ai_urlencode() {
 
 # msoa_ai_search <query> <out.html> — DuckDuckGo HTML first, lite, then Wikipedia.
 msoa_ai_search() {
-  local q="$1" out="$2" enc
+  local q="$1" out="$2" enc ttl
   enc=$(msoa_ai_urlencode "$q")
-  if msoa_net_get "https://html.duckduckgo.com/html/?q=$enc" "$out"; then
+  # A search answer for a library name does not change from one minute to the
+  # next, so it goes through the shared cache with a longer life than a table:
+  # a repeat lookup, or a second app that needs the same library, costs no
+  # request at all. MSOA_SEARCH_TTL tunes it, 0 turns the cache off.
+  ttl=$(msoa_net_number "${MSOA_SEARCH_TTL:-86400}" 86400)
+  if msoa_net_cached "https://html.duckduckgo.com/html/?q=$enc" "$out" "$ttl"; then
     return 0
   fi
   if msoa_net_get "https://lite.duckduckgo.com/lite/?q=$enc" "$out"; then

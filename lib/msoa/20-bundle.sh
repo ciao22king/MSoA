@@ -60,12 +60,51 @@ msoa_macho_candidates() {
 }
 
 msoa_macho_list() {
-  local f
-  msoa_macho_candidates "$1" | while IFS= read -r f; do
+  local app="${1%/}" f
+  # A large bundle has thousands of candidates. One `file` process per file is
+  # the slowest part of a translation, so ask `file` about a batch at a time
+  # (xargs keeps the order) and keep the per-file fallback for hosts without it.
+  if [ -f "$app" ] || [ -d "$app" ]; then
+    if msoa_have xargs && msoa_have file; then
+      msoa_macho_candidates "$app" | tr '\n' '\0' |
+        xargs -0 -n 128 file 2>/dev/null |
+        sed -n 's/: *Mach-O.*$//p'
+      return 0
+    fi
+  fi
+  msoa_macho_candidates "$app" | while IFS= read -r f; do
     if msoa_is_macho "$f"; then
       printf '%s\n' "$f"
     fi
   done
+}
+
+# msoa_desktop_link <app> — a Desktop icon for an installed app.
+#
+# A symlink to the bundle is enough: Finder resolves it and keeps drawing the
+# app's own icon, so the desktop item looks like the app itself and is named
+# "<App> (MSoA).app" to mark it as the translated copy.
+msoa_desktop_link() {
+  local app desktop label link
+  app=$(msoa_abspath "${1%/}")
+  desktop="$HOME/Desktop"
+  label=$(basename "$app" .app)
+  if [ ! -d "$desktop" ]; then
+    msoa_note "no Desktop folder: skipping the desktop icon"
+    return 0
+  fi
+  link="$desktop/$label (MSoA).app"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then
+    msoa_note "desktop icon kept as it is (something else is already there): $link"
+    return 0
+  fi
+  rm -f "$link" 2>/dev/null || true
+  if ln -s "$app" "$link" 2>/dev/null; then
+    msoa_ok "desktop icon: $link"
+    return 0
+  fi
+  msoa_warn "could not create the desktop icon: $link"
+  return 0
 }
 
 msoa_macho_archs() { # <file>

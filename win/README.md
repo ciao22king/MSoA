@@ -180,7 +180,7 @@ honest "this cannot be fixed here", not a lie that crashes later.
 | `msoa inspect <app>` | Full report: PE header, imports, manifest, package identity |
 | `msoa compat <app>` | The plan, item by item, and the command that does it (`--json` for scripts) |
 | `msoa translate <app>` | Produce a copy Windows accepts on this PC |
-| `msoa install <app>` | Translate, then register the result (packages) |
+| `msoa install <app>` | Translate, register the result (packages) and put a shortcut on the Desktop |
 | `msoa run <app>` | Start it with the compatibility layer it expects, writing nothing |
 | `msoa convert <input> -e <ext>` | Carry the bytes to another container (`zip`, `iso`, `dmg`, `exe`, `app`) on any host; patches nothing |
 | `msoa optimize <path>` | Profile the payload, pick the zip plan with MSoA-0.5B, pack and verify it (`--goal size|speed|balanced`, `--dry-run`, `--pull`) |
@@ -197,6 +197,19 @@ honest "this cannot be fixed here", not a lie that crashes later.
 Options are written `--`-style even on PowerShell, because the command names
 come first and stay the same as the macOS side:
 `msoa translate App.exe --target 19045 --as-invoker`.
+
+`msoa install` leaves a `<App> (MSoA).lnk` shortcut on the Desktop that points at
+the registered executable and keeps the app's own icon; `--no-desktop` skips it,
+the same option name as on macOS.
+
+A missing DLL is handled the same way it is on macOS: `translate` (and so
+`install`) first looks for a copy that is already on this PC — `MSOA_LIBRARY_PATH`
+and the MSoA library folder — then for an open-source build in the project's
+GitHub releases, checks its architecture, and copies it next to the translated
+`.exe`, where the Windows loader looks first. Nothing is installed system-wide.
+When nothing can be found, the DLL is reported and the open-source projects that
+build it are named, or it is called vendor-only so you know a replacement app is
+the way forward. `--no-fetch` turns the lookup off.
 
 Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 `translate`, `net` and `status` → `online`, `hw` → `hardware`, `info` →
@@ -224,6 +237,9 @@ Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 -f, --force               Replace an existing output
 -n, --dry-run             Analyse and report, write nothing
 --strict                  Exit 1 when a check after writing does not hold
+--no-fetch                Do not look for a missing DLL at all; just report it
+                          (default: use a copy already on this PC, else fetch an
+                          open-source build and put it next to the copy)
 --no-pack                 MSIX: leave the unpacked folder, do not call makeappx
 ```
 
@@ -276,7 +292,7 @@ Contents/MacOS/launcher` if the copy lost it.
 | --- | --- |
 | `ready` | Windows accepts it as it is. |
 | `translatable` | The package asks for a newer Windows than this PC has. |
-| `missing-dependencies` | A DLL the loader needs is not installed; no gate can fix that. |
+| `missing-dependencies` | A DLL the loader needs is not installed. `translate` can satisfy it: a build already on this PC, or an open-source release, is copied next to the copy. |
 | `blocked` | No code for this CPU (an arm64 binary on x64, say). Nothing can fix that. |
 | `no-declared-gate` | An unpackaged `.exe`: it decides at runtime, so the layer is the answer. |
 | `unreadable` | Not a Windows executable or package MSoA can read. |
@@ -473,6 +489,8 @@ development:
 | --- | --- |
 | `MSOA_LAYER_STORE` | use a JSON file instead of `HKCU` for layers |
 | `MSOA_SYSTEM32` | the directory the DLL check searches |
+| `MSOA_LIBRARY_PATH` | `;`-separated folders searched for a missing DLL before anything is downloaded |
+| `MSOA_LIBRARY_PACK` | where a found or fetched DLL is kept (default: `<state>\frameworks`) |
 | `MSOA_DATA` | the directory the build table is read from |
 | `MSOA_OS_VERSION`, `MSOA_OS_BUILD`, `MSOA_OS_PRODUCT`, `MSOA_OS_RELEASE` | pretend to be another Windows build |
 | `MSOA_ARCH` | pretend to be another CPU architecture |
@@ -484,7 +502,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-302 checks, and they run on Windows, Linux and macOS. The suite builds its own
+308 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the

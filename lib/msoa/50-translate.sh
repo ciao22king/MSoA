@@ -28,6 +28,8 @@ MSOAg_OPT_KEEP_SOURCE=0
 MSOAg_OPT_OPTIMIZE=0
 MSOAg_OPT_NO_OPTIMIZE=0
 MSOAg_OPT_JOBS=""
+MSOAg_OPT_DESKTOP=""
+MSOAg_OPT_FETCH=""
 MSOAg_COMMAND="translate"
 MSOAg_INPUT=""
 MSOAg_JOBS=""
@@ -55,6 +57,8 @@ msoa_parse_translate_opts() {
   MSOAg_OPT_OPTIMIZE=0
   MSOAg_OPT_NO_OPTIMIZE=0
   MSOAg_OPT_JOBS=""
+  MSOAg_OPT_DESKTOP=""
+  MSOAg_OPT_FETCH=""
   MSOAg_INPUT=""
 
   while [ $# -gt 0 ]; do
@@ -100,6 +104,10 @@ msoa_parse_translate_opts() {
         MSOAg_OPT_KEEP_SOURCE=1
         MSOAg_OPT_REPLACE=0
         ;;
+      --desktop) MSOAg_OPT_DESKTOP=1 ;;
+      --no-desktop) MSOAg_OPT_DESKTOP=-1 ;;
+      --fetch) MSOAg_OPT_FETCH=1 ;;
+      --no-fetch) MSOAg_OPT_FETCH=-1 ;;
       --force | -f) MSOAg_OPT_FORCE=1 ;;
       --dry-run | -n) MSOAg_OPT_DRY=1 ;;
       --no-sign) MSOAg_OPT_SIGN=0 ;;
@@ -248,6 +256,338 @@ msoa_repair_deps() { # <app>
     done < <(msoa_macho_deps "$macho")
   done < <(msoa_macho_list "$app")
   MSOAg_UNRESOLVED="${MSOAg_UNRESOLVED%$'\n'}"
+  return 0
+}
+
+# msoa_dep_name <dep> — "Sparkle.framework" or "libfoo.dylib".
+msoa_dep_name() {
+  case "$1" in
+    *.framework/*) printf '%s\n' "$(printf '%s' "$1" | sed 's#.*/\([^/]*\.framework\)/.*#\1#')" ;;
+    *) basename "$1" ;;
+  esac
+}
+
+# msoa_dep_in_bundle <app> <dep> — the bundle already carries this library.
+# Some packages ship their own frameworks, so a missing absolute path is a
+# rebinding problem, not something to download.
+msoa_dep_in_bundle() {
+  local name
+  name=$(msoa_dep_name "$2")
+  [ -n "$name" ] || return 1
+  [ -n "$(find "${1%/}" \( -type d -name "$name" -o -type f -name "$name" \) 2>/dev/null | head -n 1)" ]
+}
+
+# ---------------------------------------------------------------------------
+# satisfying missing dependencies
+# ---------------------------------------------------------------------------
+
+# msoa_fetch_roots <out> — directories a build may already be in.
+#
+# Homebrew, MacPorts, a folder passed with --frameworks and MSOA_LIBRARY_PATH
+# all keep real libraries, so an open-source build the user already installed
+# is the fastest answer and needs no network at all. The Homebrew prefix is
+# asked once per run: `brew --prefix` is slow and this is only reached when a
+# library is actually missing.
+msoa_fetch_roots() {
+  local out="$1" prefix
+  [ -n "$out" ] || return 1
+  : >"$out" 2>/dev/null || return 1
+  if [ -n "${MSOAg_OPT_FW:-}" ]; then
+    printf '%s\n' "$MSOAg_OPT_FW" >>"$out"
+  fi
+  if [ -n "${MSOA_LIBRARY_PATH:-}" ]; then
+    printf '%s\n' "$MSOA_LIBRARY_PATH" | tr ':' '\n' >>"$out"
+  fi
+  if [ -z "${MSOAg_BREW_PREFIX:-}" ]; then
+    MSOAg_BREW_PREFIX="none"
+    if msoa_have brew; then
+      prefix=$(brew --prefix 2>/dev/null) || prefix=""
+      if [ -n "$prefix" ]; then
+        MSOAg_BREW_PREFIX="$prefix/opt"
+      fi
+    fi
+  fi
+  if [ "$MSOAg_BREW_PREFIX" != "none" ]; then
+    printf '%s\n' "$MSOAg_BREW_PREFIX" >>"$out"
+  fi
+  printf '%s\n' /opt/homebrew/opt /usr/local/opt /opt/local/lib /usr/local/lib >>"$out"
+  return 0
+}
+
+# msoa_fetch_is_arch <path> <arch> — carries a slice for this Mac.
+msoa_fetch_is_arch() {
+  local path="$1" arch="$2" f
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if msoa_macho_supports_arch "$f" "$arch"; then
+      return 0
+    fi
+  done <<EOF
+$(msoa_macho_list "$path")
+EOF
+  return 1
+}
+
+# msoa_fetch_pack <candidate> <name> <pack> — copy a real build into the pack.
+# A fetched or found library gets the same treatment as a downloaded one: its
+# deployment target is lowered to this macOS and it is signed ad hoc, so the
+# regular repair step picks it up like a library the user supplied.
+msoa_fetch_pack() {
+  local cand="$1" name="$2" pack="$3" host fw target f
+  [ -n "$cand" ] || return 1
+  if [ ! -d "$cand" ] && [ ! -f "$cand" ]; then
+    return 1
+  fi
+  host=$(msoa_os_version)
+  mkdir -p "$pack" 2>/dev/null || return 1
+  case "$cand" in
+    *.framework | *.framework/*)
+      fw=$(printf '%s' "$cand" | sed 's#\(.*\.framework\).*#\1#')
+      rm -rf "$pack/$name" 2>/dev/null || true
+      ditto "$fw" "$pack/$name" >/dev/null 2>&1 || return 1
+      target="$pack/$name"
+      ;;
+    *)
+      ditto "$cand" "$pack/$(basename "$cand")" >/dev/null 2>&1 || return 1
+      target="$pack/$(basename "$cand")"
+      ;;
+  esac
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if msoa_have perl && [ -r "$MSOAg_LIB/macho-minos.pl" ]; then
+      perl "$MSOAg_LIB/macho-minos.pl" "$f" "$host" >/dev/null 2>&1 || true
+    fi
+    if [ "$MSOAg_OPT_SIGN" = "1" ] && msoa_have codesign; then
+      codesign --force --sign - "$f" >/dev/null 2>&1 || true
+    fi
+  done <<EOF
+$(msoa_macho_list "$target")
+EOF
+  return 0
+}
+
+# msoa_fetch_local <name> <arch> <pack> — a compatible build already on disk.
+msoa_fetch_local() {
+  local name="$1" arch="$2" pack="$3" tmp root found
+  [ -n "$name" ] || return 1
+  tmp=$(msoa_tmpdir)
+  msoa_fetch_roots "$tmp/roots" || return 1
+  while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    [ -d "$root" ] || continue
+    found=$(find "$root" -maxdepth 3 -name "$name" \( -type f -o -type d \) 2>/dev/null | head -n 1)
+    [ -n "$found" ] || continue
+    msoa_fetch_is_arch "$found" "$arch" || continue
+    if msoa_fetch_pack "$found" "$name" "$pack"; then
+      return 0
+    fi
+  done <"$tmp/roots"
+  return 1
+}
+
+# msoa_fetch_github <name> <urls> <repos> — release assets to try, first.
+#
+# Open-source projects publish ready-made builds as GitHub release assets, so
+# those are tried before a general web search. The repositories that were found
+# are written as "owner/project<TAB>page" so a project that only ships sources
+# can still be offered as the open-source way in.
+msoa_fetch_github() {
+  local name="$1" urls="$2" repos="$3" tmp stem json
+  [ -n "$name" ] || return 1
+  [ -n "$urls" ] || return 1
+  msoa_net_offline && return 0
+  : >"$repos" 2>/dev/null || repos=/dev/null
+  stem="${name%.dylib}"
+  stem="${stem%.framework}"
+  [ -n "$stem" ] || return 1
+  tmp=$(msoa_tmpdir)
+  json="$tmp/repos.json"
+  msoa_net_get "https://api.github.com/search/repositories?q=$(msoa_ai_urlencode "$stem")+in:name&sort=stars&per_page=3" "$json" || return 0
+  perl -0777 -ne 'while (/"full_name"\s*:\s*"([^"]+)".*?"html_url"\s*:\s*"([^"]+)"/gs) { print "$1\t$2\n" }' "$json" >"$repos" 2>/dev/null || true
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    json="$tmp/release.json"
+    msoa_net_get "https://api.github.com/repos/$repo/releases/latest" "$json" || continue
+    perl -0777 -ne 'while (/"browser_download_url"\s*:\s*"([^"]+)"/g) { print "$1\n" }' "$json" 2>/dev/null >>"$urls"
+  done <<EOF
+$(cut -f1 "$repos" 2>/dev/null)
+EOF
+  return 0
+}
+
+# msoa_fetch_alternatives <name> <repos> — how to get an open-source build.
+#
+# When nothing can be downloaded, the project itself is the way in: its source
+# builds the same library, and the result is dropped into ~/.msoa/frameworks
+# exactly like a downloaded one.
+msoa_fetch_alternatives() {
+  local name="$1" repos="${2:-}" shown=0 line
+  [ -n "$name" ] || return 1
+  if [ -r "$repos" ] && [ -s "$repos" ]; then
+    msoa_note "open-source projects that build $name:"
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      msoa_note "  $(printf '%s' "$line" | tr '\t' ' ')"
+      shown=$((shown + 1))
+      if [ "$shown" -ge 3 ]; then
+        break
+      fi
+    done <"$repos"
+    if [ "$shown" -gt 0 ]; then
+      msoa_note "build one and drop the result in $HOME/.msoa/frameworks (or pass --frameworks DIR)"
+    fi
+    return 0
+  fi
+  msoa_note "$name looks vendor-only: ask the vendor for a build, or use an open-source app that does the same job"
+  return 0
+}
+
+# msoa_fetch_dep <dep> [app] — find a compatible build and add it to the pack.
+#
+# The order is the cheap one first: the bundle itself, a build already on this
+# Mac (Homebrew, MacPorts, --frameworks, MSOA_LIBRARY_PATH), the project's
+# GitHub releases, then a general web search. Only https downloads with a
+# library/archive extension are considered; every binary is checked for this
+# Mac's architecture, its deployment target is lowered to this macOS and it is
+# signed ad hoc before it is put in ~/.msoa/frameworks, so the regular repair
+# step picks it up like a library the user supplied. When nothing arrives, the
+# project itself is offered as the open-source alternative.
+msoa_fetch_dep() {
+  local dep="$1" app="${2:-}" name base host arch tmp pack url dl x cand fw target macho
+  name=$(msoa_dep_name "$dep")
+  [ -n "$name" ] || return 1
+  base=$(basename "$dep")
+  host=$(msoa_os_version)
+  arch=$(msoa_host_arch)
+  pack="$HOME/.msoa/frameworks"
+  tmp=$(msoa_tmpdir)
+  x="$tmp/unpacked"
+
+  if [ -n "$app" ] && msoa_dep_in_bundle "$app" "$dep"; then
+    msoa_note "$base is already inside the bundle"
+    return 1
+  fi
+
+  # Cheapest first: a compatible build that is already on this Mac.
+  msoa_note "looking for $name on this Mac"
+  if msoa_fetch_local "$name" "$arch" "$pack"; then
+    msoa_ok "found $name on this Mac; nothing was downloaded"
+    return 0
+  fi
+
+  : >"$tmp/urls"
+  msoa_note "looking for $name in open-source releases"
+  msoa_fetch_github "$name" "$tmp/urls" "$tmp/github-repos"
+
+  type msoa_ai_search >/dev/null 2>&1 || {
+    msoa_warn "no compatible build of $base was found"
+    msoa_fetch_alternatives "$name" "$tmp/github-repos"
+    return 1
+  }
+  type msoa_ai_parse_results >/dev/null 2>&1 || return 1
+
+  if ! msoa_net_offline; then
+    msoa_note "looking up $base online"
+    if msoa_ai_search "download $name macOS $arch binary" "$tmp/search.html"; then
+      msoa_ai_parse_results "$tmp/search.html" | cut -f2 >>"$tmp/urls"
+    else
+      msoa_warn "no search answer for $base (${MSOAg_NET_ERROR:-offline})"
+    fi
+  fi
+
+  while IFS= read -r url; do
+    [ -n "$url" ] || continue
+    case "$url" in https://*) ;; *) continue ;; esac
+    case "$url" in
+      *.dylib | *.zip | *.ZIP | *.tar.gz | *.tgz | *.tar.xz | *.tar.bz2) ;;
+      *) continue ;;
+    esac
+    dl="$tmp/$(basename "${url%%\?*}")"
+    msoa_note "trying $url"
+    msoa_net_get "$url" "$dl" || continue
+    [ -s "$dl" ] || continue
+    rm -rf "$x"
+    mkdir -p "$x" 2>/dev/null || continue
+    case "$url" in
+      *.dylib) cp "$dl" "$x/$base" 2>/dev/null || continue ;;
+      *.zip | *.ZIP)
+        ditto -x -k "$dl" "$x" >/dev/null 2>&1 ||
+          unzip -q -o "$dl" -d "$x" >/dev/null 2>&1 || continue
+        ;;
+      *.tar.gz | *.tgz) tar -xzf "$dl" -C "$x" >/dev/null 2>&1 || continue ;;
+      *.tar.xz) tar -xJf "$dl" -C "$x" >/dev/null 2>&1 || continue ;;
+      *.tar.bz2) tar -xjf "$dl" -C "$x" >/dev/null 2>&1 || continue ;;
+    esac
+    cand=""
+    if [ -d "$x" ]; then
+      cand=$(find "$x" -type d -name "$name" 2>/dev/null | head -n 1)
+      [ -n "$cand" ] || cand=$(find "$x" -type f -name "$base" 2>/dev/null | head -n 1)
+    fi
+    [ -n "$cand" ] || continue
+    # One binary with a slice for this Mac is enough to know the download is
+    # the library and not a random file with the right name.
+    macho=$(msoa_macho_list "$cand" | while IFS= read -r f; do
+      msoa_macho_supports_arch "$f" "$arch" && {
+        printf '%s\n' "$f"
+        break
+      }
+    done)
+    [ -n "$macho" ] || continue
+
+    mkdir -p "$pack" 2>/dev/null || continue
+    case "$cand" in
+      *.framework | *.framework/*)
+        fw=$(printf '%s' "$cand" | sed 's#\(.*\.framework\).*#\1#')
+        rm -rf "$pack/$name" 2>/dev/null || true
+        ditto "$fw" "$pack/$name" >/dev/null 2>&1 || continue
+        target="$pack/$name"
+        ;;
+      *)
+        ditto "$macho" "$pack/$base" >/dev/null 2>&1 || continue
+        target="$pack/$base"
+        ;;
+    esac
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      if msoa_have perl && [ -r "$MSOAg_LIB/macho-minos.pl" ]; then
+        perl "$MSOAg_LIB/macho-minos.pl" "$f" "$host" >/dev/null 2>&1 || true
+      fi
+      if [ "$MSOAg_OPT_SIGN" = "1" ] && msoa_have codesign; then
+        codesign --force --sign - "$f" >/dev/null 2>&1 || true
+      fi
+    done <<EOF
+$(msoa_macho_list "$target")
+EOF
+    msoa_ok "fetched $name into $pack"
+    return 0
+  done <"$tmp/urls"
+  msoa_warn "no compatible build of $base was found online"
+  msoa_fetch_alternatives "$name" "$tmp/github-repos"
+  return 1
+}
+
+# msoa_fix_bundled_frameworks <app> — point copied libraries at themselves.
+# A pack build usually carries its build machine's install name; dyld would
+# then look outside the bundle. Rewriting the id to @rpath makes the copy
+# self-contained, which is what apps fail on after a naive copy.
+msoa_fix_bundled_frameworks() {
+  local app="${1%/}" dir f id changed=0
+  dir="$app/Contents/Frameworks"
+  [ -d "$dir" ] || return 0
+  msoa_have install_name_tool || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    id="@rpath/${f#"$dir"/}"
+    if install_name_tool -id "$id" "$f" 2>/dev/null; then
+      changed=$((changed + 1))
+      if [ "$MSOAg_OPT_SIGN" = "1" ] && msoa_have codesign; then
+        codesign --force --sign - "$f" >/dev/null 2>&1 || true
+      fi
+    fi
+  done <<EOF
+$(msoa_macho_list "$dir")
+EOF
+  [ "$changed" -gt 0 ] && msoa_ok "fixed the install name of $changed bundled librar(ies)"
   return 0
 }
 
@@ -410,6 +750,7 @@ msoa_register_app() {
 msoa_translate() {
   local input="$1" host target app outdir format base work
   local dest_app final_out volname verdict can_replace=0
+  local dep depsfile fetched tried
 
   msoa_require_macos
   host=$(msoa_os_version)
@@ -544,6 +885,33 @@ msoa_translate() {
 
   msoa_step "[5/8] repairing native dependencies"
   msoa_repair_deps "$dest_app"
+
+  # Install does the whole job: when a third-party library is missing, look for
+  # a compatible build online, adapt it to this Mac and try the repair again.
+  # A build that is already on this Mac is found offline too: only the web
+  # stages of the fetch need a network.
+  if [ -n "$MSOAg_UNRESOLVED" ] && [ "$MSOAg_OPT_FETCH" = "1" ]; then
+    msoa_step "[5b/8] resolving missing dependencies"
+    depsfile=$(msoa_tmpdir)/deps
+    printf '%s\n' "$MSOAg_UNRESOLVED" | sed 's/  <-  .*//' | sort -u >"$depsfile"
+    fetched=0
+    tried=0
+    while IFS= read -r dep; do
+      [ -n "$dep" ] || continue
+      tried=$((tried + 1))
+      if msoa_fetch_dep "$dep" "$dest_app"; then
+        fetched=$((fetched + 1))
+      fi
+    done <"$depsfile"
+    if [ "$fetched" -gt 0 ]; then
+      msoa_note "$fetched of $tried fetched: rebinding what arrived"
+      msoa_repair_deps "$dest_app"
+    fi
+  fi
+  if [ "$MSOAg_REPAIRED" -gt 0 ]; then
+    msoa_fix_bundled_frameworks "$dest_app"
+  fi
+
   if [ -n "$MSOAg_UNRESOLVED" ]; then
     msoa_warn "dependencies still missing ($(printf '%s' "$MSOAg_UNRESOLVED" | grep -c .)):"
     printf '%s' "$MSOAg_UNRESOLVED" | while IFS= read -r line; do
@@ -665,6 +1033,9 @@ msoa_cmd_install() {
   msoa_parse_translate_opts "$@"
   msoa_require_macos
   MSOAg_COMMAND="install"
+  # One command does everything: it fetches missing libraries and leaves a
+  # desktop icon, unless the user opts out.
+  [ -n "$MSOAg_OPT_FETCH" ] || MSOAg_OPT_FETCH=1
   if [ "$MSOAg_OPT_FORMAT" = "dmg" ]; then
     msoa_note "install always places an .app; ignoring --format dmg"
   fi
@@ -685,6 +1056,9 @@ msoa_cmd_install() {
     return 0
   fi
   msoa_note "installed at: $MSOAg_LAST_OUTPUT"
+  if [ "$MSOAg_OPT_DESKTOP" != "-1" ]; then
+    msoa_desktop_link "$MSOAg_LAST_OUTPUT"
+  fi
   [ "$MSOAg_OPT_OPTIMIZE" = "1" ] || msoa_note "optimisation skipped (--no-optimize)"
   if [ "$MSOAg_OPT_KEEP_SOURCE" = "1" ]; then
     msoa_note "installer kept: $MSOAg_INPUT"

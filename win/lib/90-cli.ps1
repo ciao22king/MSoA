@@ -112,6 +112,9 @@ Options:
   --dry-run, -n             Analyse and report, write nothing
   --strict                  Exit 1 when a check after writing does not hold
   --no-pack                 MSIX: leave the unpacked folder, do not call makeappx
+  --no-fetch                Do not look for a missing DLL at all; report it
+                            (default: use a copy already on this PC, or fetch
+                            an open-source build and put it next to the copy)
 
 A translated .exe lands in its own folder with four files:
 
@@ -349,7 +352,8 @@ Commands:
   translate <app>           Produce a copy Windows accepts on this PC
   convert <input> -e <ext>  Carry bytes to another container (zip, iso, dmg,
                             exe, app) on any host; patches nothing
-  install <app>             Translate, then register the result (MSIX)
+  install <app>             Translate, register the result (MSIX) and put an
+                            icon on the Desktop
   run <app>                 Start it with the compatibility layer it expects
   layer <app> --layer N     Record a per-user compatibility layer (HKCU)
   unlayer <app>             Remove it again (--all removes every entry)
@@ -374,6 +378,11 @@ translate options:
   --force, -f               Replace an existing output
   --dry-run, -n             Show what would happen, write nothing
   --strict                  Exit 1 when a check after writing does not hold
+  --fetch / --no-fetch      When a DLL is missing, use a copy already on this
+                            PC or fetch an open-source build and put it next
+                            to the copy (--no-fetch keeps the whole run offline)
+  --desktop / --no-desktop  Put a shortcut named "<App> (MSoA).lnk" on the
+                            Desktop, using the app's own icon (install only)
 
 convert options:
   -e, --to, --ext, --format <ext>  Target container: zip, iso, dmg, exe, app
