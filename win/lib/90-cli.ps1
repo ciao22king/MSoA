@@ -51,8 +51,8 @@ https://huggingface.co/datasets/Ciao22/MSoA-bench
 
 MSoA-0.5B, the optimiser. It reads what you asked for instead of a flag:
 
-  msoa ottimizza build\                 "make this smaller"
-  msoa "comprimi questa cartella"       the same thing, in a sentence
+  msoa optimize build\                  "make this smaller"
+  msoa "compress this folder"           the same thing, in a sentence
   msoa optimize build\ --goal speed     "make this faster to unpack"
 
 It profiles the payload (size, files, how compressible it is, cores), asks its
@@ -79,7 +79,7 @@ Training it needs python3 and the measurement tree, which this port does not
 ship: here the trained model is downloaded, not fitted.
 
   msoa optimize build\ --dry-run
-  msoa ottimizza \"downloads\" --goal speed
+  msoa "compress this folder" --goal speed
 '@
       return 0
     }
@@ -790,7 +790,7 @@ function Invoke-MsoaMain {
       $command = 'compat'
     }
     elseif (Test-MsoaAiRequest -Text ($command + ' ' + ($rest -join ' '))) {
-      # "msoa comprimi questa cartella": the verb is in the sentence, not in
+      # "msoa compress this folder": the verb is in the sentence, not in
       # front of it, so the optimiser takes the whole command line.
       $rest = @($Arguments)
       $command = 'ai'

@@ -15,10 +15,30 @@ configs:
         path: results-windows.jsonl
 ---
 
-# MSoA-bench
+<div align="center">
 
-What [`Ciao22/MSoA-0.5B`](https://huggingface.co/Ciao22/MSoA-0.5B) actually earns
-when it packs something, measured rather than asserted.
+<h1>MSoA-bench</h1>
+
+<p><b>What <a href="https://huggingface.co/Ciao22/MSoA-0.5B">MSoA-0.5B</a> actually earns when it packs something —<br/>measured, not asserted.</b></p>
+
+<p>
+  <a href="https://huggingface.co/Ciao22/MSoA-0.5B"><img alt="Model" src="https://img.shields.io/badge/model-MSoA--0.5B-8957e5"></a>
+  <a href="https://github.com/ciao22king/MSoA"><img alt="Source on GitHub" src="https://img.shields.io/badge/source-GitHub-181717?logo=github&amp;logoColor=white"></a>
+  <img alt="Cases" src="https://img.shields.io/badge/cases-12-blue">
+  <img alt="Plans measured" src="https://img.shields.io/badge/plans%20measured-5-success">
+  <img alt="Builds" src="https://img.shields.io/badge/builds-macOS%20%2B%20Windows-orange">
+  <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue">
+</p>
+
+<p>
+  <a href="#results">Results</a> ·
+  <a href="#the-twelve-payloads">Payloads</a> ·
+  <a href="#reproducing">Reproduce</a> ·
+  <a href="https://huggingface.co/Ciao22/MSoA-0.5B">Model</a> ·
+  <a href="https://github.com/ciao22king/MSoA">Source</a>
+</p>
+
+</div>
 
 The optimiser picks a zip plan — `0 store`, `1/6/9 deflate`, `9 bzip2` — from a
 profile of the payload and one objective (`size`, `speed`, `balanced`).
@@ -125,7 +145,8 @@ bytes each wrote, the milliseconds measured and the regret. Payloads are not
 shipped: they are generated, and the digest is enough to prove a rerun produced
 the same bytes.
 
-## Limits
+<details>
+<summary><b>Limits</b></summary>
 
 - Timings are one pass on one machine. The byte columns are stable; the speed
   term moves with load, which is why `bytes` and `regret` differ slightly
@@ -134,6 +155,8 @@ the same bytes.
   it runs in seconds, in the test suite, on every change.
 - The payloads are synthetic. A real `.app` is a different distribution, and the
   benchmark does not claim otherwise.
+
+</details>
 
 ## Licence
 

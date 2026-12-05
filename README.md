@@ -1,19 +1,31 @@
-[![Apache License 2.0](https://img.shields.io/badge/Apache%20License%202.0-FFFFFF?logo=apache&logoColor=D22128)](#)
-[![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0)](#)
-[![macOS 10.13+](https://img.shields.io/badge/macOS-10.13%2B-4B4B4B?logo=apple&logoColor=white)](#)
-[![Windows XP+](https://img.shields.io/badge/Windows-XP%2B-0078D4?logo=windows&logoColor=F1F1F1)](#windows-xp-and-later)
-[![Bash 3.2](https://img.shields.io/badge/bash-3.2-4EAA25?logo=gnubash&logoColor=white)](#)
-[![PowerShell 2.0+](https://img.shields.io/badge/PowerShell-2.0%2B-5391FE?logo=powershell&logoColor=white)](#windows-xp-and-later)
-[![No dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)](#)
-[![No root](https://img.shields.io/badge/root-not%20required-success)](#)
-[![CLI](https://img.shields.io/badge/interface-command%20line-blue)](#)
-[![No VM](https://img.shields.io/badge/virtual%20machine-not%20required-lightgrey)](#)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?logo=github&logoColor=white)](#)
+<div align="center">
 
-# MSoA — More Support of Apps
+  <a href="#"><img alt="Apache License 2.0" src="https://img.shields.io/badge/Apache%20License%202.0-FFFFFF?logo=apache&logoColor=D22128"></a>
+  <a href="#"><img alt="macOS" src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=F0F0F0"></a>
+  <a href="#"><img alt="macOS 10.13+" src="https://img.shields.io/badge/macOS-10.13%2B-4B4B4B?logo=apple&logoColor=white"></a>
+  <a href="#windows-xp-and-later"><img alt="Windows XP+" src="https://img.shields.io/badge/Windows-XP%2B-0078D4?logo=windows&logoColor=F1F1F1"></a>
+  <a href="#"><img alt="Bash 3.2" src="https://img.shields.io/badge/bash-3.2-4EAA25?logo=gnubash&logoColor=white"></a>
+  <a href="#windows-xp-and-later"><img alt="PowerShell 2.0+" src="https://img.shields.io/badge/PowerShell-2.0%2B-5391FE?logo=powershell&logoColor=white"></a>
+  <a href="#"><img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-brightgreen"></a>
+  <a href="#"><img alt="No root" src="https://img.shields.io/badge/root-not%20required-success"></a>
+  <a href="#"><img alt="CLI" src="https://img.shields.io/badge/interface-command%20line-blue"></a>
+  <a href="#"><img alt="No VM" src="https://img.shields.io/badge/virtual%20machine-not%20required-lightgrey"></a>
+  <a href="#"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen?logo=github&logoColor=white"></a>
 
-**Run an app that was built for a newer macOS — or a newer Windows — on the
-system you actually have.**
+<h1>MSoA — More Support of Apps</h1>
+
+<p><b>Run an app built for a newer macOS — or a newer Windows — on the system you actually have.</b></p>
+
+<p>
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#windows-xp-and-later">Windows</a> ·
+  <a href="#msoa-05b--the-optimiser">Optimiser</a> ·
+  <a href="https://huggingface.co/Ciao22/MSoA-0.5B">Model</a> ·
+  <a href="https://huggingface.co/datasets/Ciao22/MSoA-bench">Benchmark results</a>
+</p>
+
+</div>
 
 MSoA is a command line tool for macOS and Windows. Point it at a `.app`, `.dmg`,
 `.zip`, `.pkg`, `.exe` or `.msix`, and it produces a copy of the app that can
@@ -31,6 +43,16 @@ compatibility layer Windows already ships instead of an edit to the file. The
 Windows commands are in [Windows XP and later](#windows-xp-and-later).
 
 No virtual machine, no kernel extensions, no sudo, no administrator.
+
+## At a glance
+
+|  |  |
+| --- | --- |
+| **What it does** | takes a `.app`, `.dmg`, `.pkg`, `.exe` or `.msix` and makes a copy that launches on *your* macOS or Windows |
+| **How** | reads the real requirement, lifts the version gate, rebinds libraries you supply, re-signs, re-packs |
+| **Runs on** | macOS 10.13+ (bash 3.2) and Windows XP+ (PowerShell 2.0) |
+| **Needs** | nothing: no Python, no dependencies, no root, no administrator, no VM |
+| **Also ships** | MSoA-0.5B, a 785-parameter optimiser that picks the zip plan (see [the model](https://huggingface.co/Ciao22/MSoA-0.5B) and [its measured results](https://huggingface.co/datasets/Ciao22/MSoA-bench)) |
 
 ## Why MSoA in one line
 
@@ -341,8 +363,8 @@ macOS build:
 
 ```powershell
 msoa optimize C:\Build\dist
-msoa ottimizza "Downloads" --goal speed
-msoa "comprimi questa cartella" C:\Build\dist
+msoa optimize "Downloads" --goal speed
+msoa "compress this folder" C:\Build\dist
 msoa ai --pull                       # download the weights from Hugging Face
 ```
 
@@ -479,16 +501,16 @@ on Hugging Face. `tools/publish-hf.sh` republishes them from this tree.
 want, in a command or in a sentence:
 
 ```sh
-msoa ottimizza build/
-msoa "comprimi al massimo questa cartella"
+msoa optimize build/
+msoa "compress this folder as much as possible"
 msoa optimize ~/Downloads/SomeApp.app --goal speed
 ```
 
-The verb is what activates it: `optimize`, `optimise`, `ai`, `ottimizza`,
-`comprimi`, `alleggerisci`, `snellisci`, `riduci`, `slim`, `shrink`, `velocizza`,
-`speed up` — as a command or anywhere in the sentence. The objective is read from
-the same words: *speed* for `veloce`/`fast`, *size* for `piccolo`/`comprimi`,
-otherwise *balanced*.
+The verb is what activates it: `optimize`, `optimise`, `ai`, `compress`, `slim`,
+`shrink`, `reduce`, `speed up`, `make it smaller` — as a command or anywhere in
+the sentence. The objective is read from the same words: *speed* for `fast`,
+`quick`, `speed up`; *size* for `small`, `smaller`, `compress`, `size`; otherwise
+*balanced*.
 
 Then it does five things:
 

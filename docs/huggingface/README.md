@@ -11,7 +11,38 @@ tags:
   - zero-dependency
 ---
 
-# MSoA-0.5B
+<div align="center">
+
+<h1>MSoA-0.5B</h1>
+
+<p><b>A 785-parameter model that decides how to zip something —<br/>and runs where there is no Python.</b></p>
+
+<p>
+  <a href="https://huggingface.co/datasets/Ciao22/MSoA-bench"><img alt="MSoA-bench: 12 cases, 2 builds" src="https://img.shields.io/badge/MSoA--bench-12%20cases%20%C2%B7%202%20builds-orange"></a>
+  <a href="https://github.com/ciao22king/MSoA"><img alt="Source on GitHub" src="https://img.shields.io/badge/source-GitHub-181717?logo=github&amp;logoColor=white"></a>
+  <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue">
+  <img alt="Parameters" src="https://img.shields.io/badge/parameters-785-8957e5">
+  <img alt="Runtime" src="https://img.shields.io/badge/runtime-awk%20%7C%20PowerShell-success">
+</p>
+
+<p>
+  <a href="#results">Results</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="https://huggingface.co/datasets/Ciao22/MSoA-bench">Benchmark</a> ·
+  <a href="https://github.com/ciao22king/MSoA">Source</a> ·
+  <a href="#limitations">Limits</a>
+</p>
+
+</div>
+
+|  |  |
+| --- | --- |
+| **What it is** | a 30 → 16 → 16 → 1 tanh network: 785 floats in one `student.tsv` |
+| **What it picks** | `store`, `deflate 1`, `deflate 6`, `deflate 9`, `bzip2 9` — one plan per payload and objective |
+| **Runs on** | POSIX `awk` (macOS, Linux) or PowerShell 2.0 (Windows XP+): no Python, no packages, nothing to install |
+| **How good** | 90.7% exact out-of-fold; on payloads it never saw, `size` regret **0.0024** and `speed` **0.2006** ([MSoA-bench](https://huggingface.co/datasets/Ciao22/MSoA-bench)) |
+
+**Repository:** [github.com/ciao22king/MSoA](https://github.com/ciao22king/MSoA) — the runtime that evaluates this model (`awk` on macOS, PowerShell on Windows), the trainer that fitted it and [MSoA-bench](https://huggingface.co/datasets/Ciao22/MSoA-bench) are all in the same tree.
 
 **A compression planner.** It looks at a payload — size, entry count, how much of
 it is text, how well it already compresses — and at an objective (*smaller*,
@@ -152,8 +183,8 @@ Packing with the chosen plan
   verified       unzip -t passed
 ```
 
-It also activates from plain language: `msoa "comprimi questa cartella"`,
-`msoa "ottimizza veloce" ./app`, `msoa "make it smaller" ./dist`.
+It also activates from plain language: `msoa "compress this folder"`,
+`msoa "make it fast" ./app`, `msoa "make it smaller" ./dist`.
 
 ## Inputs and outputs
 
@@ -169,6 +200,9 @@ payload, `store` wins.
 Output: a real-valued score per plan; the strongest score wins. The score is a
 **utility**, not a size prediction, and it is only comparable between plans for
 the same payload.
+
+<details>
+<summary><b>How it was trained, and on what</b></summary>
 
 ## Training data
 
@@ -206,6 +240,8 @@ order); the gradient sign was inverted; the weight decay was divided by Adam's
 `eps` where the gradient was zero, multiplying weights by 100 per step; and the
 sample was the first 64 KiB of each payload, so a half-text/half-random file
 looked compressible.
+
+</details>
 
 ## Files
 

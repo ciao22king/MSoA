@@ -113,8 +113,8 @@ msoa ai <path> [options]
 
 MSoA-0.5B, the optimiser. It reads what you asked for instead of a flag:
 
-  msoa ottimizza build/                 "make this smaller"
-  msoa "comprimi questa cartella"       the same thing, in a sentence
+  msoa optimize build/                  "make this smaller"
+  msoa "compress this folder"           the same thing, in a sentence
   msoa optimize build/ --goal speed     "make this faster to unpack"
 
 It profiles the payload (size, files, how compressible it is, cores), asks its
@@ -343,7 +343,7 @@ Commands:
   bench                      MSoA-bench: score the optimiser's decisions on any host; patches nothing
   optimize <path>            MSoA-0.5B: work out the best compression plan for
                              this payload and the objective you asked for
-                             (also: ai, ottimizza, or just say the sentence)
+                             (also: ai, optimize, or just say the sentence)
   shim <app>                 Stub system libraries this macOS lacks so the app
                              starts (those features then get NULL)
   revert-shim <app>          Put the original library links back
@@ -714,8 +714,8 @@ msoa_main() {
     self-update | selfupdate | --self-update | --selfupdate) msoa_cmd_self_update "$@" ;;
     uninstall) msoa_cmd_uninstall "$@" ;;
     *)
-      # A sentence instead of a command: "msoa ottimizza build/" or
-      # "msoa comprimi questa cartella". MSoA-0.5B takes over from there.
+      # A sentence instead of a command: "msoa optimize build/" or
+      # "msoa compress this folder". MSoA-0.5B takes over from there.
       if msoa_ai_is_request "$cmd $*"; then
         msoa_cmd_ai "$cmd" "$@"
         return $?
