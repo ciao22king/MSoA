@@ -285,5 +285,31 @@ PY
     "a short retrain still learns (${pct:-?}% exact, chance is 20%)"
 fi
 
+# --- the model is downloadable, and a bad download changes nothing --------
+
+mkdir -p "$work/mirror" "$work/empty"
+cp "$root/data/ai/student.tsv" "$work/mirror/student.tsv"
+cp "$root/data/ai/student.tsv" "$work/model.tsv"
+# file:// keeps this honest offline: the same code path as the real URL.
+MSOAg_AI_MODEL="$work/model.tsv" MSOAg_AI_HF="file://$work/mirror" \
+  "$MSOA" ai --pull >/dev/null 2>&1
+check "$(cmp -s "$work/model.tsv" "$work/mirror/student.tsv" && echo 1 || echo 0)" \
+  "ai --pull installs the model from the configured source"
+
+before=$(cksum "$work/model.tsv")
+MSOAg_AI_MODEL="$work/model.tsv" MSOAg_AI_HF="file://$work/empty" \
+  "$MSOA" ai --pull >/dev/null 2>&1
+rc=$?
+check "$([ "$rc" -ne 0 ] && [ "$(cksum "$work/model.tsv")" = "$before" ] && echo 1 || echo 0)" \
+  "ai --pull keeps the current model when the download fails"
+
+# A file that downloads but is not this model is refused, not installed.
+printf 'not a model\n' >"$work/empty/student.tsv"
+MSOAg_AI_MODEL="$work/model.tsv" MSOAg_AI_HF="file://$work/empty" \
+  "$MSOA" ai --pull >/dev/null 2>&1
+rc=$?
+check "$([ "$rc" -ne 0 ] && [ "$(cksum "$work/model.tsv")" = "$before" ] && echo 1 || echo 0)" \
+  "ai --pull refuses a download that is not the student"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = "0" ]

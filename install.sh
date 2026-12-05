@@ -30,6 +30,7 @@ Environment:
   MSOA_REPO    GitHub repository (default: ciao22king/MSoA)
   MSOA_REF     branch or tag (default: main)
   MSOA_TARBALL local tarball to install instead of downloading
+  MSOA_TRAIN   ask | yes | no  train MSoA-0.5B here after install (default: ask)
 
 The download is retried three times with a timeout, so a slow network does not
 leave a half-installed MSoA behind.
@@ -49,6 +50,8 @@ while [ $# -gt 0 ]; do
       MSOA_REF="${1:-main}"
       ;;
     --ref=*) MSOA_REF="${1#*=}" ;;
+    --train) MSOA_TRAIN=yes ;;
+    --no-train) MSOA_TRAIN=no ;;
     -h | --help)
       usage
       exit 0
@@ -151,6 +154,53 @@ fi
 say ""
 say "Installed:"
 "$MSOA_PREFIX/bin/msoa" version || die "installation verification failed"
+
+# MSoA-0.5B. A trained student ships with MSoA and works immediately; training
+# it here re-measures compression on this Mac and refits it, which takes a few
+# minutes and needs python3. Piped installs (`curl ... | bash`) have no terminal,
+# so they are never left hanging on a prompt: they go straight to the trained
+# weights, downloaded from Hugging Face, and fall back to the bundled copy.
+msoa_ai_choice() {
+  case "${MSOA_TRAIN:-ask}" in
+    yes | no) printf '%s\n' "$MSOA_TRAIN" ;;
+    *) printf 'ask\n' ;;
+  esac
+}
+
+choice=$(msoa_ai_choice)
+if [ "$choice" = "ask" ]; then
+  if { : </dev/tty; } 2>/dev/null; then
+    say ""
+    say "MSoA-0.5B — the optimiser"
+    say "  A trained model (785 parameters) ships with MSoA and works now."
+    say "  Training it here re-measures compression on this Mac and refits it:"
+    say "  a few minutes, and it needs python3."
+    printf 'Train it on this Mac now? [y/N] ' >/dev/tty
+    answer=""
+    read -r answer </dev/tty 2>/dev/null || answer=""
+    case "$answer" in
+      y | Y | yes | YES | Yes) choice=yes ;;
+      *) choice=no ;;
+    esac
+  else
+    choice=no
+  fi
+fi
+
+if [ "$choice" = "yes" ]; then
+  say ""
+  say "Training MSoA-0.5B on this Mac"
+  if "$MSOA_PREFIX/bin/msoa" ai --train; then
+    say "Model trained here; it now matches this machine."
+  else
+    err "training failed; using the pre-trained model instead"
+    "$MSOA_PREFIX/bin/msoa" ai --pull || say "  (offline: keeping the bundled model)"
+  fi
+else
+  say ""
+  say "MSoA-0.5B: downloading the trained model from Hugging Face"
+  "$MSOA_PREFIX/bin/msoa" ai --pull || say "  (offline: keeping the bundled model)"
+fi
 
 case ":$PATH:" in
   *":$MSOA_PREFIX/bin:"*) ;;

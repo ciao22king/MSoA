@@ -107,12 +107,14 @@ Options:
   --fetch                     With --learn, also read the top result
   --knowledge, -k             List what has been learned so far
   --train                     Rebuild the dataset and retrain (needs python3)
+  --pull                      Download the trained model from Hugging Face
   --json                      Print the plan record as JSON
 
-The model decision is data/ai/student.tsv, a 233-parameter network trained on
-measured zip runs (msoa ai --train rebuilds it). The 0.5B backbone it was
-distilled from is described in data/ai/msoa-0.5b.json; the weights are not
-shipped, the student is what runs.
+The model decision is data/ai/student.tsv, a 785-parameter network trained on
+measured zip runs (msoa ai --train rebuilds it, msoa ai --pull fetches the
+published one). The 0.5B backbone it was distilled from is described in
+data/ai/msoa-0.5b.json; the weights are not shipped, the student is what runs.
+Model page: https://huggingface.co/Ciao22/MSoA-0.5B
 EOF
     return 0
   fi

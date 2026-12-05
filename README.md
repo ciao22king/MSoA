@@ -154,6 +154,21 @@ curl -fsSL https://raw.githubusercontent.com/ciao22king/MSoA/main/install.sh | b
 The installer picks `/usr/local` when it is writable and falls back to
 `~/.local`, links `msoa` into `<prefix>/bin` and prints a `PATH` hint if needed.
 
+At the end it asks one question — **train MSoA-0.5B on this Mac?** The optimiser
+ships trained (785 parameters, 90.7% held-out accuracy), so *no* is a complete
+answer: the published weights are downloaded from
+[Hugging Face](https://huggingface.co/Ciao22/MSoA-0.5B), and the copy inside the
+installer is kept when there is no network. Answering *y* re-measures
+compression on this machine and refits the student, a few minutes with
+`python3`. Piped installs (`curl ... | bash`) have no terminal, so they never
+stop to ask and never block: they take the trained model.
+
+```sh
+./install.sh --no-train          # skip even the question
+./install.sh --train             # train here, no question
+MSOA_TRAIN=no ./install.sh       # the same, for scripts
+```
+
 On Windows, with the PowerShell that is already there:
 
 ```powershell
@@ -431,8 +446,8 @@ otherwise *balanced*.
 Then it does five things:
 
 1. **Profiles the payload** — kind, bytes, files, the ratio of printable text in a
-   64 KiB sample, and how well that sample already compresses with `gzip -9`.
-   A ratio near 1.0 means the payload is already compressed.
+   16 KiB stratified sample, and how well that sample already compresses with
+   `gzip -9`. A ratio near 1.0 means the payload is already compressed.
 2. **Scores every plan** — store, deflate 1, deflate 6, deflate 9, and bzip2 when
    the local `zip` supports it — with its distilled model, and prints the ranking.
 3. **Runs the winner**, without asking twice.
@@ -503,6 +518,7 @@ the same 4,200 bytes — where "which is best" is decided by measurement noise
 rather than by a rule.
 
 ```sh
+msoa ai --pull           # download the trained model from Hugging Face
 msoa ai --train          # rebuild the dataset from measured runs and retrain
 ```
 

@@ -39,6 +39,58 @@ msoa_ai_model_dims() {
   fi
 }
 
+# Where the pre-trained student is published. A file:// URL or a mirror works
+# here too, which is how the tests exercise the download without a network.
+MSOAg_AI_HF="${MSOAg_AI_HF:-https://huggingface.co/Ciao22/MSoA-0.5B/resolve/main}"
+
+# msoa_ai_pull — replace the local student with the published one.
+#
+# The model is a public file under 20 KiB, so no token, no git and no LFS are
+# involved: one curl, one shape check, one move. On any failure the current
+# model is left exactly as it was, because a broken download must never take the
+# optimiser down with it.
+msoa_ai_pull() {
+  local url tmp
+  url="$MSOAg_AI_HF/student.tsv"
+  msoa_have curl || {
+    msoa_warn "curl is needed to download the model"
+    return 1
+  }
+  tmp="$MSOAg_AI_MODEL.pull.$$"
+  if ! curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 -A "msoa-ai" \
+    "$url" -o "$tmp"; then
+    rm -f "$tmp"
+    msoa_warn "could not download $url"
+    return 1
+  fi
+  # Shape and finiteness, the same two promises tests/ai.sh makes: 30 inputs,
+  # one output, and every number parseable (a nan scores every plan the same).
+  if ! awk -F'\t' '
+      $1 == "DIMS" { seen = 1; if ($2 != 30 || $5 != 1) bad = 1 }
+      $1 ~ /^[WB][0-9]+$/ { if ($NF !~ /^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$/) bad = 1 }
+      END { exit (seen && !bad) ? 0 : 1 }' "$tmp"; then
+    rm -f "$tmp"
+    msoa_warn "$url is not an MSoA-0.5B student; keeping the current model"
+    return 1
+  fi
+  # Back up only what this is about to replace: a fresh install downloading the
+  # same bytes should not leave a .bak behind next to it.
+  if cmp -s "$tmp" "$MSOAg_AI_MODEL" 2>/dev/null; then
+    mv "$tmp" "$MSOAg_AI_MODEL" || {
+      rm -f "$tmp"
+      return 1
+    }
+    msoa_ok "model: $(msoa_ai_model_params) parameters, $(msoa_ai_model_dims) (up to date)"
+    return 0
+  fi
+  cp "$MSOAg_AI_MODEL" "$MSOAg_AI_MODEL.bak" 2>/dev/null || true
+  mv "$tmp" "$MSOAg_AI_MODEL" || {
+    rm -f "$tmp"
+    return 1
+  }
+  msoa_ok "model: $(msoa_ai_model_params) parameters, $(msoa_ai_model_dims) (replaced; previous kept as student.tsv.bak)"
+}
+
 # ---------------------------------------------------------------------------
 # activation: does this sentence ask for an optimisation?
 # ---------------------------------------------------------------------------
@@ -400,7 +452,7 @@ msoa_ai_recipe_note() { # <kind> — what the knowledge base knows about this ki
 
 msoa_cmd_ai() {
   local goal="" dry=0 web=0 learn="" fetch=0 show_knowledge=0 as_json=0
-  local out="" force=0 strip=0 do_train=0 target="" words="" kind=""
+  local out="" force=0 strip=0 do_train=0 do_pull=0 target="" words="" kind=""
   local prof="" ranked="" best_level="" best_method="" best_score=""
   local result="" bytes_before="" bytes_after="" ms="" outfile="" model_ok=1
   local web_notes="" tmp line
@@ -413,6 +465,7 @@ msoa_cmd_ai() {
       --web) web=1; shift ;;
       --fetch) fetch=1; shift ;;
       --train) do_train=1; shift ;;
+      --pull) do_pull=1; shift ;;
       --learn | --research) learn="$2"; shift 2 ;;
       --learn=* | --research=*) learn="${1#*=}"; shift ;;
       -k | --knowledge) show_knowledge=1; shift ;;
@@ -441,6 +494,12 @@ msoa_cmd_ai() {
   # only the record goes to stdout.
   if [ "$as_json" = "1" ]; then
     exec 3>&1 1>&2
+  fi
+
+  if [ "$do_pull" = "1" ]; then
+    msoa_step "Downloading MSoA-0.5B from Hugging Face"
+    msoa_ai_pull || msoa_die "the pre-trained model could not be fetched; the bundled copy still works"
+    return 0
   fi
 
   if [ "$do_train" = "1" ]; then
