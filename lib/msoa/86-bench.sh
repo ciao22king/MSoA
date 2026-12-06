@@ -133,10 +133,12 @@ msoa_bench_digest() {
 }
 
 msoa_bench_digest_file() {
+  # md5 on macOS, openssl md5 everywhere else (it is on macOS too). Both print
+  # the same MD5 hex, which is what the two ports compare.
   if command -v md5 >/dev/null 2>&1; then
     md5 -q "$1" 2>/dev/null || true
-  else
-    md5sum "$1" 2>/dev/null | awk '{ print $1 }'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl md5 "$1" 2>/dev/null | awk '{ print $NF }'
   fi
 }
 
