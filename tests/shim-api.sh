@@ -198,6 +198,9 @@ _OBJC_CLASS_$_SCShareableContent
 _SCStreamCreate
 EOF
 printf '_main\n' >"$stubapp/Contents/MacOS/StubApp.msoa-def"
+# The C runtime is always there: those symbols must never become stubs.
+printf '_printf\tlibSystem\n' >>"$stubapp/Contents/MacOS/StubApp.msoa-undef"
+printf '_memcpy\tlibSystem\n' >>"$stubapp/Contents/MacOS/StubApp.msoa-undef"
 
 missing_uti=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers
 missing_sck=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit
@@ -228,6 +231,10 @@ grep -q 'msoa_data_[0-9]* __asm__("_UTTypeNoSuchType")' "$stub_c" 2>/dev/null &&
 check "$g4" "an unknown constant becomes zeroed data, not a function"
 grep -q 'void \*msoa_stub_[0-9]*(void) __asm__("_SCStreamCreate")' "$stub_c" 2>/dev/null && g5=1 || g5=0
 check "$g5" "a symbol with no implementation stays a NULL stub"
+grep -q '__asm__("_printf")' "$stub_c" 2>/dev/null && g12=0 || g12=1
+check "$g12" "a symbol the C runtime provides is never stubbed"
+grep -q '__asm__("_memcpy")' "$stub_c" 2>/dev/null && g13=0 || g13=1
+check "$g13" "and neither is a memory routine"
 stub_objc="$work/src/libmsoa-shim-ScreenCaptureKit.dylib.c"
 [ -f "$stub_objc" ] || stub_objc="$stub_c"
 grep -q '@implementation SCShareableContent' "$stub_objc" 2>/dev/null && g10=0 || g10=1
@@ -253,6 +260,8 @@ assert "_UTTypeConformsTo" in lib["implemented"], lib
 assert "_OBJC_CLASS_$_SCShareableContent" in lib["implemented"], lib
 assert "_UTTypeNoSuchType" in lib["stubbed"], lib
 assert "_SCStreamCreate" in lib["stubbed"], lib
+assert "_printf" not in lib["stubbed"], lib
+assert "_memcpy" not in lib["stubbed"], lib
 assert "_UTTypeNoSuchType" not in lib["implemented"], lib
 assert "_UTTypePNG" in plan["symbols"], plan
 PY

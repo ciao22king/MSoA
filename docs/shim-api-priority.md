@@ -260,6 +260,12 @@ API:
    `Contents/.msoa-shim.json`, and falls back to NULL stubs if the source does
    not build on the host.
 
+One boundary the generator holds: symbols the C runtime provides (`libSystem`,
+`libobjc`, `libdyld`, `libdispatch`) are never stubbed, whatever the plan shows.
+A stub dylib that defines `malloc` or `printf` shadows them for its own code —
+including the rebuilt APIs — and the app dies instead of degrading. `nm -m`
+names the library each undefined symbol comes from, and that is what decides it.
+
 The rule that decides whether an API belongs here: **can the answer be computed
 from data and documented behaviour?** A type table, a version check, a default
 value, a coordinate conversion: yes. Apple's rendering, capture or database

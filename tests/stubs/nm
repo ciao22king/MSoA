@@ -10,12 +10,26 @@ for a in "$@"; do
   case "$a" in
     -gU | -U | -Ug) mode=def ;;
     -gu | -ju | -u | -guU) mode=undef ;;
+    -m | -mU | -Um) mode=mach ;;
     -*) ;;
     *) file="$a" ;;
   esac
 done
 [ -n "$file" ] || exit 1
 [ -f "$file" ] || exit 1
+
+# `nm -m` names the library each undefined symbol comes from, which is how the
+# shim tells a missing framework apart from the C runtime. A sidecar line may be
+# "symbol" or "symbol<TAB>library".
+if [ "$mode" = "mach" ]; then
+  [ -f "$file.msoa-undef" ] || exit 0
+  while IFS="	" read -r sym lib; do
+    [ -n "$sym" ] || continue
+    [ -n "$lib" ] || lib=Unknown
+    printf '                 (undefined) external %s (from %s)\n' "$sym" "$lib"
+  done <"$file.msoa-undef"
+  exit 0
+fi
 
 if [ "$mode" = "undef" ]; then
   [ -f "$file.msoa-undef" ] || exit 0

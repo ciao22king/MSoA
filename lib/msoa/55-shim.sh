@@ -69,15 +69,59 @@ msoa_shim_defined() { # <file>
   nm -g "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t != "U" && t != "u") print $NF }'
 }
 
-# Symbols a Mach-O does not resolve itself.
+# Symbols the C runtime provides on every macOS: never the shim's to replace.
+#
+msoa_shim_runtime_symbol() { # <symbol>
+  case "$1" in
+    _malloc | _calloc | _realloc | _reallocf | _free) return 0 ;;
+    _printf | _fprintf | _sprintf | _snprintf | _vfprintf | _vsnprintf) return 0 ;;
+    _puts | _putchar | _perror | _fopen | _fclose | _fread | _fwrite) return 0 ;;
+    _strlen | _strcmp | _strncmp | _strcpy | _strncpy | _strcat) return 0 ;;
+    _strchr | _strrchr | _strstr | _strdup | _strtol | _atoi) return 0 ;;
+    _memcpy | _memmove | _memset | _memcmp | _bzero | _bcmp) return 0 ;;
+    _abort | _exit | __exit | _atexit | _getenv | _setenv | _unsetenv) return 0 ;;
+    _sleep | _usleep | _getpid | _sysctl | _gettimeofday | _clock_gettime) return 0 ;;
+    _dispatch_* | _os_* | _pthread_* | _Block_* | _dyld_* | _dlopen) return 0 ;;
+    _dlsym | _dlclose | _dlerror | _arc4random | _arc4random_buf) return 0 ;;
+  esac
+  return 1
+}
+
+# Symbols a Mach-O does not resolve itself, minus everything the system runtime
+# provides.
+#
+# This has to be precise: a stub dylib that defines malloc, printf or strlen
+# shadows them for its own code — including the rebuilt APIs — and takes the
+# process down instead of degrading. `nm -m` names the library each undefined
+# symbol comes from, which is how those are told apart from a real missing
+# framework.
 msoa_shim_undefined() { # <macho>
-  local out
-  out=$(nm -u "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t == "U" || t == "u") print $NF }')
-  # Some nm builds ignore -u; the plain listing still marks undefined symbols.
+  local out sym
+  out=$(nm -m "$1" 2>/dev/null | awk '
+    $0 !~ /\(undefined\)/ { next }
+    {
+      from = ""
+      name = ""
+      for (i = 1; i < NF; i++) {
+        if ($i == "(from") {
+          from = $(i + 1)
+          sub(/\)$/, "", from)
+          name = $(i - 1)
+        }
+      }
+      if (name == "") { next }
+      if (from == "libSystem" || from ~ /^libsystem_/) { next }
+      if (from == "libobjc" || from == "libdyld" || from == "libdispatch") { next }
+      if (from ~ /^libc\+\+/ || from == "libunwind" || from == "libcompiler_rt") { next }
+      print name
+    }')
   if [ -z "$out" ]; then
-    out=$(nm "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t == "U" || t == "u") print $NF }')
+    out=$(nm -u "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t == "U" || t == "u") print $NF }')
   fi
-  printf '%s\n' "$out" | sed '/^$/d' | sort -u
+  printf '%s\n' "$out" | sed '/^$/d' | sort -u | while IFS= read -r sym; do
+    msoa_shim_runtime_symbol "$sym" && continue
+    printf '%s\n' "$sym"
+  done | sort -u
 }
 
 # The compat sources and the registry that ship with MSoA. install.sh copies the
