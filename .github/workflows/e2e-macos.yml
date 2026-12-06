@@ -240,6 +240,7 @@ jobs:
             --output /tmp/out --shim --force >/tmp/reapply.log 2>&1; then
             echo "TRANSLATE_FAILED"
             cat /tmp/reapply.log
+            echo "::error title=reapply translate::$(tail -n 3 /tmp/reapply.log | tr '\n' '|' | cut -c1-500)"
             exit 1
           fi
           if ! codesign --verify --deep --strict /tmp/out/FutureApp.app; then
@@ -247,6 +248,7 @@ jobs:
             codesign -dvvv /tmp/out/FutureApp.app 2>&1 | sed -n '1,25p'
             find /tmp/out/FutureApp.app -type f | sort
             cat /tmp/reapply.log
+            echo "::error title=reapply verify::$(codesign --verify --deep --strict /tmp/out/FutureApp.app 2>&1 | tr '\n' '|' | cut -c1-500)"
             exit 1
           fi
 
