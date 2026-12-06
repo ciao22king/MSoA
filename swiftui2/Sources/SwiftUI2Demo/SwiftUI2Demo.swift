@@ -20,7 +20,7 @@ final class SnapshotDemoApp {
         state.increment()
       }
       Text(String(state.count)).font(NSFont.systemFont(ofSize: 24))
-      ForEach([0, 1, 2]) { i in
+      ForEach { i in
         Text("row \(i)").frame(width: 120, height: 40)
       }
     }
@@ -28,14 +28,17 @@ final class SnapshotDemoApp {
   }
 
   func snapshot(size: CGSize, to path: String) {
-    guard let cgContext = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), shouldInterpolate: false, bytesPerRow: 0) else {
+    let width = Int(size.width)
+    let height = Int(size.height)
+    let bytesPerRow = width * 4
+    var bitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedLast.rawValue
+    bitmapInfo |= CGBitmapInfo.byteOrder32Little.rawValue
+    guard let cgContext = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo) else {
       fatalError("cannot create context")
     }
-    // Fill a white background.
-    cgContext.setFillColor( NSColor.white.cgColor )
+    cgContext.setFillColor(NSColor.white.cgColor)
     cgContext.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
 
-    // Build the tree and render.
     layoutTree(view, in: CGRect(origin: .zero, size: size))
     view.render(cgContext, in: CGRect(origin: .zero, size: size))
     guard let cgImage = cgContext.makeImage() else { fatalError("no image") }
@@ -46,9 +49,9 @@ final class SnapshotDemoApp {
   }
 }
 
-struct ForEach<Content: View> {
-  let content: (Int) -> Content
-  init(_ content: @escaping (Int) -> Content) { self.content = content }
+struct ForEach {
+  let content: (Int) -> View
+  init(_ content: @escaping (Int) -> View) { self.content = content }
   func callAsFunction() -> [View] {
     return (0..<3).map { content($0) }
   }
@@ -73,7 +76,7 @@ final class Button: View {
     let str = title as NSString
     let attr = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: 16), NSAttributedString.Key.foregroundColor: NSColor.labelColor]
     ctx.saveGState()
-    let rects = str.boundingRect(with: CGSize(width: rect.width, height: rect.height), options: [.usesLineFragmentOrigin], attributes: attr, context: nil)
+    let rects = str.boundingRect(with: CGSize(width: rect.width, height: rect.height), options: [.usesLineFragmentOrigin], attributes: attr)
     let drawY = rect.minY + (rect.height - rects.height) / 2
     let drawRect = CGRect(x: rect.minX, y: drawY, width: rect.width, height: rects.height)
     ctx.setFillColor(NSColor(red: 0.85, green: 0.35, blue: 0.35, alpha: 1).cgColor)
@@ -90,7 +93,7 @@ final class Button: View {
   func intrinsicSize(that fits: CGSize) -> CGSize {
     let str = title as NSString
     let attr = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: 16)]
-    let rects = str.boundingRect(with: CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100, options: [.usesLineFragmentOrigin], attributes: attr, context: nil)
+    let rects = str.boundingRect(with: CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100, options: [.usesLineFragmentOrigin], attributes: attr)
     return CGSize(width: ceil(rects.width) + 24, height: ceil(rects.height) + 12)
   }
 }
