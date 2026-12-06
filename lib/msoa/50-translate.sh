@@ -653,9 +653,11 @@ msoa_sign_bundle() { # <app>
   cat >"$tmpd/sign" <<'SIGN'
 #!/bin/sh
 # $1 is the payload; the app and the two logs come from the environment.
+# "replacing existing signature" is a note codesign prints on success, so it is
+# dropped: what is kept is the line that explains a failure.
 err=$(codesign --force --sign - "$1" 2>&1 >/dev/null)
 status=$?
-[ -n "$err" ] && err=$(printf '%s\n' "$err" | head -n 1)
+[ -n "$err" ] && err=$(printf '%s\n' "$err" | grep -v 'replacing existing signature' | head -n 3 | tr '\n' ' ')
 rel=${1#"$MSOAg_SIGN_APP"/}
 if [ "$status" -eq 0 ]; then
   [ -z "$err" ] && exit 0

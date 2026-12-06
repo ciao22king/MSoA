@@ -28,7 +28,10 @@ trap 'rm -rf "$work"' EXIT
 uti_install=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/Z/UniformTypeIdentifiers
 charts_install=/System/Library/PrivateFrameworks/Charts.framework/Versions/Z/Charts
 sck_install=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/Z/ScreenCaptureKit
-un_install=/System/Library/Frameworks/UserNotifications.framework/Versions/A/UserNotifications
+# Versions/Z for the same reason as the others: the fixture must look like an
+# app built for a macOS that has the framework, and must stay missing on every
+# runner, or the real framework answers and the shim is never exercised.
+un_install=/System/Library/Frameworks/UserNotifications.framework/Versions/Z/UserNotifications
 
 # The stand-ins only have to satisfy the linker; the shim replaces them.
 cat >"$work/uti.c" <<'SRC'
@@ -244,7 +247,10 @@ int main(void) {
 SRC
 
 rm -rf "$out"
-mkdir -p "$out/Contents/MacOS"
+# A real bundle always has a Resources directory, and codesign seals one: a
+# bundle without it verifies as "code has no resources but signature indicates
+# they must be present".
+mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
 clang -mmacosx-version-min=11.0 -fblocks "$work/main.m" \
   -L"$work" -lUTI -lCharts -lSCK -lUNStub -framework Foundation -framework CoreFoundation \
   -o "$out/Contents/MacOS/UTTypeProbe"
