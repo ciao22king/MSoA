@@ -132,7 +132,7 @@ msoa_parse_translate_opts() {
 # --- steps ----------------------------------------------------------------
 
 msoa_patch_min_os() { # <app> <target>
-  local app="$1" target="$2" plist min
+  local app="$1" target="$2" plist min rel backup
   MSOAg_PATCHED_PLISTS=0
   while IFS= read -r plist; do
     [ -n "$plist" ] || continue
@@ -145,9 +145,24 @@ msoa_patch_min_os() { # <app> <target>
       msoa_note "$(msoa_bundle_label "$plist"): already allows macOS $min"
       continue
     fi
-    if [ ! -f "$plist.msoa-orig" ]; then
-      cp -p "$plist" "$plist.msoa-orig" 2>/dev/null || true
+    # The backup cannot stay next to the plist: a loose file directly in
+    # Contents/ is a nested code object codesign refuses to sign, so the bundle
+    # would keep a signature over a plist that has changed. It goes under
+    # Contents/Resources, mirroring the plist's own relative path.
+    rel="${plist#"$app"/}"
+    backup="$app/Contents/Resources/msoa-plists/$rel"
+    if [ ! -f "$backup" ]; then
+      mkdir -p "${backup%/*}" 2>/dev/null || true
+      if [ -f "$plist.msoa-orig" ]; then
+        mv "$plist.msoa-orig" "$backup" 2>/dev/null ||
+          cp -p "$plist.msoa-orig" "$backup" 2>/dev/null || true
+      else
+        cp -p "$plist" "$backup" 2>/dev/null || true
+      fi
     fi
+    # A translation made before this moved left a loose backup in Contents/,
+    # which is what codesign refuses to sign.
+    rm -f "$plist.msoa-orig" 2>/dev/null || true
     msoa_plist_set "$plist" LSMinimumSystemVersion "$target"
     msoa_plist_delete "$plist" LSMinimumSystemVersionByArchitecture
     msoa_note "$(msoa_bundle_label "$plist"): LSMinimumSystemVersion $min -> $target"
@@ -1163,7 +1178,7 @@ msoa_cmd_run() {
 }
 
 msoa_cmd_revert() {
-  local app="" plist orig restored=0 manifest kind rel old
+  local app="" plist orig restored=0 manifest kind rel old store backup
   while [ $# -gt 0 ]; do
     case "$1" in
       -*) msoa_die "unknown option: $1" ;;
@@ -1184,6 +1199,26 @@ msoa_cmd_revert() {
       msoa_ok "restored $(msoa_bundle_label "$plist")/Info.plist"
     fi
   done < <(find "$app" -type f -name 'Info.plist.msoa-orig' 2>/dev/null)
+
+  # Where translations keep the plists they lowered, one file per plist, under
+  # the path it came from.
+  store="$app/Contents/Resources/msoa-plists"
+  while IFS= read -r backup; do
+    [ -n "$backup" ] || continue
+    rel="${backup#"$store"/}"
+    plist="$app/$rel"
+    if [ -f "$plist" ] && cp -p "$backup" "$plist" 2>/dev/null; then
+      rm -f "$backup"
+      restored=$((restored + 1))
+      msoa_ok "restored $rel"
+    else
+      msoa_warn "could not restore $rel from $backup"
+    fi
+  done < <(find "$store" -type f 2>/dev/null)
+  if [ -d "$store" ]; then
+    find "$store" -type d -empty -delete 2>/dev/null || true
+    rmdir "$store" 2>/dev/null || true
+  fi
 
   manifest="$app/Contents/Resources/.msoa-manifest"
   [ -f "$manifest" ] || manifest="$app/Contents/.msoa-manifest"

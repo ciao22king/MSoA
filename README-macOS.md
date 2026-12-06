@@ -525,7 +525,10 @@ repository has no release yet it falls back to the `main` branch and says so.
    - `LSMinimumSystemVersion`, which LaunchServices checks, is set to your macOS
      version in the main bundle and in every nested bundle (helpers, `.appex`,
      `.xpc`, embedded frameworks); `LSMinimumSystemVersionByArchitecture` is
-     removed. The original plist is kept as `Info.plist.msoa-orig`.
+     removed. The original plist is kept as
+     `Contents/Resources/msoa-plists/Contents/Info.plist` (one file per plist,
+     under the path it came from), because a loose file in `Contents/` is a
+     nested code object codesign refuses to sign.
    - The Mach-O `minos` (deployment target), which dyld checks before running
      anything, is lowered in every executable, dylib and framework with
      `lib/msoa/macho-minos.pl` (32/64-bit, both endiannesses, universal

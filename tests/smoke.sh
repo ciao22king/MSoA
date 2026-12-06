@@ -186,7 +186,7 @@ min=$("$MSOA_PLISTBUDDY" -c "Print :LSMinimumSystemVersion" "$dest/Contents/Info
 [ "$min" = "10.15.7" ] && t2=1 || t2=0
 check "$t2" "LSMinimumSystemVersion lowered to 10.15.7 (got: ${min:-none})"
 
-[ -f "$dest/Contents/Info.plist.msoa-orig" ] && t3=1 || t3=0
+[ -f "$dest/Contents/Resources/msoa-plists/Contents/Info.plist" ] && t3=1 || t3=0
 check "$t3" "a backup of the original Info.plist is kept"
 
 grep -q "minos" "$dest/Contents/Resources/.msoa-manifest" 2>/dev/null && t7=1 || t7=0
@@ -280,7 +280,7 @@ check "$r1" "revert runs"
 min=$("$MSOA_PLISTBUDDY" -c "Print :LSMinimumSystemVersion" "$dest/Contents/Info.plist" 2>/dev/null)
 [ "$min" = "12.0" ] && r2=1 || r2=0
 check "$r2" "revert restores the original gate (got: ${min:-none})"
-[ -f "$dest/Contents/Info.plist.msoa-orig" ] && r3=0 || r3=1
+[ -f "$dest/Contents/Resources/msoa-plists/Contents/Info.plist" ] && r3=0 || r3=1
 check "$r3" "the backup is removed after a revert"
 
 back=$(python3 -c 'import struct,sys; print(struct.unpack("<I", open(sys.argv[1],"rb").read()[44:48])[0])' "$dest/Contents/MacOS/MyApp" 2>/dev/null)
