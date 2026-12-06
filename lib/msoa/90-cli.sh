@@ -362,6 +362,8 @@ Commands:
   shim <app>                 Stub system libraries this macOS lacks so the app
                              starts (those features then get NULL)
   revert-shim <app>          Put the original library links back
+  plugins                    Third-party steps a translation runs, from
+                             ~/.msoa/plugins.tsv (list, or check the file)
   update <app|name>          Update an app to its newest usable version
   update-all                 Update every app MSoA has translated
   sysupdate                  Refresh the compatibility table and adapt the
@@ -701,7 +703,7 @@ msoa_main() {
   case "$cmd" in
     -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
       scan | inspect | compat | translate | patch | convert | install | run | revert | \
-      history | frameworks | self-update | update | online | net | \
+      history | frameworks | self-update | update | online | net | plugins | \
       shim | revert-shim | uninstall | ai | optimize | optimise | ottimizza | opt | bench) ;;
     *)
       for _msoa_arg in "$@"; do
@@ -735,6 +737,7 @@ msoa_main() {
     revert) msoa_cmd_revert "$@" ;;
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;
+    plugins) msoa_cmd_plugins "$@" ;;
     ai | optimize | optimise | ottimizza | opt) msoa_cmd_ai "$@" ;;
     bench) msoa_cmd_bench "$@" ;;
     self-update | selfupdate | --self-update | --selfupdate) msoa_cmd_self_update "$@" ;;

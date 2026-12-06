@@ -934,6 +934,14 @@ msoa_translate() {
     msoa_shim_apply "$dest_app" "$target" "0" || msoa_warn "the shim could not be applied"
   fi
 
+  # Third-party steps run here on purpose: after MSoA has patched the bundle and
+  # before it signs it, so whatever a plugin changes is covered by the signature
+  # MSoA applies next.
+  if [ -f "$(msoa_plugins_file)" ]; then
+    msoa_step "[5c/8] third-party plugins"
+    msoa_plugins_run "post-translate" "$dest_app" "$input"
+  fi
+
   msoa_step "[6/8] re-signing"
   if [ "$MSOAg_OPT_SIGN" = "1" ]; then
     msoa_sign_bundle "$dest_app"
@@ -972,6 +980,10 @@ msoa_translate() {
     msoa_register_app "$dest_app"
   fi
   MSOAg_LAST_FORMAT="$format"
+  if [ "${MSOAg_STAGE_SCRIPTS:-}" ]; then
+    msoa_stage_pkg_scripts "$MSOAg_LAST_OUTPUT" ||
+      msoa_warn "could not copy the package's install scripts next to the output"
+  fi
   if [ "$format" = "app" ]; then
     msoa_registry_record "$MSOAg_LAST_OUTPUT"
   fi

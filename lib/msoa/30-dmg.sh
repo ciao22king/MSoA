@@ -77,6 +77,32 @@ msoa_dmg_detach() {
   MSOAg_MOUNTED=""
 }
 
+# msoa_stage_pkg_scripts <final-output> — keep a .pkg's install scripts.
+#
+# Translation of a .pkg produces an .app (or a .dmg holding it), not a package,
+# so its scripts would otherwise vanish. They are copied beside the output as
+# <name>-pkg-scripts/, modes intact, and listed. Running them stays the user's
+# call: they expect the package's own install context.
+msoa_stage_pkg_scripts() {
+  local final="${1%/}" dir name dest files
+  [ -n "${MSOAg_STAGE_SCRIPTS:-}" ] || return 0
+  [ -d "$MSOAg_STAGE_SCRIPTS" ] || return 0
+  dir=$(dirname "$final")
+  name=$(basename "$final")
+  case "$name" in
+    *.dmg) name="${name%.dmg}" ;;
+    *.app) name="${name%.app}" ;;
+  esac
+  dest="$dir/$name-pkg-scripts"
+  rm -rf "$dest"
+  mkdir -p "$dest" || return 1
+  cp -R "$MSOAg_STAGE_SCRIPTS/." "$dest/" 2>/dev/null || return 1
+  files=$(cd "$dest" && ls -1 2>/dev/null | tr '\n' ' ')
+  msoa_note "kept the package's install scripts in $dest: $files"
+  msoa_note "they were not run and not rewritten: check them before using them"
+  return 0
+}
+
 # Shallowest .app under a directory: that is the one a user would drag out.
 msoa_find_app_dir() {
   local root="${1%/}" best
@@ -150,6 +176,11 @@ msoa_stage_input() {
         return 1
       fi
       MSOAg_STAGE_APP="$app"
+      # A package may carry pre/post-install scripts. They are never run and
+      # never rewritten here: the translated app lands where the package said,
+      # so their paths still name the right place. They are set aside and
+      # copied next to the output at the end, so translation cannot lose them.
+      MSOAg_STAGE_SCRIPTS=$(find "$tmp/pkg" -type d -name Scripts 2>/dev/null | head -n 1)
       ;;
     *)
       msoa_err "unsupported input: $input (expected .app, .dmg, .zip or .pkg)"
