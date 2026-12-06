@@ -113,6 +113,43 @@ static char *msoa_dynamic_identifier(const char *tag_class, const char *tag) {
 
 static int msoa_uttype_declarations_loaded = 0;
 
+/* A file's bytes as CFData, read with stdio so no encoding is applied. */
+static CFDataRef msoa_read_file(const char *path) {
+  FILE *file;
+  long size;
+  char *buffer;
+  CFDataRef data;
+
+  file = fopen(path, "rb");
+  if (file == NULL) {
+    return NULL;
+  }
+  if (fseek(file, 0, SEEK_END) != 0) {
+    fclose(file);
+    return NULL;
+  }
+  size = ftell(file);
+  if (size <= 0) {
+    fclose(file);
+    return NULL;
+  }
+  rewind(file);
+  buffer = (char *)malloc((size_t)size);
+  if (buffer == NULL) {
+    fclose(file);
+    return NULL;
+  }
+  if (fread(buffer, 1, (size_t)size, file) != (size_t)size) {
+    free(buffer);
+    fclose(file);
+    return NULL;
+  }
+  fclose(file);
+  data = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)buffer, (CFIndex)size);
+  free(buffer);
+  return data;
+}
+
 static void msoa_uttype_copy_string(CFTypeRef value, char *out, size_t out_size) {
   if (out == NULL || out_size == 0) {
     return;
@@ -260,8 +297,11 @@ static void msoa_uttype_ensure_declarations(void) {
   if (url == NULL) {
     return;
   }
-  data = CFURLCreateData(kCFAllocatorDefault, url, kCFStringEncodingUTF8, true);
   CFRelease(url);
+  /* The bytes as they are on disk: CoreTypes.bundle's plist may be binary, and
+   * CFURLCreateData would decode it through a text encoding first, which mangles
+   * exactly the case this loader has to read. */
+  data = msoa_read_file(path);
   if (data == NULL) {
     return;
   }

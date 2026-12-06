@@ -673,31 +673,16 @@ SIGN
   MSOAg_SIGN_FAILS="$fails"
   export MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
 
-  # The bundle's main executable is signed by signing the bundle, and signing it
-  # on its own is what Apple's inside-out rule forbids: codesign inspects the
-  # enclosing bundle for nested code and refuses with "In subcomponent: …" while
-  # the bundle is still unsigned. So it leaves this list here and the bundle's
-  # own signature covers it.
-  main_exec=""
-  if [ -f "$app/Contents/Info.plist" ]; then
-    main_exec=$(msoa_plist_get "$app/Contents/Info.plist" CFBundleExecutable 2>/dev/null || true)
-  fi
-  msoa_macho_list "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- \
-    >"$tmpd/items-all"
-  if [ -n "$main_exec" ]; then
-    grep -v -x -e "$app/Contents/MacOS/$main_exec" "$tmpd/items-all" >"$tmpd/items" || :
-  else
-    cp "$tmpd/items-all" "$tmpd/items"
-  fi
+  msoa_macho_list "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- >"$tmpd/items"
+  # Serial, deepest path first, bundle last. Signing these in parallel signs a
+  # nested payload while codesign is reading the bundle around it, and codesign
+  # answers "code object is not signed at all / In subcomponent: …" — the order
+  # is the requirement, not an optimisation.
   if [ -s "$tmpd/items" ]; then
-    if [ "$jobs" -gt 1 ] && msoa_have xargs; then
-      tr '\n' '\0' <"$tmpd/items" | xargs -0 -n 1 -P "$jobs" sh "$tmpd/sign" || true
-    else
-      while IFS= read -r f; do
-        [ -n "$f" ] || continue
-        sh "$tmpd/sign" "$f" || true
-      done <"$tmpd/items"
-    fi
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      sh "$tmpd/sign" "$f" || true
+    done <"$tmpd/items"
   fi
 
   find "$app" -mindepth 1 -depth -type d \
@@ -709,10 +694,12 @@ SIGN
   done <"$tmpd/bundles"
 
   err=$(codesign --force --sign - "$app" 2>&1 >/dev/null)
-  if [ $? -ne 0 ]; then
-    printf '%s\t%s\n' "." "$(printf '%s' "$err" | head -n 1)" >>"$fails"
+  status=$?
+  [ -n "$err" ] && err=$(printf '%s\n' "$err" | grep -v 'replacing existing signature' | head -n 3 | tr '\n' ' ')
+  if [ "$status" -ne 0 ]; then
+    printf '%s\t%s\n' "." "$err" >>"$fails"
   elif [ -n "$err" ]; then
-    printf '%s\t%s\n' "." "$(printf '%s' "$err" | head -n 1)" >>"$notes"
+    printf '%s\t%s\n' "." "$err" >>"$notes"
   fi
 
   unset MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
