@@ -1,52 +1,58 @@
 # SwiftUI2
 
-SwiftUI2 è un modulo Swift dimostrativo, riscritto da zero aderendo a
-AppKit e CoreGraphics, che mostra come un'app possa dipendere da una
-libreria Swift minima e girare su macOS 10.13 incorporando il runtime
-Swift nel bundle.
+SwiftUI2 è un modulo Swift scritto da zero, appoggiato ad AppKit e
+CoreGraphics, per costruire interfacce su macOS 10.13. Non è SwiftUI, non
+importa SwiftUI, non contiene codice Apple: ne imita la forma pubblica
+(`View`, `Text`, `VStack`, `HStack`, `Button`, `ForEach`, `padding`,
+`frame`) con la nostra implementazione.
 
-## Cosa implementato
+## Cosa è implementato
 
-- Il frame minimo di SwiftUI: Text, VStack, HStack, Button con azione di
-  wrapping, @State counter e la view Spacer.
-- Modificatori: padding, background, foregroundColor, font, opacity.
-- Layout engine: in avanti la proposta di dimensione del padre, indietro la
-  dimensione scelta dal figlio. Niente Auto Layout per le view, solo una
-  proposta verso il basso.
-- Rendering: le foglie disegnano in un CGContext; una NSView host disegna
-  l'albero. Il rendering è headless su CI (nessuna finestra, nessun
-  window server).
-- Demo: SwiftUI2Demo costruisce un albero con Text, VStack, HStack, Button,
-  @State counter e Spacer; esegue lo snapshot e scrive un PNG.
-- Runtime 10.13: lo script bundle-runtime.sh incorpora le dylib Swift del
-  toolchain nel bundle e riposiziona i loro install name a @rpath.
-- Job CI: un workflow macOS che builda, produce lo snapshot PNG, controlla
-  la dimensione e che i pixel non siano tutti trasparenti, verifica che
-  l'eseguibile dichiari minos 10.13 e non dipenda da /usr/lib/swift.
+- `View`: protocollo a due passaggi. Il padre propone una dimensione
+  (`intrinsicSize(that:)`), il figlio risponde con quella che vuole, il padre
+  gli assegna un rect e il figlio disegna (`render`). Nessun Auto Layout.
+- `Text` con `font(_:)` e `foregroundColor(_:)`, misurato con
+  `NSAttributedString.size()` e disegnato in un `NSGraphicsContext` costruito
+  sopra il nostro `CGContext`.
+- `VStack`, `HStack` (centrati sull'asse trasversale, `spacing` fra i figli)
+  e `ForEach` su un `Range<Int>`.
+- `Button` disegnato da noi (rettangolo arrotondato + titolo); l'azione è
+  conservata e chiamabile con `perform()`.
+- Modificatori `padding`, `frame(width:height:)`, `background(_:)`, che
+  restituiscono `AnyView`.
+- `ViewBuilder` come `@resultBuilder`: è una feature del linguaggio, nessun
+  supporto runtime.
+- `renderPNG(of:width:height:to:)`: rendering headless, senza window server,
+  che restituisce anche quanti pixel sono stati effettivamente dipinti.
 
-## Cosa non implementato (scelta cosciente)
+## Cosa non è implementato (scelta cosciente)
 
-- Non è SwiftUI e non lo è: niente animazioni, niente controlli, niente
-  environment, niente control flow di SwiftUI.
-- Non richiede Combine/AppIntents/SwiftData e non li implementa.
-- Glieder Swift concurrency (async/await, Task, actor, @MainActor): non
-  disponibile su macOS 10.13 e non compatibile con il deployment target.
+- Niente animazioni, gesture, environment, `ZStack`, overlay, lista lazy,
+  testi multilinea con wrapping controllato, controlli (TextField, Toggle,
+  Slider).
+- Niente `@State`: la demo tiene lo stato in un oggetto normale passato alla
+  closure del bottone. Un sistema di osservazione arriverà dopo, se serve.
+- Niente Swift concurrency (`async/await`, `Task`, `actor`, `@MainActor`):
+  richiede macOS 10.15, il target è 10.13.
+- Niente Combine, AppIntents, SwiftData.
 
-## Layout engine
+## Runtime Swift su macOS 10.13
 
-Ogni foglia riceve una proposta di dimensione (la stessa del padre); la
-foglia risponde con la sua dimensione preferita; il padre assegna la
-posizione e la sua dimensione determina il rect di render. Le view non
-conoscono le restrizioni di Auto Layout.
+Il sistema non fornisce le dylib Swift prima di macOS 10.14.4 e da Xcode 15
+le librerie "embedded" per i target più vecchi sono rotte. Due strade:
 
-## Runtime su macOS 10.13
-
-Su 10.13 la Swift runtime non è disponibile al sistema; l'app deve
-incorporare le dylib del toolchain Swift (libswiftCore.dylib,
-libswiftDemangle.dylib, libswiftGlibc.dylib, libswiftObjectiveC.dylib)
-nel bundle e riposizionare i loro install name a @rpath. Lo script lo fa.
+1. quella usata dalla demo e dalla CI: `-static-stdlib`, cioè libreria
+   standard linkata staticamente. Il binario non ha nessuna dipendenza da
+   `/usr/lib/swift` e la CI lo verifica.
+2. quella per app che non possono permettersi il binario statico:
+   `scripts/bundle-runtime.sh` copia le dylib del toolchain accanto
+   all'eseguibile o in `Contents/Frameworks`, riscrive gli install name a
+   `@rpath/...` e aggiunge l'`@rpath` corrispondente.
 
 ## Onestà
 
-Un'app già compilata non può usare questo modulo finché non ha i sorgenti
-e non li ricompila con il toolchain Swift che fornisce le dylib.
+Un'app già compilata non può usare questo modulo: i simboli Swift che chiede
+sono mangled con il nome del modulo Apple, e i metadati, le witness table e i
+layout dei tipi SwiftUI non esistono fuori dal binario di Apple. Serve avere i
+sorgenti e ricompilare. La demo qui non è "compatibile con SwiftUI": è una API
+che ne imita la forma.

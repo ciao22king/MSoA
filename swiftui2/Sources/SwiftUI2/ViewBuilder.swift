@@ -1,21 +1,27 @@
 import AppKit
 
-/// A SwiftUI-style result builder for VStack/HStack content.
+/// Result builder that turns a block of view expressions into an array of
+/// children. This is a plain language feature: no runtime support needed.
 @resultBuilder
-struct ViewBuilder {
-  static func buildBlock(_ views: [View]...) -> [View] {
-    views.flatMap { $0 }
+public struct ViewBuilder {
+  public static func buildBlock() -> [View] {
+    return []
   }
-  static func buildEither(first: [View]) -> [View] { first }
-  static func buildEither(second: [View]) -> [View] { second }
-}
 
-extension View {
-  typealias Body = [View]
+  public static func buildBlock(_ components: View...) -> [View] {
+    return components
+  }
 
-  /// Produces the body closure that VStack/HStack take. The builder
-  /// resolves essentially a result of child views.
-  func body() -> [View] {
-    return [self]
+  public static func buildIf(_ component: View?) -> [View] {
+    guard let component = component else { return [] }
+    return [component]
+  }
+
+  public static func buildEither(first component: [View]) -> [View] {
+    return component
+  }
+
+  public static func buildEither(second component: [View]) -> [View] {
+    return component
   }
 }
