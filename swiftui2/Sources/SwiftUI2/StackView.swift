@@ -38,13 +38,11 @@ struct VStack: View {
 
 /// Horizontal stack behaves identically in x/y; the offered width is split
 /// across children.
-protocol HStackRender {
   func render(_ ctx: CGContext, in rect: CGRect, children: [View], alignmentGuide: CGFloat)
   func sizeThatFits(_ proposal: CGSize, children: [View])
 }
 
 struct HStack: View {
-  let spacing: CGFloat
   let alignment: HorizontalAlignment
   let children: [View]
 
@@ -95,8 +93,10 @@ struct VStackRender {
   let spacing: CGFloat
 }
 
-struct HStackRender {
-  static let shared = HStackRender()
+  static let shared: HStackRender = {
+    var s = HStackRender(spacing: 8)
+    return s
+  }()
   func render(_ ctx: CGContext, in rect: CGRect, children: [View], alignmentGuide: CGFloat) {
     ctx.saveGState()
     let size = rect.size

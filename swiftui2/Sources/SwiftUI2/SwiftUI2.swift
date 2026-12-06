@@ -48,7 +48,8 @@ final class Text: View {
   }
 
   func intrinsicSize(that fits: CGSize) -> CGSize {
-    let rect = raw.boundingRect(with: CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100, options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil)
+    let suggested = CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100)
+    let rect = raw.boundingRect(with: suggested, options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil)
     return CGSize(width: ceil(rect.width) + spacing, height: ceil(rect.height))
   }
 }

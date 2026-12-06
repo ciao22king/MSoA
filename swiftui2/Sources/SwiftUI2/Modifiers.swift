@@ -15,7 +15,7 @@ extension View {
   }
 
   func padding(_ inset: CGFloat) -> View {
-    return padding(CGFloatArray([CGFloat(inset)]))
+    return AnyView(modifier: Padding(inset: inset, child: self))
   }
 
   func backgroundColor(_ color: NSColor) -> View {
@@ -107,12 +107,12 @@ struct AnyView: View {
   }
   init(modifier: Modifier) { self.modifier = modifier; self.emitter = nil }
   func render(_ ctx: CGContext, in rect: CGRect) {
-    if let m = modifier { m.render(ctx, in: rect, child: emitter ?? dummy) }
+    if let m = modifier { m.render(ctx, in: rect, child: emitter ?? .empty) }
     else { emitter?.render(ctx, in: rect) }
   }
   func intrinsicSize(that fits: CGSize) -> CGSize {
-    if let m = modifier { return m.sizeThatFits(fits, child: emitter ?? dummy) }
+    if let m = modifier { return m.sizeThatFits(fits, child: emitter ?? .empty) }
     return emitter?.intrinsicSize(that: fits) ?? .zero
   }
-  private static let dummy: View = Text("").padding(0)
+  static let empty: View = Text("")
 }
