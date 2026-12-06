@@ -12,16 +12,16 @@ let package = Package(
     .target(
       name: "SwiftUI2",
       dependencies: [],
+      path: "Sources/SwiftUI2",
       swiftSettings: [.enableExperimentalFeature("Automation"),
                       .unsafeFlags(["-Xfrontend", "-strict-concurrency=targeted"])],
-      // build with zero dependencies: pure Swift + AppKit + CoreGraphics
     ),
     .executableTarget(
       name: "SwiftUI2Demo",
       dependencies: ["SwiftUI2"],
+      path: "Sources/SwiftUI2Demo",
       swiftSettings: [.enableExperimentalFeature("Automation"),
                       .unsafeFlags(["-Xfrontend", "-strict-concurrency=targeted"])],
-      path: "Sources/SwiftUI2Demo",
     ),
   ],
 )
