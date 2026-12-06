@@ -67,18 +67,22 @@ jobs:
       - name: Verify minos 10.13, bundled runtime and no /usr/lib/swift
         run: |
           cd swiftui2
-          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
-          EXE="$BIN/SwiftUI2Demo"
-          echo "--- minimum OS ---"
-          otool -l "$EXE" | grep -E 'minos|LC_VERSION_MIN' -A2 | head -8
-          MIN=$(otool -l "$EXE" | awk '/minos/ {print $2; exit}')
+          # 10.13 is Intel-only: an arm64 macOS binary can never go below 11.0,
+          # so the deployment target is checked on the x86_64 slice.
+          swift build -c release --disable-sandbox --arch x86_64
+          INTEL="$(swift build -c release --disable-sandbox --arch x86_64 --show-bin-path)/SwiftUI2Demo"
+          echo "--- minimum OS (x86_64) ---"
+          otool -l "$INTEL" | grep -E 'minos|LC_VERSION_MIN' -A2 | head -8
+          MIN=$(otool -l "$INTEL" | awk '/minos/ {print $2; exit}')
           if [ -z "$MIN" ]; then
-            MIN=$(otool -l "$EXE" | awk '/LC_VERSION_MIN_MACOSX/ {getline; print $2}')
+            MIN=$(otool -l "$INTEL" | awk '/LC_VERSION_MIN_MACOSX/ {getline; print $2}')
           fi
           echo "minos: $MIN"
           [ "$MIN" = "10.13" ] || { echo "expected minos 10.13, got '$MIN'"; exit 1; }
+          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
+          EXE="$BIN/SwiftUI2Demo"
           echo "--- bundled dylibs ---"
-          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib" was not bundled"; exit 1; }
+          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib was not bundled"; exit 1; }
           echo "--- linked libraries ---"
           otool -L "$EXE"
           if otool -L "$EXE" | grep -q '/usr/lib/swift'; then
