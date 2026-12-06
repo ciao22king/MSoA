@@ -38,6 +38,7 @@ un_install=/System/Library/Frameworks/UserNotifications.framework/Versions/Z/Use
 cat >"$work/uti.c" <<'SRC'
 typedef const void *CFStringRef;
 typedef const void *CFDictionaryRef;
+typedef const void *CFURLRef;
 typedef signed char Boolean;
 const CFStringRef UTTypePNG = 0;
 const CFStringRef UTTypeImage = 0;
