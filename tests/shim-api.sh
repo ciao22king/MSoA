@@ -110,6 +110,19 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
         printf 'defined: %s\n' "$(nm -g "$fixture/Contents/MacOS/UTTypeProbe" 2>/dev/null | grep -c .)"; } >&2
     fi
 
+    # The corpus numbers are only worth what this proves: the reader attributes
+    # every symbol the same way nm -m does, on a real binary built here.
+    if python3 "$root/tools/shim-corpus.py" --compare "$fixture/Contents/MacOS/UTTypeProbe" \
+      >"$work/compare.out" 2>&1; then
+      cm=1
+    else
+      cm=0
+    fi
+    check "$cm" "the corpus reader agrees with nm -m: $(head -n 1 "$work/compare.out")"
+    if [ "$cm" != "1" ]; then
+      sed -n '1,10p' "$work/compare.out" >&2
+    fi
+
     out=$("$MSOA" shim "$fixture" 2>&1)
     rc=$?
     shim_out="$out"

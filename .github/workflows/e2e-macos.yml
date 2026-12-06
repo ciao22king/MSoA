@@ -20,6 +20,9 @@ jobs:
       - name: Compat layer (UTType logic, generator, rebuilt dylib)
         run: ./tests/shim-api.sh
 
+      - name: API corpus (Mach-O reader, generated ranking tables)
+        run: ./tests/corpus.sh
+
       - name: Compatibility lint (bash 3.2, BSD userland)
         run: ./tests/compat-lint.sh
 

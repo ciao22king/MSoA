@@ -1,0 +1,18 @@
+# The app corpus behind docs/shim-api-priority.md.
+#
+# One line per upstream app: a permissive licence, a GitHub project and the
+# release asset to read. tools/shim-corpus.py resolves the newest release whose
+# asset matches the glob, unpacks it, and measures the undefined symbols in the
+# Mach-O files inside, so the numbers in the document come from real builds and
+# not from a list somebody typed.
+#
+#   name	license	repo	asset-glob	note
+#
+# Only permissive licences belong here: the corpus ships no code, but the point
+# of the survey is an app anyone may look at.
+AeroSpace	MIT	nikitabobko/AeroSpace	AeroSpace-*.zip	window manager, SwiftUI, needs macOS 13
+Ghostty	MIT	ghostty-org/ghostty	ghostty-macos-universal.zip	terminal, universal build
+Hot	MIT	macmade/Hot	Hot.zip	menu bar clock
+MarkEdit	MIT	MarkEdit-app/MarkEdit	UpdateArchive.zip	Markdown editor, AppKit
+OpenInTerminal	MIT	Ji4n1ng/OpenInTerminal	OpenInTerminal.zip	Finder toolbar helper
+System-Color-Picker	MIT	sindresorhus/System-Color-Picker	*.-.macOS.14.zip	colour picker, the build that asks for macOS 14

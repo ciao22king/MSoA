@@ -1,15 +1,28 @@
-# When a system framework first shipped. Used by tools/shim-survey.sh to decide
-# whether a library is gated for a given target: absent from the Mac *or*
-# introduced after the target. Public release history only.
+# When a system framework first shipped, and where its public reference is.
 #
-# framework	introduced
-SwiftUI	10.15
-Combine	10.15
-CryptoKit	10.15
-UniformTypeIdentifiers	11.0
-ScreenCaptureKit	12.3
-AppIntents	13.0
-Charts	13.0
-SwiftData	14.0
-WidgetKit	14.0
-Translation	15.0
+# tools/shim-survey.sh uses the first column to decide whether a library is
+# gated for a given target: absent from the Mac *or* introduced after the target.
+# tools/shim-corpus.py uses both: the release is what gates a framework, the
+# reference is what the ranking links to. Public release history and public
+# documentation only.
+#
+# framework	introduced	reference
+Network	10.14	https://developer.apple.com/documentation/network
+UserNotifications	10.14	https://developer.apple.com/documentation/usernotifications
+SwiftUI	10.15	https://developer.apple.com/documentation/swiftui
+Combine	10.15	https://developer.apple.com/documentation/combine
+CryptoKit	10.15	https://developer.apple.com/documentation/cryptokit
+AuthenticationServices	10.15	https://developer.apple.com/documentation/authenticationservices
+LinkPresentation	10.15	https://developer.apple.com/documentation/linkpresentation
+QuickLookThumbnailing	10.15	https://developer.apple.com/documentation/quicklookthumbnailing
+UniformTypeIdentifiers	11.0	https://developer.apple.com/documentation/uniformtypeidentifiers
+PencilKit	11.0	https://developer.apple.com/documentation/pencilkit
+RealityKit	11.0	https://developer.apple.com/documentation/realitykit
+WidgetKit	11.0	https://developer.apple.com/documentation/widgetkit
+GroupActivities	12.0	https://developer.apple.com/documentation/groupactivities
+ScreenCaptureKit	12.3	https://developer.apple.com/documentation/screencapturekit
+AppIntents	13.0	https://developer.apple.com/documentation/appintents
+BackgroundTasks	13.0	https://developer.apple.com/documentation/backgroundtasks
+Charts	13.0	https://developer.apple.com/documentation/charts
+SwiftData	14.0	https://developer.apple.com/documentation/swiftdata
+Translation	15.0	https://developer.apple.com/documentation/translation
