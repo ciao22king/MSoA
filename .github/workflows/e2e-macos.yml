@@ -17,6 +17,9 @@ jobs:
       - name: Run Unit Smoke Tests
         run: ./tests/smoke.sh
 
+      - name: Compat layer (UTType logic, generator, rebuilt dylib)
+        run: ./tests/shim-api.sh
+
       - name: Compatibility lint (bash 3.2, BSD userland)
         run: ./tests/compat-lint.sh
 
@@ -40,6 +43,9 @@ jobs:
 
       - name: Install MSoA
         run: ./install.sh --prefix "$HOME/.local"
+
+      - name: Compat layer (CoreFoundation face, gated fixture launch)
+        run: ./tests/shim-api.sh
 
       - name: Check Environment (detect, hardware, doctor)
         run: |

@@ -1,0 +1,229 @@
+#!/bin/bash
+#
+# MSoA compat layer test: the rebuilt UTType API, from the table to the launch.
+#
+# Three layers, each one testable where it can be:
+#   1. the type database and its logic — plain C, any host with a compiler;
+#   2. the CoreFoundation face — macOS only (it needs real CFString);
+#   3. the generated dylib and a launch — the CLI with stubbed tools everywhere,
+#      and a real fixture app on macOS.
+#
+#   ./tests/shim-api.sh
+#
+# On Linux it runs 1 and 3 (through tests/stubs); on macOS all three.
+
+set -o pipefail
+
+root=$(cd -P "$(dirname "$0")/.." && pwd) || exit 1
+work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-shim-api.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+
+MSOA="$root/bin/msoa"
+CC=${CC:-cc}
+pass=0
+fail=0
+
+check() { # <0|1> <description>
+  if [ "$1" = "1" ]; then
+    printf 'PASS  %s\n' "$2"
+    pass=$((pass + 1))
+  else
+    printf 'FAIL  %s\n' "$2"
+    fail=$((fail + 1))
+  fi
+}
+
+contains() {
+  case "$1" in
+    *"$2"*) return 0 ;;
+  esac
+  return 1
+}
+
+skip() {
+  printf 'SKIP  %s\n' "$1"
+}
+
+# --- 1. the type database, on any host ------------------------------------
+
+if "$CC" -std=c99 -Wall -Wextra -Werror -I"$root/lib/msoa/shim" \
+  "$root/lib/msoa/shim/uttype_logic.c" "$root/tests/shim/uttype_logic_test.c" \
+  -o "$work/uttype_logic" 2>"$work/cc.log"; then
+  check 1 "the UTType logic compiles warning-free"
+  if "$work/uttype_logic" >"$work/logic.out" 2>&1; then
+    check 1 "the UTType logic holds: $(cat "$work/logic.out")"
+  else
+    check 0 "the UTType logic holds"
+    sed -n '1,10p' "$work/logic.out" >&2
+  fi
+else
+  check 0 "the UTType logic compiles: $(head -n 1 "$work/cc.log")"
+fi
+
+# --- 2. and 3. on macOS: real CoreFoundation, and a real launch ------------
+
+if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
+  if clang -dynamiclib -Wall -Wextra -Werror \
+    -I"$root/lib/msoa/shim" -mmacosx-version-min=10.13 \
+    -install_name "@rpath/libmsoa-uttype-test.dylib" \
+    "$root/lib/msoa/shim/uttype.c" "$root/lib/msoa/shim/uttype_logic.c" \
+    -framework CoreFoundation -o "$work/libmsoa-uttype.dylib" 2>"$work/cf-build.log"; then
+    check 1 "the CoreFoundation face compiles against the 10.13 deployment target"
+    if clang -mmacosx-version-min=10.13 \
+      "$root/tests/shim/uttype_cf_test.c" -L"$work" -lmsoa-uttype \
+      -Wl,-rpath,"$work" -o "$work/cf_test" 2>"$work/cf-link.log" &&
+      "$work/cf_test" >"$work/cf.out" 2>&1; then
+      check 1 "the CoreFoundation face holds: $(cat "$work/cf.out")"
+    else
+      check 0 "the CoreFoundation face holds"
+      sed -n '1,10p' "$work/cf.out" "$work/cf-link.log" 2>/dev/null >&2
+    fi
+  else
+    check 0 "the CoreFoundation face compiles: $(head -n 2 "$work/cf-build.log" | tr '\n' ' ')"
+  fi
+
+  # The whole story: an app that links a framework this Mac does not have.
+  fixture="$work/UTTypeApp.app"
+  if bash "$root/tests/shim/build-fixture.sh" "$fixture" >"$work/fixture.log" 2>&1; then
+    check 1 "the gated fixture app builds"
+    if "$fixture/Contents/MacOS/UTTypeProbe" >/dev/null 2>&1; then
+      check 0 "the fixture cannot launch before the shim"
+    else
+      check 1 "the fixture cannot launch before the shim"
+    fi
+
+    out=$("$MSOA" scan "$fixture" 2>&1)
+    contains "$out" "Gate open, API rebuilt: UniformTypeIdentifiers" && api1=1 || api1=0
+    contains "$out" "Gate open, API absent: Charts" && api2=1 || api2=0
+    check "$api1" "scan says the UTType API is rebuilt, before the launch"
+    check "$api2" "scan says Charts has no implementation"
+
+    out=$("$MSOA" shim "$fixture" 2>&1)
+    rc=$?
+    [ "$rc" -eq 0 ] && sh1=1 || sh1=0
+    contains "$out" "rebuilt APIs" && sh2=1 || sh2=0
+    check "$sh1" "msoa shim stands in for both frameworks"
+    check "$sh2" "the shim reports how many symbols it rebuilt"
+
+    if "$fixture/Contents/MacOS/UTTypeProbe" >"$work/run.out" 2>&1; then
+      run_rc=0
+    else
+      run_rc=1
+    fi
+    run=$(cat "$work/run.out")
+    check "$run_rc" "the shimmed app launches and exits cleanly"
+    contains "$run" "png=public.png" && r1=1 || r1=0
+    contains "$run" "conforms=1" && r2=1 || r2=0
+    contains "$run" "declared=1" && r3=1 || r3=0
+    contains "$run" "preferred=public.jpeg" && r4=1 || r4=0
+    contains "$run" "tag=image/png" && r5=1 || r5=0
+    contains "$run" "dynamic=yes" && r6=1 || r6=0
+    contains "$run" "declaration=yes" && r7=1 || r7=0
+    contains "$run" "fixture: finished" && r8=1 || r8=0
+    check "$r1" "the app reads UTTypePNG as a CFString, not a code address"
+    check "$r2" "UTTypeConformsTo answers through the rebuilt API"
+    check "$r3" "UTTypeIsDeclared answers through the rebuilt API"
+    check "$r4" "an extension names a type at run time"
+    check "$r5" "a type prefers its MIME tag at run time"
+    check "$r6" "an unknown tag becomes a dynamic identifier at run time"
+    check "$r7" "a declaration comes back as a CFDictionary at run time"
+    check "$r8" "the app reached the end: nothing aborted"
+  else
+    check 0 "the gated fixture app builds: $(head -n 2 "$work/fixture.log" | tr '\n' ' ')"
+  fi
+else
+  skip "the CoreFoundation face (macOS only)"
+  skip "the gated fixture launch (macOS only)"
+fi
+
+# --- 3. the generator, through the CLI with stubbed macOS tools ------------
+
+stubapp="$work/StubApp.app"
+mkdir -p "$stubapp/Contents/MacOS"
+cat >"$stubapp/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>StubApp</string>
+  <key>CFBundleIdentifier</key><string>com.example.stubapp</string>
+  <key>CFBundleName</key><string>StubApp</string>
+  <key>CFBundleVersion</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+</dict>
+</plist>
+PLIST
+
+python3 - "$stubapp/Contents/MacOS/StubApp" <<'PY' || exit 1
+import struct, sys
+
+# A Mach-O 64-bit image: enough for `file`, otool and nm (stubbed) to agree.
+header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x01000007, 3, 2, 1, 24, 0, 0)
+load = struct.pack("<IIIIII", 0x32, 24, 1, (11 << 16), (13 << 16) | (3 << 8), 0)
+with open(sys.argv[1], "wb") as handle:
+    handle.write(header + load + b"\0" * 32)
+PY
+chmod +x "$stubapp/Contents/MacOS/StubApp"
+
+cat >"$stubapp/Contents/MacOS/StubApp.msoa-undef" <<'EOF'
+_main
+_UTTypePNG
+_UTTypeConformsTo
+_UTTypeNoSuchType
+_SCStreamCreate
+EOF
+printf '_main\n' >"$stubapp/Contents/MacOS/StubApp.msoa-def"
+
+missing_uti=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers
+export PATH="$root/tests/stubs:$PATH"
+export MSOA_ALLOW_UNSUPPORTED=1
+export MSOA_OS_VERSION=10.15.7
+export MSOA_ARCH=x86_64
+export MSOA_STATE_DIR="$work/state"
+export MSOAg_STATE_DIR="$work/state"
+export MSOA_TEST_LOG="$work/toolcalls.log"
+: >"$MSOA_TEST_LOG"
+chmod +x "$root"/tests/stubs/* 2>/dev/null || true
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_uti" "$MSOA" shim "$stubapp" \
+  --emit-source "$work/src" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && g1=1 || g1=0
+contains "$out" "rebuilt APIs" && g2=1 || g2=0
+check "$g1" "the shim builds a dylib for a rebuilt framework"
+check "$g2" "it reports the APIs it rebuilt"
+
+stub_c="$work/src/libmsoa-shim-UniformTypeIdentifiers.dylib.c"
+grep -q 'void \*msoa_stub_[0-9]*(void) __asm__("_UTTypePNG")' "$stub_c" 2>/dev/null && g3=0 || g3=1
+check "$g3" "a rebuilt function is not emitted as a NULL stub"
+grep -q 'msoa_data_[0-9]* __asm__("_UTTypeNoSuchType")' "$stub_c" 2>/dev/null && g4=1 || g4=0
+check "$g4" "an unknown constant becomes zeroed data, not a function"
+grep -q 'void \*msoa_stub_[0-9]*(void) __asm__("_SCStreamCreate")' "$stub_c" 2>/dev/null && g5=1 || g5=0
+check "$g5" "a symbol with no implementation stays a NULL stub"
+grep -q 'uttype.c' "$MSOA_TEST_LOG" && g6=1 || g6=0
+check "$g6" "the compat source goes into the clang invocation"
+grep -q -- '-framework CoreFoundation' "$MSOA_TEST_LOG" && g7=1 || g7=0
+check "$g7" "the compat source links CoreFoundation"
+
+python3 - "$stubapp/Contents/.msoa-shim.json" <<'PY' && g8=1 || g8=0
+import json, sys
+plan = json.load(open(sys.argv[1]))
+assert plan["schema"] == 1, plan
+assert plan["fallback"] is False, plan
+lib = plan["libraries"][0]
+assert lib["compat"] == "uttype", lib
+assert "_UTTypePNG" in lib["implemented"], lib
+assert "_UTTypeConformsTo" in lib["implemented"], lib
+assert "_UTTypeNoSuchType" in lib["stubbed"], lib
+assert "_SCStreamCreate" in lib["stubbed"], lib
+assert "_UTTypeNoSuchType" not in lib["implemented"], lib
+assert "_UTTypePNG" in plan["symbols"], plan
+PY
+check "$g8" "the manifest separates rebuilt, zeroed and NULL-stub symbols"
+
+out=$("$MSOA" inspect "$stubapp" 2>&1)
+contains "$out" "rebuilt symbols" && g9=1 || g9=0
+check "$g9" "inspect reports the rebuilt symbols"
+
+printf '\n%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]

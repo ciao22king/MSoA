@@ -737,12 +737,69 @@ out=$("$MSOA" shim "$shimapp" 2>&1)
 contains "$out" "every system library this app links exists" && sh9=1 || sh9=0
 check "$sh9" "with the stub in place there is nothing left to shim"
 
+out=$("$MSOA" inspect "$shimapp" 2>&1)
+contains "$out" "Compatibility shim" && in1=1 || in1=0
+contains "$out" "stub for /System/Library/Frameworks/Charts.framework" && in2=1 || in2=0
+check "$in1" "inspect reports a bundle that carries a shim"
+check "$in2" "inspect names the library the shim stands in for"
+
+# revert is one undo for everything MSoA did, the shim included.
+revapp="$work/RevertApp.app"
+cp -R "$shimapp" "$revapp"
+"$MSOA" revert "$revapp" >/dev/null 2>&1 && rv1=1 || rv1=0
+[ ! -e "$revapp/Contents/.msoa-shim" ] &&
+  [ ! -e "$revapp/Contents/.msoa-shim.json" ] &&
+  [ ! -e "$revapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && rv2=1 || rv2=0
+check "$rv1" "revert runs on a bundle that carries a shim"
+check "$rv2" "revert removes the stub, the record and the manifest"
+
 "$MSOA" revert-shim "$shimapp" >/dev/null 2>&1 && sh10=1 || sh10=0
 [ ! -e "$shimapp/Contents/.msoa-shim" ] &&
   [ ! -e "$shimapp/Contents/.msoa-shim.json" ] &&
   [ ! -e "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh11=1 || sh11=0
 check "$sh10" "revert-shim runs"
 check "$sh11" "revert-shim removes the stubs and the record"
+
+# --- compat layer: an API that is rebuilt, not stubbed ---------------------
+
+utiapp="$work/UtTypeApp.app"
+cp -R "$app" "$utiapp"
+missing_uti="/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers"
+cat >"$utiapp/Contents/MacOS/MyApp.msoa-undef" <<'EOF'
+_main
+_UTTypePNG
+_UTTypeConformsTo
+_UTTypeNoSuchType
+_SCStreamCreate
+EOF
+printf '_main\n' >"$utiapp/Contents/MacOS/MyApp.msoa-def"
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_uti" "$MSOA" scan "$utiapp" 2>&1)
+contains "$out" "Gate open, API rebuilt: UniformTypeIdentifiers" && ut1=1 || ut1=0
+check "$ut1" "scan says which API the shim rebuilds, before the launch"
+
+: >"$MSOA_TEST_LOG"
+out=$(MSOA_TEST_MISSING_LIB="$missing_uti" "$MSOA" shim "$utiapp" \
+  --emit-source "$work/uti-src" 2>&1)
+contains "$out" "rebuilt APIs" && ut2=1 || ut2=0
+check "$ut2" "shim reports the APIs it rebuilt"
+
+uti_c="$work/uti-src/libmsoa-shim-UniformTypeIdentifiers.dylib.c"
+grep -q 'msoa_data_[0-9]* __asm__("_UTTypeNoSuchType")' "$uti_c" 2>/dev/null && ut3=1 || ut3=0
+check "$ut3" "an unknown constant is zeroed data, not a function"
+
+grep -q -- '-framework CoreFoundation' "$MSOA_TEST_LOG" && ut4=1 || ut4=0
+check "$ut4" "the compat source is linked into the stub dylib"
+
+python3 - "$utiapp/Contents/.msoa-shim.json" <<'PY' 2>/dev/null && ut5=1 || ut5=0
+import json, sys
+plan = json.load(open(sys.argv[1]))
+lib = plan["libraries"][0]
+assert lib["compat"] == "uttype", lib
+assert "_UTTypePNG" in lib["implemented"], lib
+assert "_SCStreamCreate" in lib["stubbed"], lib
+PY
+check "$ut5" "the manifest records which API was rebuilt"
 
 # --- self-update ----------------------------------------------------------
 
