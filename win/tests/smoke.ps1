@@ -509,11 +509,14 @@ Set-Content -LiteralPath (Join-Path (Join-Path $convSrc 'Contents') 'file.txt') 
 $convOut = Join-Path $work 'convout'
 New-Item -ItemType Directory -Path $convOut -Force | Out-Null
 
-# When a convert fails, its own message is the only useful thing in the log:
-# print it before the check records the exit code.
+# When a convert fails, its own message is the only useful thing in the log.
+# Emitted as an error line so a CI annotation carries it, not just the log tail.
 function Show-ConvertOutput {
   param($Result)
-  if ($Result.Code -ne 0) { Write-Host ('    convert said: ' + $Result.Output.Trim()) }
+  if ($Result.Code -ne 0) {
+    $flat = ($Result.Output.Trim() -replace "`r?`n", ' | ')
+    Write-Host ('::error::convert said: ' + $flat)
+  }
 }
 
 $toZip = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'zip', '--output', $convOut)
@@ -523,18 +526,21 @@ $convZip = Join-Path $convOut 'ConvApp.zip'
 Check 'the zip exists' (Test-Path -LiteralPath $convZip -PathType Leaf)
 
 $toIso = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'iso', '--output', $convOut)
+Show-ConvertOutput $toIso
 CheckEqual 'convert to iso exits 0' '0' $toIso.Code $toIso.Output
 $convIso = Join-Path $convOut 'ConvApp.iso'
 Check 'the iso exists' (Test-Path -LiteralPath $convIso -PathType Leaf)
 Check 'the iso is an ISO9660 image' (Test-MsoaIsoImage -Path $convIso)
 
 $toDmg = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'dmg', '--output', $convOut)
+Show-ConvertOutput $toDmg
 CheckEqual 'convert to dmg exits 0' '0' $toDmg.Code $toDmg.Output
 $convDmg = Join-Path $convOut 'ConvApp.dmg'
 Check 'the dmg exists' (Test-Path -LiteralPath $convDmg -PathType Leaf)
 Check 'the dmg carries ISO9660 content' (Test-MsoaIsoImage -Path $convDmg)
 
 $toExe = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'exe', '--output', $convOut)
+Show-ConvertOutput $toExe
 CheckEqual 'convert to exe exits 0' '0' $toExe.Code $toExe.Output
 $convExe = Join-Path $convOut 'ConvApp.exe'
 Check 'the exe exists' (Test-Path -LiteralPath $convExe -PathType Leaf)
