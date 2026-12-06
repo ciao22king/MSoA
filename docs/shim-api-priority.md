@@ -210,10 +210,10 @@ abort.
 | `CFArrayRef UTTypeCreateAllIdentifiersForTag(class, tag, conformingTo)` | +1 array of every matching identifier | empty array; `NULL` for an unknown tag class | `cf: png has at least one identifier` |
 | `CFStringRef UTTypeCopyPreferredTagWithClass(UTI, class)` | +1 preferred tag | `NULL` when the type has no tag in that class | `logic: png prefers image/png`, `cf: a class with no tag yields NULL` |
 | `CFArrayRef UTTypeCopyAllTagsWithClass(UTI, class)` | +1 array (zero or one here) | empty array | `cf: png has one MIME tag here` |
-| `Boolean UTTypeIsDeclared(CFStringRef)` | true for a type in the table | `false` | `logic: an unknown type is not declared` |
+| `Boolean UTTypeIsDeclared(CFStringRef)` | true for a type in MSoA's table or in the system's declarations | `false` | `logic: an unknown type is not declared`, `app: a type only the system declares is declared at run time` |
 | `Boolean UTTypeIsDynamic(CFStringRef)` | true for a `dyn.` identifier | `false` | `logic: the dyn. prefix ignores case` |
-| `CFDictionaryRef UTTypeCopyDeclaration(CFStringRef)` | +1 dictionary: identifier, `UTTypeConformsTo`, description, tag specification | `NULL` for an unknown type | `cf: the declaration carries the identifier` |
-| `CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef)` | the bundle that declared the type | always `NULL`: MSoA reads no `Info.plist` | `cf: there is no declaring bundle` |
+| `CFDictionaryRef UTTypeCopyDeclaration(CFStringRef)` | +1 dictionary: identifier, `UTTypeConformsTo`, description, tag specification — from the table, else from the system's `CoreTypes.bundle` | `NULL` for a type neither declares | `cf: the declaration carries the identifier`, `app: and its declaration comes back as a dictionary` |
+| `CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef)` | +0 URL of the bundle that declared the type (`CoreTypes.bundle` for the system's own) | `NULL` for a type no bundle on the machine declares | `cf: png names the bundle that declares it`, `app: the declaring bundle URL names the bundle that declares it` |
 
 Two documented approximations, both deliberate:
 

@@ -82,6 +82,8 @@ int main(void) {
   CFDictionaryRef tags;
   CFStringRef value;
   CFStringRef extension;
+  CFStringRef path;
+  CFURLRef url;
 
   /* the constants are real CFStrings, not code addresses */
   ok(UTTypePNG != NULL, "UTTypePNG is not NULL");
@@ -217,9 +219,24 @@ int main(void) {
   CFRelease(uti);
   ok(UTTypeCopyDeclaration(NULL) == NULL, "NULL has no declaration");
 
-  /* MSoA reads no Info.plist: NULL is the documented answer */
-  ok(UTTypeCopyDeclaringBundleURL(UTTypePNG) == NULL,
-     "there is no declaring bundle, and that is NULL");
+  /* The declarations store reads the system's CoreTypes.bundle at run time, so
+   * public.png names the bundle that declares it. */
+  url = UTTypeCopyDeclaringBundleURL(UTTypePNG);
+  ok(url != NULL, "png names the bundle that declares it");
+  if (url != NULL) {
+    path = CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle);
+    ok(path != NULL && CFStringHasSuffix(path, CFSTR("CoreTypes.bundle")),
+       "and that bundle is CoreTypes.bundle");
+    if (path != NULL) {
+      CFRelease(path);
+    }
+    CFRelease(url);
+  }
+  uti = cf("com.example.not-a-type");
+  ok(UTTypeCopyDeclaringBundleURL(uti) == NULL,
+     "an unknown type has no declaring bundle");
+  CFRelease(uti);
+  ok(UTTypeCopyDeclaringBundleURL(NULL) == NULL, "NULL has no declaring bundle");
 
   (void)buffer;
   if (failures == 0) {
