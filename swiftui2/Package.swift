@@ -16,6 +16,10 @@ let package = Package(
     ),
     .executableTarget(
       name: "SwiftUI2Demo",
+      dependencies: ["SwiftUI2", "SwiftUI2DemoKit"]
+    ),
+    .target(
+      name: "SwiftUI2DemoKit",
       dependencies: ["SwiftUI2"]
     ),
   ],
