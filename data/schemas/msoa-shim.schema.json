@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/ciao22king/MSoA/main/data/schemas/msoa-shim.schema.json",
   "title": "MSoA shim manifest",
-  "description": "Machine-readable record written to Contents/.msoa-shim.json by `msoa shim` (and by `msoa translate --shim`). It describes every system library that was stubbed, the symbols exported by the stubs, and whether the result was verified.",
+  "description": "Machine-readable record written to Contents/.msoa-shim.json by `msoa shim` (and by `msoa translate --shim`). It describes every system library that was stood in for, which of its symbols MSoA rebuilt from public documentation and which are NULL stubs, and whether the result was verified.",
   "type": "object",
   "required": [
     "schema",
@@ -12,6 +12,7 @@
     "minos",
     "trace",
     "verified",
+    "fallback",
     "libraries",
     "symbols"
   ],
@@ -45,12 +46,16 @@
       "type": "boolean",
       "description": "Whether a second pass found no load command still pointing at a missing library."
     },
+    "fallback": {
+      "type": "boolean",
+      "description": "True when a compat source did not compile on this Mac and the library fell back to NULL stubs. The APIs listed under implemented are then not actually present."
+    },
     "libraries": {
       "type": "array",
-      "description": "One entry per missing system library that was stubbed.",
+      "description": "One entry per missing system library that was stood in for.",
       "items": {
         "type": "object",
-        "required": ["path", "shim"],
+        "required": ["path", "shim", "compat", "implemented", "stubbed"],
         "properties": {
           "path": {
             "type": "string",
@@ -59,6 +64,24 @@
           "shim": {
             "type": "string",
             "description": "Install name the stub dylib takes over, as an @rpath reference (e.g. \"@rpath/libmsoa-shim-Charts.dylib\")."
+          },
+          "compat": {
+            "type": ["string", "null"],
+            "description": "Comma-separated names of the compat sources compiled into this dylib (e.g. \"uttype\"), or null when it carries NULL stubs only."
+          },
+          "implemented": {
+            "type": "array",
+            "description": "Symbols in this dylib that MSoA implements instead of stubbing.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stubbed": {
+            "type": "array",
+            "description": "Symbols in this dylib that return NULL / are zeroed.",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -66,7 +89,7 @@
     },
     "symbols": {
       "type": "array",
-      "description": "Every symbol exported by the stubs (stored once, not per library).",
+      "description": "Every symbol the stubs answer, implemented and stubbed (stored once, not per library).",
       "items": {
         "type": "string"
       }

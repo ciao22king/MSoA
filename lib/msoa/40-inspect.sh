@@ -297,6 +297,9 @@ msoa_cmd_scan() {
   msoa_print_analysis
   msoa_say ""
   msoa_scan_recommendation "$input"
+  # Before the app is launched: for a library this Mac lacks, say whether the
+  # shim has a real implementation or can only answer NULL.
+  msoa_shim_api_state "$MSOAg_STAGE_APP"
 }
 
 msoa_cmd_inspect() {
@@ -352,4 +355,8 @@ msoa_cmd_inspect() {
       done
     done
   fi
+
+  # A bundle MSoA already shimmed says so here, so "why does this start?" has an
+  # answer in the same report as everything else.
+  msoa_shim_report "$app" || true
 }

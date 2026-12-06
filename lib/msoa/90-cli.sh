@@ -156,7 +156,7 @@ EOF
 
   if [ "$topic" = "shim" ] || [ "$topic" = "revert-shim" ]; then
     cat <<'EOF'
-msoa shim <app> [--dry-run]
+msoa shim <app> [--dry-run] [--trace] [--emit-source <dir>]
 msoa revert-shim <app>
 
 When an app links a system library this macOS never shipped, dyld stops before
@@ -164,10 +164,12 @@ main(): "Library not loaded: /System/Library/Frameworks/Charts.framework/...".
 Lowering the deployment target cannot help, because the library is not there.
 
 shim builds a stand-in dylib for every missing library, with the same role in
-the load commands, exporting the symbols the app asks for as stubs that return
+the load commands. A symbol MSoA can rebuild from public documentation gets a
+real implementation (docs/shim-api-priority.md lists them); a constant the app
+dereferences is exported as zeroed data; anything else is a stub that returns
 NULL. The load commands are rewritten to @rpath, the frameworks rpath is added
 and the bundle is re-signed. The app then starts: code paths that never touch the
-missing API work, the ones that do get a null result.
+missing API work, the ones that do degrade.
 
 Every stubbed library and symbol is printed and recorded in
 Contents/.msoa-shim. This is not a backport: Apple's implementation does not
@@ -181,11 +183,13 @@ Options:
   --emit-source <dir>    Keep the generated C, one file per stub, plus an
                          index.tsv of library -> stub -> symbol count
 
-Each stub exports every stubbed symbol (NULL), so the app resolves regardless of
-which library it expected the symbol from. The result is written to
-Contents/.msoa-shim, Contents/.msoa-shim.json and printed. shim verifies its own
-work: after patching it plans the bundle again and fails loudly if a load command
-still points at a missing library.
+Each stub dylib answers every symbol the app asks for, so the app resolves
+regardless of which library it expected the symbol from. The result is written
+to Contents/.msoa-shim, Contents/.msoa-shim.json and printed; the manifest says
+which symbols were rebuilt and which return NULL. shim verifies its own work:
+after patching it plans the bundle again and fails loudly if a load command
+still points at a missing library. msoa scan prints the same distinction before
+the launch.
 
 revert-shim restores the original load commands and deletes the stub dylibs and
 both manifests.

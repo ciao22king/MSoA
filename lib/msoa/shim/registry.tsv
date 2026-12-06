@@ -1,0 +1,112 @@
+# MSoA compat layer — the central registry.
+#
+# One line per symbol MSoA can implement for a framework, so the generator never
+# has to know which API families exist: it reads this file, matches the app's
+# undefined symbols, compiles the sources the matches name, and leaves every
+# other symbol as a NULL stub.
+#
+#   @source  <name>  <files>  <frameworks>
+#       name        the value used in the source column below
+#       files       comma-separated C files, relative to lib/msoa/shim
+#       frameworks  comma-separated Apple frameworks to link (or "-")
+#
+#   <framework>  <c-name>  <source>  <kind>  <returns>  <note>
+#       framework   the missing dylib's file name, e.g. UniformTypeIdentifiers
+#       c-name      the symbol without the leading underscore
+#       kind        function | data | data-prefix
+#       data-prefix a rule, not a symbol: every remaining <c-name>* symbol is
+#                   emitted as a zeroed 8-byte object (the typed NULL for a
+#                   pointer constant), never as a function
+#
+# Columns are TAB-separated. Adding an API is adding a source file and lines
+# here; nothing in the shim changes.
+@source	uttype	uttype.c,uttype_logic.c	CoreFoundation
+
+# ---- UniformTypeIdentifiers: the old UTType C API (macOS 10.3 and later) ----
+
+UniformTypeIdentifiers	UTTypeConformsTo	uttype	function	Boolean	C string identifiers compared by conformance
+
+UniformTypeIdentifiers	UTTypeEqual	uttype	function	Boolean	case-insensitive identifier equality
+
+UniformTypeIdentifiers	UTTypeCreatePreferredIdentifierForTag	uttype	function	CFStringRef +1, NULL for an unknown tag class	returns a dynamic identifier for a tag nobody declares
+
+UniformTypeIdentifiers	UTTypeCreateAllIdentifiersForTag	uttype	function	CFArrayRef +1	empty array when nothing matches
+
+UniformTypeIdentifiers	UTTypeCopyPreferredTagWithClass	uttype	function	CFStringRef +1 or NULL	NULL when the type has no tag in that class
+
+UniformTypeIdentifiers	UTTypeCopyAllTagsWithClass	uttype	function	CFArrayRef +1	zero or one tag from MSoA's table
+
+UniformTypeIdentifiers	UTTypeIsDeclared	uttype	function	Boolean	true only for a type in the table
+
+UniformTypeIdentifiers	UTTypeIsDynamic	uttype	function	Boolean	true for the dyn.* identifiers the API invents
+
+UniformTypeIdentifiers	UTTypeCopyDeclaration	uttype	function	CFDictionaryRef +1 or NULL	identifier, parent, description and tags
+
+UniformTypeIdentifiers	UTTypeCopyDeclaringBundleURL	uttype	function	CFURLRef, always NULL	MSoA reads no Info.plist, and NULL is the documented answer
+
+# The constants are global CFStringRef objects in the framework: the app reads a
+# pointer out of the symbol. They are `data`, and a function-shaped stub would
+# hand the app a code address to dereference.
+
+UniformTypeIdentifiers	UTTypeItem	uttype	data	CFStringRef	root of the hierarchy
+UniformTypeIdentifiers	UTTypeData	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeContent	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeText	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypePlainText	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeUTF8PlainText	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeUTF16PlainText	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeHTML	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeXML	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeJSON	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeYAML	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeRTF	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeVCard	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeCommaSeparatedText	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeTabSeparatedText	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeSourceCode	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeCSource	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeShellScript	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeLog	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeURL	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeFileURL	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeImage	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypePNG	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeJPEG	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeTIFF	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeGIF	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeHEIC	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeHEIF	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeSVG	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypePDF	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeAudiovisualContent	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeMovie	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeVideo	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeAudio	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeMP3	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeMPEG4Movie	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeMPEG4Audio	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeAIFF	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeWAV	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeArchive	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeZIP	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeDirectory	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeFolder	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeBundle	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypePackage	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeApplicationBundle	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeApplication	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeExecutable	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeUnixExecutable	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeObjectCode	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeDiskImage	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeSymbolicLink	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeAliasFile	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypePropertyList	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeWebArchive	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeFont	uttype	data	CFStringRef
+UniformTypeIdentifiers	UTTypeDatabase	uttype	data	CFStringRef
+
+# Anything else the app asks for under this prefix is still a pointer constant:
+# zero rather than a code address, which is the one shape that never lies about
+# what it is.
+UniformTypeIdentifiers	UTType	uttype	data-prefix	CFStringRef (NULL)	unknown UTType* constant

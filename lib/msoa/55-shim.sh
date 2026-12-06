@@ -7,25 +7,39 @@
 # Lowering minos does not help, because the library really is not there.
 #
 # The shim builds a stand-in dylib that carries the missing library's role:
-# same install name, stubs for the symbols the app asks for (they return NULL),
-# the load commands rewritten to point at it, and a fresh ad-hoc signature. The
-# app then starts: every code path that does not touch the missing API works,
-# the ones that do get a null result instead of a launch failure.
+# same install name, the symbols the app asks for, the load commands rewritten
+# to point at it, and a fresh ad-hoc signature. The app then starts: every code
+# path that does not touch the missing API works, the ones that do get a typed
+# answer instead of a launch failure.
 #
-# This is blunt on purpose and strictly opt-in (--shim / msoa shim): a stub
-# cannot recreate Apple's implementation, so an app whose main feature needs the
-# missing API will start and then misbehave. MSoA prints every library and every
-# symbol it stubbed, so the result is never a mystery.
+# A symbol gets one of three treatments, in this order:
+#   1. rebuilt — MSoA has an implementation for it (lib/msoa/shim/registry.tsv),
+#      compiled into the stub dylib from MSoA's own C, against public
+#      documentation only. The API really works.
+#   2. zeroed data — the symbol is a constant the app dereferences (a
+#      CFStringRef, an NSString *), so it is emitted as 8 zero bytes. A function
+#      stub here would hand the app a code address to read as a pointer.
+#   3. NULL stub — nothing is known, so the function returns NULL. The app
+#      degrades; it does not abort.
+#
+# MSoA prints which symbols got which treatment, and `msoa scan` says it before
+# the launch. Nothing is silent.
 #
 # Three things make the result inspectable rather than magic:
-#   --trace            the stubs report each call they receive, so you can see
-#                      which part of the missing API the app actually reached
-#   --emit-source DIR  keeps the generated C, one file per stub, for review
+#   --trace            the stubs and the rebuilt APIs report each call they
+#                      receive, so you can see what the app actually reached
+#   --emit-source DIR  keeps the generated C and the compat sources it used
 #   Contents/.msoa-shim.json  the same plan as data, for scripts and bug reports
 
 MSOAg_OPT_SHIM=0
 MSOAg_SHIM_LIBS=""
 MSOAg_SHIM_SYMBOLS=""
+MSOAg_SHIM_REBUILT=""
+MSOAg_SHIM_STUBS=""
+MSOAg_SHIM_ZEROED=""
+MSOAg_SHIM_COMPAT_FILES=""
+MSOAg_SHIM_COMPAT_FLAGS=""
+MSOAg_SHIM_FALLBACK=0
 MSOAg_SHIM_BUILT=0
 MSOAg_SHIM_PATCHED=0
 MSOAg_SHIM_TRACE=0
@@ -55,12 +69,145 @@ msoa_shim_undefined() { # <macho>
   nm -gu "$1" 2>/dev/null | awk 'NF >= 2 { print $NF }' | sort -u
 }
 
+# The compat sources and the registry that ship with MSoA. install.sh copies the
+# whole tree, so both are next to this file on an installed copy too.
+msoa_shim_compat_dir() {
+  printf '%s/shim\n' "$MSOAg_LIB"
+}
+
+msoa_shim_registry() {
+  printf '%s/registry.tsv\n' "$(msoa_shim_compat_dir)"
+}
+
+# msoa_shim_coverage <symbols-file> <outdir>
+#
+# Sorts the app's unresolved symbols into rebuilt / zeroed / stubbed, using the
+# registry, and resolves which compat sources and Apple frameworks the rebuilt
+# ones need. Writes into <outdir>:
+#   implemented       framework, c-name, kind, returns, source   (TAB-separated)
+#   implemented.names c-names with an implementation
+#   implemented.symbols  the same as Mach-O symbols
+#   zeroed            c-names emitted as zeroed data
+#   stubs             Mach-O symbols left as NULL stubs
+#   sources           compat file, frameworks it links
+# and sets MSOAg_SHIM_REBUILT, MSOAg_SHIM_STUBS, MSOAg_SHIM_ZEROED,
+# MSOAg_SHIM_COMPAT_FILES and MSOAg_SHIM_COMPAT_FLAGS.
+msoa_shim_coverage() {
+  local symbols="$1" out="$2" reg files frameworks f w name oldifs
+  local lib base names=""
+  reg=$(msoa_shim_registry)
+  : >"$out/implemented"
+  : >"$out/zeroed"
+  : >"$out/zeroed.frameworks"
+  : >"$out/sources"
+
+  # Only the framework that is actually missing may be rebuilt: a symbol from a
+  # library this Mac has is resolved by the app itself and must not be shadowed.
+  while IFS= read -r lib; do
+    [ -n "$lib" ] || continue
+    base=$(basename "$lib")
+    names="$names $base"
+    case "$base" in
+      lib*.dylib)
+        base="${base#lib}"
+        names="$names ${base%.dylib}"
+        ;;
+      *.dylib) names="$names ${base%.dylib}" ;;
+    esac
+  done <<EOF
+$MSOAg_SHIM_LIBS
+EOF
+
+  if [ -f "$reg" ]; then
+    awk -F'\t' -v OFS='\t' -v out="$out" -v missing=" $names " '
+      function strip(s) { return (substr(s, 1, 1) == "_") ? substr(s, 2) : s }
+      FNR == NR {
+        if ($0 == "" || substr($0, 1, 1) == "#") next
+        if ($1 == "@source") { srcfile[$2] = $3; next }
+        n++
+        rfw[n] = $1; rname[n] = $2; rsrc[n] = $3; rkind[n] = $4; rret[n] = $5
+        next
+      }
+      { seen[strip($0)] = 1 }
+      END {
+        for (i = 1; i <= n; i++) {
+          if (rkind[i] == "data-prefix") continue
+          if (!(rname[i] in seen)) continue
+          if (index(missing, " " rfw[i] " ") == 0) continue
+          used[rname[i]] = 1
+          print rfw[i], rname[i], rkind[i], rret[i], rsrc[i] >> (out "/implemented")
+        }
+        for (i = 1; i <= n; i++) {
+          if (rkind[i] != "data-prefix") continue
+          if (index(missing, " " rfw[i] " ") == 0) continue
+          for (sym in seen) {
+            if (sym in used) continue
+            if (index(sym, rname[i]) != 1) continue
+            print sym >> (out "/zeroed")
+            print rfw[i] >> (out "/zeroed.frameworks")
+            used[sym] = 1
+          }
+        }
+      }
+    ' "$reg" "$symbols"
+  fi
+
+  cut -f2 "$out/implemented" 2>/dev/null | sort -u >"$out/real.names"
+  sort -u "$out/zeroed" -o "$out/zeroed"
+  cat "$out/real.names" "$out/zeroed" | sort -u >"$out/answer.names"
+  sed 's/^_//' "$symbols" | sort -u >"$out/undef.names"
+  comm -23 "$out/undef.names" "$out/answer.names" | sed 's/^/_/' >"$out/stubs"
+  sed 's/^/_/' "$out/real.names" >"$out/implemented.symbols"
+  sed 's/^/_/' "$out/zeroed" >"$out/zeroed.symbols"
+  cat "$out/stubs" "$out/zeroed.symbols" | sort -u >"$out/stubbed.symbols"
+
+  cut -f5 "$out/implemented" 2>/dev/null | sort -u >"$out/srcnames"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    awk -F'\t' -v want="$name" \
+      '$1 == "@source" && $2 == want { print $3 "\t" ($4 == "" ? "-" : $4) }' \
+      "$reg" >>"$out/sources"
+  done <"$out/srcnames"
+
+  MSOAg_SHIM_COMPAT_FILES=""
+  MSOAg_SHIM_COMPAT_FLAGS=""
+  oldifs=$IFS
+  IFS=','
+  while IFS=$'\t' read -r files frameworks; do
+    [ -n "$files" ] || continue
+    for f in $files; do
+      MSOAg_SHIM_COMPAT_FILES="$MSOAg_SHIM_COMPAT_FILES $(msoa_shim_compat_dir)/$f"
+    done
+    for w in $frameworks; do
+      [ "$w" = "-" ] && continue
+      MSOAg_SHIM_COMPAT_FLAGS="$MSOAg_SHIM_COMPAT_FLAGS -framework $w"
+    done
+  done <"$out/sources"
+  IFS=$oldifs
+
+  # shellcheck disable=SC2086
+  if [ -n "$MSOAg_SHIM_COMPAT_FILES" ]; then
+    MSOAg_SHIM_COMPAT_FILES=$(printf '%s\n' $MSOAg_SHIM_COMPAT_FILES | sort -u | tr '\n' ' ')
+  fi
+  # shellcheck disable=SC2086
+  if [ -n "$MSOAg_SHIM_COMPAT_FLAGS" ]; then
+    MSOAg_SHIM_COMPAT_FLAGS=$(printf '%s\n' $MSOAg_SHIM_COMPAT_FLAGS | paste -d' ' - - | sort -u | tr '\n' ' ')
+  fi
+
+  MSOAg_SHIM_REBUILT=$(cat "$out/implemented.symbols")
+  MSOAg_SHIM_STUBS=$(cat "$out/stubs")
+  MSOAg_SHIM_ZEROED=$(cat "$out/zeroed")
+  return 0
+}
+
 # msoa_shim_plan <app>
 # 0 = there is something to stub, 2 = nothing missing, 1 = cannot analyse.
 msoa_shim_plan() {
   local app="${1%/}" tmp macho dep defined undef
   MSOAg_SHIM_LIBS=""
   MSOAg_SHIM_SYMBOLS=""
+  MSOAg_SHIM_REBUILT=""
+  MSOAg_SHIM_STUBS=""
 
   if ! msoa_have otool || ! msoa_have nm; then
     msoa_warn "otool and nm are required for the shim (run: xcode-select --install)"
@@ -138,41 +285,42 @@ msoa_shim_name() {
     "$(printf '%s' "$(basename "$1")" | tr -c 'A-Za-z0-9._-' '-')"
 }
 
-# msoa_shim_write_c <out.c> <library> [symbols...]
+# msoa_shim_write_c <out.c> <library> <stubs-file> <zeroed-file>
 #
-# The generated stub: one exported function per missing symbol returning NULL,
-# and an empty Objective-C root class for every OBJC_CLASS symbol asked for.
-# With --trace each function first asks msoa_shim_hit() to report the symbol:
-# when MSOA_SHIM_LOG names a file, a call prints on stderr and appends
-# "library<TAB>symbol" to that file. Without the variable the stubs stay silent,
-# so a traced build costs one getenv() per call and nothing else.
+# The generated stand-in: a NULL-returning function per unknown symbol, an empty
+# Objective-C root class per OBJC_CLASS symbol, and 8 zero bytes per constant.
+# With --trace every stub first reports the call; msoa_compat_trace() below is
+# the same reporter for the rebuilt APIs, which call it through compat.h.
 msoa_shim_write_c() {
-  local out="$1" lib="$2" sym ident n=0
-  shift 2
+  local out="$1" lib="$2" stubs="$3" zeroed="$4" sym ident n=0
   {
     printf '/* MSoA compatibility shim - generated, not Apple code.\n'
     printf ' * stand-in for: %s\n' "$lib"
-    printf ' * Every symbol below is a stub: it returns NULL and does nothing.\n'
+    printf ' * Functions below return NULL; data symbols below are zeroed pointers.\n'
     if [ "$MSOAg_SHIM_TRACE" = "1" ]; then
       printf ' * Built with --trace: export MSOA_SHIM_LOG=<file> to see the calls.\n'
     fi
     printf ' */\n\n'
     printf '#include <stdio.h>\n#include <stdlib.h>\n\n'
     if [ "$MSOAg_SHIM_TRACE" = "1" ]; then
-      printf 'static void msoa_shim_hit(const char *symbol) {\n'
+      printf 'static void msoa_shim_hit(const char *library, const char *symbol) {\n'
       printf '  const char *log = getenv("MSOA_SHIM_LOG");\n'
       printf '  FILE *out;\n'
       printf '  if (log == 0 || *log == 0) { return; }\n'
       printf '  fprintf(stderr, "msoa-shim: %%s\\n", symbol);\n'
       printf '  out = fopen(log, "a");\n'
       printf '  if (out == 0) { return; }\n'
-      printf '  fprintf(out, "%s\\t%%s\\n", symbol);\n' "$lib"
+      printf '  fprintf(out, "%%s\\t%%s\\n", library, symbol);\n'
       printf '  fclose(out);\n'
+      printf '}\n\n'
+      printf '/* The rebuilt APIs report through here (see compat.h). */\n'
+      printf 'void msoa_compat_trace(const char *library, const char *symbol) {\n'
+      printf '  msoa_shim_hit(library, symbol);\n'
       printf '}\n\n'
     fi
   } >"$out" || return 1
 
-  for sym in "$@"; do
+  while IFS= read -r sym; do
     [ -n "$sym" ] || continue
     case "$sym" in
       _OBJC_CLASS_\$_*)
@@ -187,22 +335,43 @@ msoa_shim_write_c() {
         {
           printf '__attribute__((visibility("default"))) void *msoa_stub_%d(void) __asm__("%s");\n' "$n" "$sym"
           if [ "$MSOAg_SHIM_TRACE" = "1" ]; then
-            printf 'void *msoa_stub_%d(void) { msoa_shim_hit("%s"); return 0; }\n\n' "$n" "$sym"
+            printf 'void *msoa_stub_%d(void) { msoa_shim_hit("%s", "%s"); return 0; }\n\n' "$n" "$lib" "$sym"
           else
             printf 'void *msoa_stub_%d(void) { return 0; }\n\n' "$n"
           fi
         } >>"$out"
         ;;
     esac
-  done
+  done <"$stubs"
+
+  while IFS= read -r sym; do
+    [ -n "$sym" ] || continue
+    n=$((n + 1))
+    printf '__attribute__((visibility("default"))) const void *msoa_data_%d __asm__("_%s") = 0;\n' \
+      "$n" "$sym" >>"$out"
+  done <"$zeroed"
+  printf '\n' >>"$out"
   return 0
 }
 
-# Contents/.msoa-shim.json — the plan as data, schema 1. Every stub exports every
-# stubbed symbol, so the list is stored once, not per library.
+# A file's non-empty lines as a JSON string array.
+msoa_shim_json_array() { # <file>
+  local first=1 line
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue
+    if [ "$first" = "1" ]; then first=0; else printf ', '; fi
+    printf '"%s"' "$(msoa_json_escape "$line")"
+  done <"$1"
+}
+
+# Contents/.msoa-shim.json — the plan as data, schema 1. Every stub dylib answers
+# every symbol, so the per-library lists are the same lists; the per-library
+# entries say which compat sources went into that dylib.
 msoa_shim_write_json() { # <app> <arch> <minos> <true|false>
-  local app="$1" arch="$2" minos="$3" verified="$4" out sep lib sym
+  local app="$1" arch="$2" minos="$3" verified="$4" out sep lib compat dir
   out="$app/Contents/.msoa-shim.json"
+  dir="$MSOAg_SHIM_PLAN_DIR"
+  compat=$(cut -f5 "$dir/implemented" 2>/dev/null | sort -u | paste -sd, -)
   {
     printf '{\n'
     printf '  "schema": 1,\n'
@@ -212,29 +381,34 @@ msoa_shim_write_json() { # <app> <arch> <minos> <true|false>
     printf '  "minos": "%s",\n' "$(msoa_json_escape "$minos")"
     printf '  "trace": %s,\n' "$([ "$MSOAg_SHIM_TRACE" = "1" ] && printf true || printf false)"
     printf '  "verified": %s,\n' "$verified"
+    printf '  "fallback": %s,\n' "$([ "$MSOAg_SHIM_FALLBACK" = "1" ] && printf true || printf false)"
     printf '  "libraries": ['
     sep=""
     while IFS= read -r lib; do
       [ -n "$lib" ] || continue
       if [ -n "$sep" ]; then printf ','; fi
       sep=1
-      printf '\n    {"path": "%s", "shim": "@rpath/%s"}' \
+      printf '\n    {"path": "%s", "shim": "@rpath/%s", "compat": ' \
         "$(msoa_json_escape "$lib")" "$(msoa_json_escape "$(msoa_shim_name "$lib")")"
+      if [ -n "$compat" ]; then
+        printf '"%s"' "$(msoa_json_escape "$compat")"
+      else
+        printf 'null'
+      fi
+      printf ', "implemented": ['
+      msoa_shim_json_array "$dir/implemented.symbols"
+      printf '], "stubbed": ['
+      msoa_shim_json_array "$dir/stubbed.symbols"
+      printf ']}'
     done <<EOF
 $MSOAg_SHIM_LIBS
 EOF
-    [ -n "$sep" ] && printf '\n  '
+    if [ -n "$sep" ]; then printf '\n  '; fi
     printf '],\n'
     printf '  "symbols": ['
-    sep=""
-    while IFS= read -r sym; do
-      [ -n "$sym" ] || continue
-      if [ -n "$sep" ]; then printf ', '; fi
-      sep=1
-      printf '"%s"' "$(msoa_json_escape "$sym")"
-    done <<EOF
-$MSOAg_SHIM_SYMBOLS
-EOF
+    msoa_shim_json_array "$dir/implemented.symbols"
+    if [ -s "$dir/implemented.symbols" ] && [ -s "$dir/stubbed.symbols" ]; then printf ', '; fi
+    msoa_shim_json_array "$dir/stubbed.symbols"
     printf ']\n'
     printf '}\n'
   } >"$out" 2>/dev/null || {
@@ -247,11 +421,14 @@ EOF
 # msoa_shim_apply <app> [target] [dry-run]
 msoa_shim_apply() {
   local app="${1%/}" target="${2:-}" dry="${3:-0}"
-  local lib name shimname fw src macho n=0 total_libs=0 sym_count=0
-  local arch minver
+  local lib name shimname fw src macho n=0 total_libs=0 sym_count=0 rebuilt=0
+  local arch minver stubs_file zeroed_file all_symbols_file fallback_list
+  local zeroed_symbols_file implemented_file zeroed_count
+  local compat_files compat_flags trace_flag build_ok
 
   MSOAg_SHIM_BUILT=0
   MSOAg_SHIM_PATCHED=0
+  MSOAg_SHIM_FALLBACK=0
   MSOAg_SHIM_PLAN_DIR=""
 
   msoa_shim_plan "$app"
@@ -264,8 +441,24 @@ msoa_shim_apply() {
     *) return 1 ;;
   esac
 
+  msoa_shim_coverage "$MSOAg_SHIM_PLAN_DIR/symbols" "$MSOAg_SHIM_PLAN_DIR"
+  stubs_file="$MSOAg_SHIM_PLAN_DIR/stubs"
+  zeroed_file="$MSOAg_SHIM_PLAN_DIR/zeroed"
+  zeroed_symbols_file="$MSOAg_SHIM_PLAN_DIR/zeroed.symbols"
+  implemented_file="$MSOAg_SHIM_PLAN_DIR/implemented.symbols"
+  all_symbols_file="$MSOAg_SHIM_PLAN_DIR/symbols"
+  fallback_list="$MSOAg_SHIM_PLAN_DIR/fallback-symbols"
+  awk 'NR == FNR { z["_" $0] = 1; next } !($0 in z) { print }' \
+    "$zeroed_file" "$all_symbols_file" >"$fallback_list"
+  compat_files="$MSOAg_SHIM_COMPAT_FILES"
+  compat_flags="$MSOAg_SHIM_COMPAT_FLAGS"
+  trace_flag=""
+  [ "$MSOAg_SHIM_TRACE" = "1" ] && trace_flag="-DMSOAG_SHIM_TRACE=1"
+
   total_libs=$(printf '%s' "$MSOAg_SHIM_LIBS" | grep -c .)
-  sym_count=$(printf '%s' "$MSOAg_SHIM_SYMBOLS" | grep -c .)
+  sym_count=$(printf '%s' "$MSOAg_SHIM_STUBS" | grep -c .)
+  rebuilt=$(printf '%s' "$MSOAg_SHIM_REBUILT" | grep -c .)
+  zeroed_count=$(printf '%s' "$MSOAg_SHIM_ZEROED" | grep -c .)
   arch="${MSOA_ARCH:-$(msoa_host_arch)}"
   minver=$(msoa_normalize_version "${target:-$(msoa_os_version)}")
   [ -n "$minver" ] || minver=$(msoa_os_version)
@@ -277,7 +470,9 @@ msoa_shim_apply() {
   fi
 
   msoa_field "shim libraries" "$total_libs"
-  msoa_field "shim symbols" "$sym_count"
+  msoa_field "shim symbols" "$((sym_count + rebuilt + zeroed_count))"
+  msoa_field "rebuilt APIs" "$rebuilt"
+  [ "$zeroed_count" -gt 0 ] && msoa_field "zeroed constants" "$zeroed_count"
   while IFS= read -r lib; do
     [ -n "$lib" ] || continue
     msoa_note "missing: $lib"
@@ -314,24 +509,44 @@ EOF
     shimname=$(msoa_shim_name "$lib")
     src="$MSOAg_SHIM_PLAN_DIR/$shimname.c"
 
-    # shellcheck disable=SC2086
-    msoa_shim_write_c "$src" "$lib" $MSOAg_SHIM_SYMBOLS || {
+    msoa_shim_write_c "$src" "$lib" "$stubs_file" "$zeroed_file" || {
       msoa_warn "could not write the stub source for $name"
       continue
     }
+    build_ok=0
+    # shellcheck disable=SC2086
+    if clang -w -dynamiclib -arch "$arch" -mmacosx-version-min="$minver" \
+      -Wl,-install_name,"@rpath/$shimname" -o "$fw/$shimname" \
+      -I"$(msoa_shim_compat_dir)" $trace_flag \
+      "$src" $compat_files $compat_flags -lobjc 2>"$src.log"; then
+      build_ok=1
+    fi
+    # The rebuilt APIs are MSoA's own source: if one of them does not compile on
+    # this Mac, the app still has to start. Fall back to the NULL stubs, loudly.
+    if [ "$build_ok" = "0" ] && [ -n "$compat_files" ]; then
+      msoa_warn "the compat sources did not build for $name: $(head -n 1 "$src.log" 2>/dev/null)"
+      msoa_warn "falling back to NULL stubs for this library"
+      if msoa_shim_write_c "$src.fallback" "$lib" "$fallback_list" "$zeroed_file" &&
+        clang -w -dynamiclib -arch "$arch" -mmacosx-version-min="$minver" \
+          -Wl,-install_name,"@rpath/$shimname" -o "$fw/$shimname" \
+          "$src.fallback" -lobjc 2>"$src.fallback.log"; then
+        build_ok=1
+        MSOAg_SHIM_FALLBACK=1
+        cp "$src.fallback" "$src" 2>/dev/null || true
+      fi
+    fi
+    if [ "$build_ok" = "0" ]; then
+      msoa_warn "clang could not build the stub for $name: $(head -n 1 "$src.log" 2>/dev/null)"
+      continue
+    fi
     if [ -n "$MSOAg_SHIM_EMIT" ]; then
       if cp "$src" "$MSOAg_SHIM_EMIT/$shimname.c" 2>/dev/null; then
         printf '%s\t%s\t%s\n' "$lib" "$shimname" "$sym_count" \
           >>"$MSOAg_SHIM_EMIT/index.tsv"
       fi
     fi
-    if ! clang -w -dynamiclib -arch "$arch" -mmacosx-version-min="$minver" \
-      -Wl,-install_name,"@rpath/$shimname" -o "$fw/$shimname" "$src" -lobjc 2>"$src.log"; then
-      msoa_warn "clang could not build the stub for $name: $(head -n 1 "$src.log" 2>/dev/null)"
-      continue
-    fi
     MSOAg_SHIM_BUILT=$((MSOAg_SHIM_BUILT + 1))
-    msoa_ok "built $shimname ($sym_count stub symbol(s))"
+    msoa_ok "built $shimname ($sym_count NULL stub(s), $rebuilt implemented, $zeroed_count zeroed)"
 
     while IFS= read -r macho; do
       [ -n "$macho" ] || continue
@@ -357,14 +572,21 @@ $MSOAg_SHIM_LIBS
 EOF
 
   MSOAg_SHIM_PATCHED=$n
+
   {
     printf '# generated by msoa: stub libraries and symbols\n'
     printf '%s\n' "$MSOAg_SHIM_LIBS" | while IFS= read -r lib; do
       [ -n "$lib" ] && printf 'library\t%s\n' "$lib"
     done
-    printf '%s\n' "$MSOAg_SHIM_SYMBOLS" | while IFS= read -r sym; do
+    while IFS= read -r sym; do
       [ -n "$sym" ] && printf 'symbol\t%s\n' "$sym"
-    done
+    done <"$stubs_file"
+    while IFS= read -r sym; do
+      [ -n "$sym" ] && printf 'zeroed\t%s\n' "$sym"
+    done <"$zeroed_symbols_file"
+    while IFS= read -r sym; do
+      [ -n "$sym" ] && printf 'implemented\t%s\n' "$sym"
+    done <"$implemented_file"
   } >"$app/Contents/.msoa-shim" 2>/dev/null || true
 
   msoa_ok "$MSOAg_SHIM_BUILT stub library(ies), $n load command(s) rebound"
@@ -392,7 +614,90 @@ EOF
   fi
 
   msoa_shim_write_json "$app" "$arch" "$minver" "$verified" || true
-  msoa_warn "stubs return NULL: the app now starts, but whatever uses those APIs will not work"
+  if [ "$rebuilt" -gt 0 ]; then
+    msoa_note "$rebuilt symbol(s) have a real implementation; everything else returns NULL"
+  else
+    msoa_warn "stubs return NULL: the app now starts, but whatever uses those APIs will not work"
+  fi
+  return 0
+}
+
+# msoa_shim_api_state <app> — what scan says before you launch or translate.
+#
+# For every system library this macOS lacks: does MSoA implement any of the API
+# the app asks for, or is it all NULL? Prints nothing when nothing is missing.
+msoa_shim_api_state() {
+  local app="${1%/}" dir lib name n
+  [ -n "$app" ] || return 0
+  msoa_have otool && msoa_have nm || return 0
+  msoa_shim_plan "$app" >/dev/null 2>&1
+  case "$?" in
+    0) ;;
+    *) return 0 ;;
+  esac
+  dir="$MSOAg_SHIM_PLAN_DIR"
+  msoa_shim_coverage "$dir/symbols" "$dir" >/dev/null 2>&1
+  while IFS= read -r lib; do
+    [ -n "$lib" ] || continue
+    name=$(basename "$lib")
+    case "$name" in
+      *.dylib) name="${name%.dylib}" ;;
+      *.framework) name="${name%.framework}" ;;
+    esac
+    n=$(awk -F'\t' -v f="$name" '$1 == f { c++ } END { print c + 0 }' "$dir/implemented")
+    z=$(awk -v f="$name" '$1 == f { c++ } END { print c + 0 }' "$dir/zeroed.frameworks")
+    if [ "$n" -gt 0 ]; then
+      msoa_say "  Gate open, API rebuilt: $name — $n symbol(s) implemented by MSoA,"
+      msoa_say "  the rest of that framework still returns NULL."
+    elif [ "$z" -gt 0 ]; then
+      msoa_say "  Gate open, API partial: $name — constants only, every function returns NULL."
+    else
+      msoa_say "  Gate open, API absent: $name — no implementation, every symbol returns NULL."
+    fi
+  done <<EOF
+$MSOAg_SHIM_LIBS
+EOF
+}
+
+# msoa_shim_report <app> — what a shim left in this bundle, for inspect.
+#
+# Reads the TAB-separated record rather than the JSON: .msoa-shim is written by
+# shim itself with nothing but printf, so inspect stays a pure-shell read even
+# on a Mac with no interpreter installed.
+# 0 = this bundle carries a shim, 1 = it does not.
+msoa_shim_report() {
+  local app="${1%/}" record kind value libs=0 syms=0 built=0 zeroed=0
+  record="$app/Contents/.msoa-shim"
+  [ -f "$record" ] || return 1
+
+  while IFS=$'\t' read -r kind value || [ -n "$kind" ]; do
+    case "$kind" in
+      library) libs=$((libs + 1)) ;;
+      symbol) syms=$((syms + 1)) ;;
+      zeroed) zeroed=$((zeroed + 1)) ;;
+      implemented) built=$((built + 1)) ;;
+    esac
+  done <"$record"
+
+  msoa_say ""
+  msoa_say "  Compatibility shim:"
+  msoa_field "record" "$record"
+  msoa_field "stub libraries" "$libs"
+  msoa_field "stub symbols" "$syms"
+  [ "$zeroed" -gt 0 ] && msoa_field "zeroed constants" "$zeroed"
+  [ "$built" -gt 0 ] && msoa_field "rebuilt symbols" "$built"
+  if [ -f "$app/Contents/.msoa-shim.json" ]; then
+    msoa_field "manifest" "$app/Contents/.msoa-shim.json"
+  fi
+  while IFS=$'\t' read -r kind value || [ -n "$kind" ]; do
+    [ "$kind" = "library" ] && [ -n "$value" ] && msoa_note "stub for $value"
+  done <"$record"
+  if [ "$built" -gt 0 ]; then
+    msoa_note "rebuilt APIs: $(sed -n 's/^implemented\t//p' "$record" | paste -sd' ' -)"
+  fi
+  if [ "$syms" -gt 0 ] || [ "$zeroed" -gt 0 ]; then
+    msoa_note "the stubs return NULL; undo with: msoa revert-shim \"$app\""
+  fi
   return 0
 }
 
