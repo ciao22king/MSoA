@@ -172,7 +172,7 @@ and the bundle is re-signed. The app then starts: code paths that never touch th
 missing API work, the ones that do degrade.
 
 Every stubbed library and symbol is printed and recorded in
-Contents/.msoa-shim. This is not a backport: Apple's implementation does not
+Contents/Resources/.msoa-shim. This is not a backport: Apple's implementation does not
 exist on your macOS, so a feature that needs it stays broken.
 
 Options:
@@ -185,7 +185,7 @@ Options:
 
 Each stub dylib answers every symbol the app asks for, so the app resolves
 regardless of which library it expected the symbol from. The result is written
-to Contents/.msoa-shim, Contents/.msoa-shim.json and printed; the manifest says
+to Contents/Resources/.msoa-shim, Contents/Resources/.msoa-shim.json and printed; the manifest says
 which symbols were rebuilt and which return NULL. shim verifies its own work:
 after patching it plans the bundle again and fails loudly if a load command
 still points at a missing library. msoa scan prints the same distinction before

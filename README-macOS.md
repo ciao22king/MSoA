@@ -665,7 +665,7 @@ the rest of a translation, so no command leaves behind a stub that only
 `revert-shim` knows about.
 
 Every stubbed library and symbol is printed and recorded in
-`Contents/.msoa-shim`, and nothing is stubbed silently. This is **not a
+`Contents/Resources/.msoa-shim`, and nothing is stubbed silently. This is **not a
 backport**: Apple's implementation is not there, so a feature that depends on it
 stays broken — usually an empty screen, sometimes a crash on that one path. It turns "refuses to launch" into "launches, this feature missing", and nothing
 more.
@@ -843,7 +843,8 @@ report, and both are described by JSON Schemas shipped in the repository under
 
 - `msoa compat <app> --json` prints the compatibility plan (schema 1). Schema:
   [`data/schemas/msoa-compat.schema.json`](data/schemas/msoa-compat.schema.json).
-- `msoa shim` (and `msoa translate --shim`) write `Contents/.msoa-shim.json`
+- `msoa shim` (and `msoa translate --shim`) write
+  `Contents/Resources/.msoa-shim.json`
   (schema 1) with every stubbed library, the exported symbols and whether the
   result was verified. Schema:
   [`data/schemas/msoa-shim.schema.json`](data/schemas/msoa-shim.schema.json).

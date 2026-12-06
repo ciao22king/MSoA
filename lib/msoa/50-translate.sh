@@ -1196,7 +1196,8 @@ msoa_cmd_revert() {
 
   # A shim is part of what MSoA did to this bundle, so revert undoes it too:
   # the load commands go back and the stub dylibs, record and manifest go away.
-  if [ -f "$app/Contents/.msoa-shim" ]; then
+  if [ -f "$app/Contents/Resources/.msoa-shim" ] ||
+     [ -f "$app/Contents/.msoa-shim" ]; then
     msoa_step "removing the compatibility shim"
     msoa_cmd_revert_shim "$app" >/dev/null 2>&1 || msoa_warn "could not remove the shim (try: msoa revert-shim \"$app\")"
     restored=$((restored + 1))

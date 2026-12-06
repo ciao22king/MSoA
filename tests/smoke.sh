@@ -665,9 +665,9 @@ contains "$out" "built libmsoa-shim-Charts.dylib" && sh4=1 || sh4=0
 check "$sh4" "shim builds the stub dylib"
 [ -f "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh5=1 || sh5=0
 check "$sh5" "the stub dylib lands in Contents/Frameworks"
-grep -Fq "$(printf 'library\t/System/Library/Frameworks/Charts.framework')" "$shimapp/Contents/.msoa-shim" 2>/dev/null && sh6=1 || sh6=0
+grep -Fq "$(printf 'library\t/System/Library/Frameworks/Charts.framework')" "$shimapp/Contents/Resources/.msoa-shim" 2>/dev/null && sh6=1 || sh6=0
 check "$sh6" "the bundle records what was stubbed"
-grep -q 'NSObject' "$shimapp/Contents/.msoa-shim" 2>/dev/null && sh7=0 || sh7=1
+grep -q 'NSObject' "$shimapp/Contents/Resources/.msoa-shim" 2>/dev/null && sh7=0 || sh7=1
 check "$sh7" "runtime symbols (NSObject) are never stubbed"
 grep -q '\-change' "$MSOA_TEST_LOG" && sh8=1 || sh8=0
 check "$sh8" "the load commands are rebound to the stub"
@@ -729,7 +729,7 @@ check "$tr3" "a traced stub is gated by MSOA_SHIM_LOG"
 [ -s "$work/trace-src/index.tsv" ] && tr5=1 || tr5=0
 check "$tr5" "--emit-source records the stub index"
 
-python3 - "$traceapp/Contents/.msoa-shim.json" <<'PY' 2>/dev/null && tr6=1 || tr6=0
+python3 - "$traceapp/Contents/Resources/.msoa-shim.json" <<'PY' 2>/dev/null && tr6=1 || tr6=0
 import json, sys
 plan = json.load(open(sys.argv[1]))
 assert plan["schema"] == 1, plan
@@ -754,14 +754,14 @@ check "$in2" "inspect names the library the shim stands in for"
 revapp="$work/RevertApp.app"
 cp -R "$shimapp" "$revapp"
 "$MSOA" revert "$revapp" >/dev/null 2>&1 && rv1=1 || rv1=0
-[ ! -e "$revapp/Contents/.msoa-shim" ] &&
-  [ ! -e "$revapp/Contents/.msoa-shim.json" ] &&
+[ ! -e "$revapp/Contents/Resources/.msoa-shim" ] &&
+  [ ! -e "$revapp/Contents/Resources/.msoa-shim.json" ] &&
   [ ! -e "$revapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && rv2=1 || rv2=0
 check "$rv1" "revert runs on a bundle that carries a shim"
 check "$rv2" "revert removes the stub, the record and the manifest"
 
 "$MSOA" revert-shim "$shimapp" >/dev/null 2>&1 && sh10=1 || sh10=0
-[ ! -e "$shimapp/Contents/.msoa-shim" ] &&
+[ ! -e "$shimapp/Contents/Resources/.msoa-shim" ] &&
   [ ! -e "$shimapp/Contents/.msoa-shim.json" ] &&
   [ ! -e "$shimapp/Contents/Frameworks/libmsoa-shim-Charts.dylib" ] && sh11=1 || sh11=0
 check "$sh10" "revert-shim runs"
@@ -798,7 +798,7 @@ check "$ut3" "an unknown constant is zeroed data, not a function"
 grep -q -- '-framework CoreFoundation' "$MSOA_TEST_LOG" && ut4=1 || ut4=0
 check "$ut4" "the compat source is linked into the stub dylib"
 
-python3 - "$utiapp/Contents/.msoa-shim.json" <<'PY' 2>/dev/null && ut5=1 || ut5=0
+python3 - "$utiapp/Contents/Resources/.msoa-shim.json" <<'PY' 2>/dev/null && ut5=1 || ut5=0
 import json, sys
 plan = json.load(open(sys.argv[1]))
 lib = plan["libraries"][0]

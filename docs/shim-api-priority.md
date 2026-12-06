@@ -415,7 +415,7 @@ API:
    `tests/shim-api.sh`.
 4. Nothing else: `msoa shim` picks the source up, compiles it into the stub
    dylib, links the frameworks the registry names, records what it rebuilt in
-   `Contents/.msoa-shim.json`, and falls back to NULL stubs if the source does
+   `Contents/Resources/.msoa-shim.json`, and falls back to NULL stubs if the source does
    not build on the host.
 
 Two boundaries the plan holds. A library counts as missing only when **dyld**

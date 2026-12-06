@@ -285,7 +285,7 @@ check "$g6" "the compat source goes into the clang invocation"
 grep -q -- '-framework CoreFoundation' "$MSOA_TEST_LOG" && g7=1 || g7=0
 check "$g7" "the compat source links CoreFoundation"
 
-python3 - "$stubapp/Contents/.msoa-shim.json" <<'PY' && g8=1 || g8=0
+python3 - "$stubapp/Contents/Resources/.msoa-shim.json" <<'PY' && g8=1 || g8=0
 import json, sys
 plan = json.load(open(sys.argv[1]))
 assert plan["schema"] == 1, plan
