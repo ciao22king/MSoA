@@ -43,17 +43,81 @@ msoa_log() {
   printf '%s\n' "$*" >>"$MSOAg_REPORT" 2>/dev/null || true
 }
 
-msoa_say() { printf '%s\n' "$*"; msoa_log "$*"; }
-msoa_ok() { printf '  %s %s\n' "$(msoa_paint green '[ok]')" "$*"; msoa_log "  [ok] $*"; }
-msoa_note() { printf '  %s %s\n' "$(msoa_paint dim '[--]')" "$*"; msoa_log "  [--] $*"; }
-msoa_warn() { printf '  %s %s\n' "$(msoa_paint yellow '[!]')" "$*" >&2; msoa_log "  [!] $*"; }
-msoa_err() { printf '%s %s\n' "$(msoa_paint red 'msoa:')" "$*" >&2; msoa_log "msoa: $*"; }
+# --- localization ----------------------------------------------------------
+# English is the source language. A catalogue maps a complete English line to
+# its translation; a line the catalogue does not hold stays English. That is
+# the whole contract, and it is why no sentence is ever half translated: the
+# dynamic parts (a path, a version) live in the lines that stay English until
+# somebody writes their translation on purpose.
+
+msoa_lang() {
+  local tag
+  tag="${MSOAg_LANG:-${MSOA_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}}"
+  case "$tag" in
+    it | it_* | it-* | IT | IT_* | IT-*) printf 'it' ;;
+    ja | ja_* | ja-* | JA | JA_* | JA-*) printf 'ja' ;;
+    *) printf 'en' ;;
+  esac
+}
+
+# msoa_translate_message <line> — the same line in the current language.
+msoa_translate_message() {
+  local line="$1" lang file translated
+  lang=$(msoa_lang)
+  [ "$lang" = "en" ] && { printf '%s' "$line"; return 0; }
+  file="${MSOAg_DATA:-$MSOAg_ROOT/data}/i18n/$lang.tsv"
+  if [ -f "$file" ]; then
+    if translated=$(awk -F'\t' -v key="$line" '$1 == key { print $2; found = 1 } END { exit found ? 0 : 1 }' "$file" 2>/dev/null); then
+      printf '%s' "$translated"
+      return 0
+    fi
+  fi
+  printf '%s' "$line"
+}
+
+msoa_say() {
+  local line
+  line=$(msoa_translate_message "$*")
+  printf '%s\n' "$line"
+  msoa_log "$line"
+}
+
+msoa_ok() {
+  local line
+  line=$(msoa_translate_message "$*")
+  printf '  %s %s\n' "$(msoa_paint green '[ok]')" "$line"
+  msoa_log "  [ok] $line"
+}
+
+msoa_note() {
+  local line
+  line=$(msoa_translate_message "$*")
+  printf '  %s %s\n' "$(msoa_paint dim '[--]')" "$line"
+  msoa_log "  [--] $line"
+}
+
+msoa_warn() {
+  local line
+  line=$(msoa_translate_message "$*")
+  printf '  %s %s\n' "$(msoa_paint yellow '[!]')" "$line" >&2
+  msoa_log "  [!] $line"
+}
+
+msoa_err() {
+  local line
+  line=$(msoa_translate_message "$*")
+  printf '%s %s\n' "$(msoa_paint red 'msoa:')" "$line" >&2
+  msoa_log "msoa: $line"
+}
+
 msoa_die() { msoa_err "$*"; exit 1; }
 
 msoa_heading() {
-  printf '\n%s\n' "$(msoa_paint bold "$*")"
+  local line
+  line=$(msoa_translate_message "$*")
+  printf '\n%s\n' "$(msoa_paint bold "$line")"
   msoa_log ""
-  msoa_log "== $* =="
+  msoa_log "== $line =="
 }
 
 msoa_step() {

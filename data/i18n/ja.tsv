@@ -1,0 +1,60 @@
+# MSoA — Japanese catalogue.
+# English line<TAB>translation. A line this file does not hold stays
+# English: that is the contract, not a gap. Regenerate with tools/i18n-build.sh.
+Result	結果
+Summary	概要
+Updated	更新完了
+MSoA scan	MSoA スキャン
+MSoA inspect	MSoA 検査
+MSoA compat	MSoA 互換性
+MSoA convert	MSoA 変換
+MSoA shim	MSoA シム
+MSoA doctor	MSoA 診断
+MSoA detect	MSoA 検出
+MSoA history	MSoA 履歴
+MSoA plugins	MSoA プラグイン
+  Nothing to do: the app can open as it is.	  何もする必要はありません: このアプリはそのまま起動できます。
+  Only the version gate stands in the way.	  妨げになっているのはバージョンのゲートだけです。
+  No translation needed: open it normally.	  変換は不要です: そのまま開いてください。
+  Third-party libraries are missing from the bundle.	  バンドルにサードパーティのライブラリがありません。
+  Third-party libraries are missing from the bundle. Put compatible	  バンドルにサードパーティのライブラリがありません。互換性のあるものを
+  builds in ~/.msoa/frameworks (or pass --frameworks DIR) first.	  先に ~/.msoa/frameworks (または --frameworks DIR) に入れてください。
+  Put them in ~/.msoa/frameworks (or pass --frameworks DIR), then run msoa translate.	  ~/.msoa/frameworks (または --frameworks DIR) に入れてから msoa translate を実行してください。
+  Translation also needs a framework pack for the libraries listed above.	  変換には、上に挙げたライブラリ用のフレームワークパックも必要です。
+  The gate is patchable, but system libraries this macOS never had	  ゲートは書き換えられますが、この macOS には存在しないシステムライブラリが
+  are missing. The shim makes the app start anyway.	  不足しています。シムを使えばアプリは起動します。
+  compatibility notes:	  互換性の注意:
+  missing dependencies:	  不足している依存関係:
+  Native dependencies outside the system:	  システム外のネイティブ依存関係:
+  Mach-O payloads:	  Mach-O ペイロード:
+  Compatibility shim:	  互換シム:
+  the rest of that framework still returns NULL.	  そのフレームワークの残りは依然として NULL を返します。
+  The original is still there: add --replace to keep only the translated copy.	  元のファイルは残っています: 変換したコピーだけを残すには --replace を付けてください。
+  One command does the whole job:  msoa install <input>	  1 つのコマンドで完了します:  msoa install <input>
+  (lowers the gates, optimises for this Mac, installs, drops the installer)	  (ゲートを下げ、この Mac に最適化し、インストールし、インストーラを削除します)
+  If it crashes anyway, this Mac is missing an API the app uses.	  それでもクラッシュする場合、この Mac にはアプリが使う API がありません。
+  That is a hard limit of translation, not a bug: run msoa inspect for details.	  これは変換の限界であり、不具合ではありません: 詳細は msoa inspect で確認してください。
+  It may still fail to launch: unresolved libraries are listed above.	  起動に失敗する可能性があります: 未解決のライブラリは上に表示されています。
+  Every call is printed on stderr and appended to that file.	  すべての呼び出しは stderr に表示され、そのファイルに追記されます。
+dry run: nothing was written	ドライラン: 何も書き込まれていません
+dry run: nothing was built	ドライラン: 何もビルドされていません
+dry run: nothing will be downloaded or replaced	ドライラン: ダウンロードも置き換えも行われません
+the original was kept; remove it yourself if you want only the translated copy	元のファイルは保持されました。変換したコピーだけを残す場合は手動で削除してください
+no release tag installed (msoa --selfupdate installs the latest release)	リリースタグがインストールされていません (msoa --selfupdate で最新リリースを導入できます)
+installer dropped: only the translated app is left	インストーラは削除されました: 変換したアプリだけが残ります
+transport only: bytes are carried over, nothing is patched or signed	転送のみ: バイトを移すだけで、書き換えも署名も行いません
+the app may still launch; Gatekeeper will ask you to confirm once	アプリは起動できる可能性があります。Gatekeeper が一度だけ確認を求めます
+codesign is not available: skipping signature verification	codesign が利用できないため、署名の検証を省略します
+verification skipped (--no-sign)	検証を省略しました (--no-sign)
+optimisation skipped (--no-optimize)	最適化を省略しました (--no-optimize)
+no framework packs configured	フレームワークパックが設定されていません
+offline mode: no request was made (MSOA_OFFLINE=1)	オフラインモード: リクエストは送信されていません (MSOA_OFFLINE=1)
+no translated apps recorded yet.	変換したアプリはまだ記録されていません。
+no translations recorded yet	変換の記録はまだありません
+MSoA is ready	MSoA の準備ができました
+ad-hoc signature applied	ad-hoc 署名を適用しました
+quarantine flag cleared	隔離属性を解除しました
+copied the bundle	バンドルをコピーしました
+re-signed after removing the shim	シムを削除した後に再署名しました
+pkgutil (needed to expand .pkg installers)	pkgutil (.pkg インストーラの展開に必要)
+clang and nm (needed for msoa shim)	clang と nm (msoa shim に必要)

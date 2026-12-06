@@ -1,0 +1,60 @@
+# MSoA — Italian catalogue.
+# English line<TAB>translation. A line this file does not hold stays
+# English: that is the contract, not a gap. Regenerate with tools/i18n-build.sh.
+Result	Risultato
+Summary	Riepilogo
+Updated	Aggiornato
+MSoA scan	MSoA analisi
+MSoA inspect	MSoA ispezione
+MSoA compat	MSoA compatibilità
+MSoA convert	MSoA conversione
+MSoA shim	MSoA shim
+MSoA doctor	MSoA controllo
+MSoA detect	MSoA rilevamento
+MSoA history	MSoA cronologia
+MSoA plugins	MSoA plugin
+  Nothing to do: the app can open as it is.	  Niente da fare: l'app si apre così com'è.
+  Only the version gate stands in the way.	  C'è solo il controllo di versione da superare.
+  No translation needed: open it normally.	  Non serve tradurre: aprila normalmente.
+  Third-party libraries are missing from the bundle.	  Mancano librerie di terze parti nel bundle.
+  Third-party libraries are missing from the bundle. Put compatible	  Mancano librerie di terze parti nel bundle. Metti delle versioni compatibili
+  builds in ~/.msoa/frameworks (or pass --frameworks DIR) first.	  in ~/.msoa/frameworks (o passa --frameworks DIR) prima di tutto.
+  Put them in ~/.msoa/frameworks (or pass --frameworks DIR), then run msoa translate.	  Mettile in ~/.msoa/frameworks (o passa --frameworks DIR), poi esegui msoa translate.
+  Translation also needs a framework pack for the libraries listed above.	  La traduzione richiede anche un pacchetto di framework per le librerie qui sopra.
+  The gate is patchable, but system libraries this macOS never had	  Il controllo è modificabile, ma mancano librerie di sistema che questo macOS
+  are missing. The shim makes the app start anyway.	  non ha mai avuto. Lo shim fa comunque partire l'app.
+  compatibility notes:	  note di compatibilità:
+  missing dependencies:	  dipendenze mancanti:
+  Native dependencies outside the system:	  Dipendenze native fuori dal sistema:
+  Mach-O payloads:	  Payload Mach-O:
+  Compatibility shim:	  Shim di compatibilità:
+  the rest of that framework still returns NULL.	  il resto di quel framework restituisce comunque NULL.
+  The original is still there: add --replace to keep only the translated copy.	  L'originale è ancora lì: aggiungi --replace per tenere solo la copia tradotta.
+  One command does the whole job:  msoa install <input>	  Un solo comando fa tutto:  msoa install <input>
+  (lowers the gates, optimises for this Mac, installs, drops the installer)	  (abbassa i controlli, ottimizza per questo Mac, installa, elimina l'installer)
+  If it crashes anyway, this Mac is missing an API the app uses.	  Se va comunque in crash, a questo Mac manca un'API che l'app usa.
+  That is a hard limit of translation, not a bug: run msoa inspect for details.	  È un limite della traduzione, non un bug: esegui msoa inspect per i dettagli.
+  It may still fail to launch: unresolved libraries are listed above.	  Potrebbe comunque non partire: le librerie irrisolte sono elencate sopra.
+  Every call is printed on stderr and appended to that file.	  Ogni chiamata viene stampata su stderr e aggiunta a quel file.
+dry run: nothing was written	prova a vuoto: non è stato scritto nulla
+dry run: nothing was built	prova a vuoto: non è stato compilato nulla
+dry run: nothing will be downloaded or replaced	prova a vuoto: nulla verrà scaricato o sostituito
+the original was kept; remove it yourself if you want only the translated copy	l'originale è stato tenuto; rimuovilo tu se vuoi solo la copia tradotta
+no release tag installed (msoa --selfupdate installs the latest release)	nessun tag di release installato (msoa --selfupdate installa l'ultima release)
+installer dropped: only the translated app is left	installer eliminato: resta solo l'app tradotta
+transport only: bytes are carried over, nothing is patched or signed	solo trasporto: i byte vengono spostati, nulla viene modificato o firmato
+the app may still launch; Gatekeeper will ask you to confirm once	l'app potrebbe partire lo stesso; Gatekeeper chiederà conferma una volta
+codesign is not available: skipping signature verification	codesign non è disponibile: salto la verifica della firma
+verification skipped (--no-sign)	verifica saltata (--no-sign)
+optimisation skipped (--no-optimize)	ottimizzazione saltata (--no-optimize)
+no framework packs configured	nessun pacchetto di framework configurato
+offline mode: no request was made (MSOA_OFFLINE=1)	modalità offline: nessuna richiesta effettuata (MSOA_OFFLINE=1)
+no translated apps recorded yet.	nessuna app tradotta registrata.
+no translations recorded yet	nessuna traduzione registrata
+MSoA is ready	MSoA è pronto
+ad-hoc signature applied	firma ad-hoc applicata
+quarantine flag cleared	attributo di quarantena rimosso
+copied the bundle	bundle copiato
+re-signed after removing the shim	firmato di nuovo dopo aver rimosso lo shim
+pkgutil (needed to expand .pkg installers)	pkgutil (serve per espandere gli installer .pkg)
+clang and nm (needed for msoa shim)	clang e nm (servono per msoa shim)
