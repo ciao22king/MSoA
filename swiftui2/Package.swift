@@ -1,4 +1,4 @@
-// swift 5, strict concurrency off, macOS 10.13
+// swift-tools-version: 5.0
 import PackageDescription
 
 let package = Package(
