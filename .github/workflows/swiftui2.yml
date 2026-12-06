@@ -73,10 +73,15 @@ jobs:
           INTEL="$(swift build -c release --disable-sandbox --arch x86_64 --show-bin-path)/SwiftUI2Demo"
           echo "--- minimum OS (x86_64) ---"
           otool -l "$INTEL" | grep -E 'minos|LC_VERSION_MIN' -A2 | head -8
-          MIN=$(otool -l "$INTEL" | awk '/minos/ {print $2; exit}')
-          if [ -z "$MIN" ]; then
-            MIN=$(otool -l "$INTEL" | awk '/LC_VERSION_MIN_MACOSX/ {getline; print $2}')
-          fi
+          # The deployment target lives in one of two load commands:
+          # LC_VERSION_MIN_MACOSX ("cmdsize", then "version 10.13") or
+          # LC_BUILD_VERSION ("minos 10.13"). Matching /minos/ alone used to
+          # pick up "cmdsize", so read the right field explicitly.
+          MIN=$(otool -l "$INTEL" | awk '
+            /LC_VERSION_MIN_MACOSX/ { old = 1; next }
+            $1 == "minos" { print $2; exit }
+            old && $1 == "version" { print $2; exit }
+          ')
           echo "minos: $MIN"
           [ "$MIN" = "10.13" ] || { echo "expected minos 10.13, got '$MIN'"; exit 1; }
           BIN=$(swift build -c release --disable-sandbox --show-bin-path)
