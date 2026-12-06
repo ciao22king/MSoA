@@ -112,6 +112,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
 
     out=$("$MSOA" shim "$fixture" 2>&1)
     rc=$?
+    shim_out="$out"
     [ "$rc" -eq 0 ] && sh1=1 || sh1=0
     contains "$out" "rebuilt APIs" && sh2=1 || sh2=0
     check "$sh1" "msoa shim stands in for both frameworks"
@@ -150,6 +151,9 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$r8" "the app reached the end: nothing aborted"
     if [ "$run_ok$r1$r2$r3$r4$r5$r6$r7$r8$r9" != "1111111111" ]; then
       { echo '--- the shimmed run said ---'; printf '%s\n' "$run";
+        echo '--- msoa shim said ---'; printf '%s\n' "$shim_out";
+        echo '--- the load commands it left behind ---';
+        otool -L "$fixture/Contents/MacOS/UTTypeProbe" 2>&1 | sed -n '1,10p';
         echo '--- the libraries dyld bound ---'; tail -n 20 "$work/run.dyld"; } >&2
     fi
   else
