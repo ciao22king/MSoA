@@ -77,9 +77,11 @@ something cannot be fixed.
   scan and inspect name the missing framework or symbol instead of shipping an
   app that crashes somewhere else.
 - **Shim for the genuinely missing.** When a library is absent, MSoA builds a
-  stand-in dylib that returns NULL, so the app launches and the one feature that
-  needs it degrades instead of failing to start. --trace logs every call,
-  --emit-source keeps the generated C for audit (.msoa-shim.json).
+  stand-in that returns NULL, so the app launches and the one feature that needs
+  it degrades instead of failing to start: a dylib on macOS (--trace logs every
+  call, --emit-source keeps the generated C) and a stub DLL written byte by byte
+  on Windows, with no compiler needed. Both record what they stubbed in
+  .msoa-shim.json.
 - **Carry bytes anywhere.** msoa convert moves a payload between zip, iso, dmg,
   exe and app on any host, with a real native macOS .app wrapper (Info.plist,
   PkgInfo, .icns, launcher) that expands and opens the payload via Launch
@@ -92,8 +94,9 @@ something cannot be fixed.
 - **Apps and packs keep themselves current.** update picks the newest release
   whose minimum OS this Mac satisfies; sysupdate lowers framework-pack gates.
 - **Windows too, from XP to 11.** A PowerShell port with no dependencies beyond
-  the shell the machine already has, lowering MSIX and PE gates and using the
-  compatibility layer Windows ships for runtime version checks.
+  the shell the machine already has, lowering MSIX and PE gates, using the
+  compatibility layer Windows ships for runtime version checks, and writing
+  stub DLLs for imports this PC does not have.
 
 ## How it works
 
@@ -341,9 +344,18 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 
 ### P0 — blocking / high impact
 
-- [ ] **Real API shim generation.** Today `msoa shim` builds a stand-in that
-  returns NULL for every symbol. Generate per-symbol stubs from the binary's
-  undefined references so a feature degrades gracefully instead of aborting.
+- [ ] **Real API shim generation.** In progress. `msoa shim` no longer stubs
+every symbol blindly: it rebuilds the APIs that can be rebuilt from public
+  documentation, with a central registry
+  ([`lib/msoa/shim/registry.tsv`](lib/msoa/shim/registry.tsv)) and typed data
+  symbols. Shipped: the UniformTypeIdentifiers C API (10 functions, 57 `UTType*`
+  constants), for the 2 apps that trip over it. The rest of the catalogue is
+  ranked from real undefined symbols in 8 open-source apps and carded in
+  [`docs/shim-api-priority.md`](docs/shim-api-priority.md); Swift-only
+  frameworks (SwiftUI, Combine, AppIntents, SwiftData, CryptoKit) stay NULL stubs
+  because their symbols are Swift ABI, not C. Tests:
+  [`tests/shim-api.sh`](tests/shim-api.sh) and the shim block in
+  [`tests/smoke.sh`](tests/smoke.sh).
 - [x] **Cross-OS convert round-trip test in CI.**
   [`tests/convert-matrix.sh`](tests/convert-matrix.sh) converts one payload to
   every container (zip/iso/dmg/exe/app) and back, for every ordered pair, and

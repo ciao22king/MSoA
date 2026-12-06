@@ -654,12 +654,60 @@ msoa revert-shim /Applications/SomeApp.app     # put the original links back
 `msoa shim` works on whatever MSoA already installed. The app then launches: code
 paths that never touch the missing API work, the ones that do get a null result.
 
+A bundle that carries a shim says so in `msoa inspect` — the record, the stubbed
+libraries and the symbol count — and `msoa revert` removes the shim along with
+the rest of a translation, so no command leaves behind a stub that only
+`revert-shim` knows about.
+
 Every stubbed library and symbol is printed and recorded in
 `Contents/.msoa-shim`, and nothing is stubbed silently. This is **not a
 backport**: Apple's implementation is not there, so a feature that depends on it
-stays broken — usually an empty screen, sometimes a crash on that one path. It
-turns "refuses to launch" into "launches, this feature missing", and nothing
+stays broken — usually an empty screen, sometimes a crash on that one path. It turns "refuses to launch" into "launches, this feature missing", and nothing
 more.
+
+### Rebuilt APIs (the compat layer)
+
+Some missing APIs can be rebuilt rather than stubbed. When the answer is data
+and documented behaviour — a type table, a version check, a default value — the
+shim compiles MSoA's own C into the stand-in dylib, so the API really works
+instead of returning NULL. Only public headers and public documentation are
+used: no Apple code, no Apple binaries.
+
+What is rebuilt today, on every macOS back to 10.13:
+
+| Framework | Rebuilt | Notes |
+| --- | --- | --- |
+| UniformTypeIdentifiers | the UTType C API: 10 functions, 57 `UTType*` constants | macOS 11 introduced the framework; the API itself is the old LaunchServices one |
+
+That matters for the common case: an app that checks "is this file an image"
+against `UTTypePNG` used to compare NULL and silently answer "no". It now gets
+`public.png`, and `UTTypeConformsTo(UTTypePNG, UTTypeImage)` answers true.
+
+Two things the layer is careful about:
+
+- **Constants are data, not functions.** A `UTType*` symbol is a global
+  `CFStringRef`; the app loads the address and reads a pointer from it. The
+  registry marks those symbols `data`, so they are exported as objects. An
+  unknown `UTType*` constant becomes 8 zero bytes — a typed NULL, never a code
+  address.
+- **Unknown stays unknown.** A type outside MSoA's table answers "not declared", "does not conform", or a `dyn.` identifier — the same answers the public API gives for a type nobody declared. Nothing aborts.
+
+`msoa scan` says which half you are in, before you translate or launch:
+
+```
+Gate open, API rebuilt: UniformTypeIdentifiers — 3 symbol(s) implemented by MSoA,
+the rest of that framework still returns NULL.
+Gate open, API absent: Charts — no implementation, every symbol returns NULL.
+```
+
+Swift frameworks (SwiftUI, Combine, AppIntents, SwiftData, CryptoKit) stay NULL
+stubs: their symbols are Swift ABI — mangled protocol requirements, type
+metadata, witness tables — which a C stand-in cannot produce. The measurement
+behind the choice, and a per-API card for everything implemented, is in
+[`docs/shim-api-priority.md`](docs/shim-api-priority.md). Adding an API is a
+source file plus lines in [`lib/msoa/shim/registry.tsv`](lib/msoa/shim/registry.tsv);
+the generator reads the registry, not the framework name.
+
 ### Seeing what the stubs are asked for (`--trace`)
 
 A stub that returns NULL says nothing about which part of the missing API the app
@@ -681,8 +729,12 @@ real implementation".
 `--emit-source DIR` keeps the generated C — one file per stub — plus an
 `index.tsv` of library, stub file and symbol count, so a stub can be read
 instead of trusted. Every shimmed bundle also carries
-`Contents/.msoa-shim.json` (schema 1): the libraries replaced, the symbols
-exported, the architecture, the minos, and whether verification passed.
+`Contents/.msoa-shim.json` (schema 1): the libraries replaced, and per library
+the compat sources compiled in (`compat`), the symbols that are really
+implemented (`implemented`) and the ones that return NULL or are zeroed
+(`stubbed`). The architecture, the minos, whether verification passed, and
+whether a compat source failed to build and fell back to NULL (`fallback`) are
+there too.
 
 `msoa shim` checks its own work before returning: it plans the patched bundle a
 second time and warns loudly if a load command still points at a library this

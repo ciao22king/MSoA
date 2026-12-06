@@ -1,0 +1,15 @@
+# When a system framework first shipped. Used by tools/shim-survey.sh to decide
+# whether a library is gated for a given target: absent from the Mac *or*
+# introduced after the target. Public release history only.
+#
+# framework	introduced
+SwiftUI	10.15
+Combine	10.15
+CryptoKit	10.15
+UniformTypeIdentifiers	11.0
+ScreenCaptureKit	12.3
+AppIntents	13.0
+Charts	13.0
+SwiftData	14.0
+WidgetKit	14.0
+Translation	15.0

@@ -1,0 +1,44 @@
+# MSoA API survey — the measurement behind docs/shim-api-priority.md.
+#
+# Corpus: 8 open-source apps, 8 app builds (Plash three times, 2.10.1 / 2.12.1 /
+# 2.16.0), 23 Mach-O images whose undefined symbols were attributed to the
+# library that exports them. Target: macOS 10.13, so every framework introduced
+# after it counts even though this survey ran on a newer host.
+#
+# Read the fields the same way tools/shim-survey.sh does on macOS:
+#   otool -L   the libraries a binary links
+#   nm -m      "(undefined) external _UTTypePNG (from UniformTypeIdentifiers)"
+#   otool -l   the binary's deployment target
+# Here they were read on a Linux host with LIEF, because that is where the run
+# happened; LIEF exposes the same dyld binding records that nm -m prints.
+#
+#   app             the bundle
+#   minos           the main binary's deployment target
+#   framework       the missing framework the symbols belong to
+#   introduced      the macOS release that first shipped it
+#   references      undefined symbols bound to that framework in that app
+#   distinct        distinct symbol names among them
+#   kind            swift | c | objc-class
+#   examples        the symbols themselves, when there are few
+app	minos	framework	introduced	references	distinct	kind	examples
+Ice	14.0	SwiftUI	10.15	826	826	swift	
+Ice	14.0	Combine	10.15	100	100	swift	
+Ice	14.0	UniformTypeIdentifiers	11.0	9	3	c	_UTTypeApplication _UTTypeBundle _UTTypePNG
+Ice	14.0	ScreenCaptureKit	12.3	1	1	objc-class	_OBJC_CLASS_$_SCShareableContent
+Latest	?	UniformTypeIdentifiers	11.0	9	3	c	_UTTypeApplication _UTTypeBundle _UTTypePNG
+Maccy	14.0	SwiftUI	10.15	803	803	swift	
+Maccy	14.0	AppIntents	13.0	126	126	swift	
+Maccy	14.0	SwiftData	14.0	59	59	swift	
+Maccy	14.0	Combine	10.15	45	45	swift	
+Plash	11.5	SwiftUI	10.15	443	443	swift	
+Plash	11.5	Combine	10.15	84	84	swift	
+Plash	11.5	CryptoKit	10.15	7	7	swift	
+Plash	12.4	SwiftUI	10.15	464	464	swift	
+Plash	12.4	Combine	10.15	85	85	swift	
+Plash	12.4	CryptoKit	10.15	7	7	swift	
+Plash	15.2	SwiftUI	10.15	534	534	swift	
+Plash	15.2	Combine	10.15	73	73	swift	
+Plash	15.2	CryptoKit	10.15	7	7	swift	
+Plash	15.2	AppIntents	13.0	148	148	swift	
+Rectangle	14.0	SwiftUI	10.15	348	348	swift	
+Rectangle	14.0	Combine	10.15	16	16	swift	
