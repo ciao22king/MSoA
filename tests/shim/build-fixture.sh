@@ -16,6 +16,7 @@
 # What the app prints is the contract:
 #   png=public.png conforms=1 declared=1 preferred=public.jpeg tag=image/png
 #   dynamic=yes declaration=yes        — the UTType C API, rebuilt
+#   sysdecl=1 sysid=com.apple.icns     — a type only CoreTypes.bundle declares
 #   sck: called=1 displays=0 windows=0 — the ScreenCaptureKit class, rebuilt
 set -euo pipefail
 
@@ -189,6 +190,29 @@ int main(void) {
 
   declaration = UTTypeCopyDeclaration(UTTypePNG);
   printf("declaration=%s\n", declaration != NULL ? "yes" : "no");
+  if (declaration != NULL) {
+    CFRelease(declaration);
+  }
+
+  /* A type that is not in MSoA's table but that macOS itself declares: the
+   * answer has to come from the system's own declarations, read at run time.
+   * com.apple.icns has been declared in CoreTypes.bundle for years. */
+  printf("sysdecl=%d\n", UTTypeIsDeclared(CFSTR("com.apple.icns")) ? 1 : 0);
+  value = UTTypeCreatePreferredIdentifierForTag(CFSTR("public.filename-extension"),
+                                                CFSTR("icns"), NULL);
+  show("sysid", value);
+  if (value != NULL) {
+    CFRelease(value);
+  }
+  {
+    CFURLRef declaring = UTTypeCopyDeclaringBundleURL(CFSTR("com.apple.icns"));
+    printf("sysurl=%d\n", declaring != NULL ? 1 : 0);
+    if (declaring != NULL) {
+      CFRelease(declaring);
+    }
+  }
+  declaration = UTTypeCopyDeclaration(CFSTR("com.apple.icns"));
+  printf("sysdict=%d\n", declaration != NULL ? 1 : 0);
   if (declaration != NULL) {
     CFRelease(declaration);
   }

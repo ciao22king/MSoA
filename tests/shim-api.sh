@@ -47,7 +47,9 @@ skip() {
 # --- 1. the type database, on any host ------------------------------------
 
 if "$CC" -std=c99 -Wall -Wextra -Werror -I"$root/lib/msoa/shim" \
-  "$root/lib/msoa/shim/uttype_logic.c" "$root/tests/shim/uttype_logic_test.c" \
+  "$root/lib/msoa/shim/uttype_logic.c" \
+  "$root/lib/msoa/shim/uttype_declarations.c" \
+  "$root/tests/shim/uttype_logic_test.c" \
   -o "$work/uttype_logic" 2>"$work/cc.log"; then
   check 1 "the UTType logic compiles warning-free"
   if "$work/uttype_logic" >"$work/logic.out" 2>&1; then
@@ -67,6 +69,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     -I"$root/lib/msoa/shim" -mmacosx-version-min=10.13 \
     -install_name "@rpath/libmsoa-uttype.dylib" \
     "$root/lib/msoa/shim/uttype.c" "$root/lib/msoa/shim/uttype_logic.c" \
+    "$root/lib/msoa/shim/uttype_declarations.c" \
     -framework CoreFoundation -o "$work/libmsoa-uttype.dylib" 2>"$work/cf-build.log"; then
     check 1 "the CoreFoundation face compiles against the 10.13 deployment target"
     if clang -mmacosx-version-min=10.13 \
@@ -159,6 +162,10 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     contains "$run" "sck: called=1 displays=0 windows=0 error=0" && r9=1 || r9=0
     contains "$run" "un: granted=0 error=1 status=1 add=1 add_error=1" && r10=1 || r10=0
     contains "$run" "id=com.apple.UNNotificationDefaultActionIdentifier" && r11=1 || r11=0
+    contains "$run" "sysdecl=1" && r12=1 || r12=0
+    contains "$run" "sysid=com.apple.icns" && r13=1 || r13=0
+    contains "$run" "sysurl=1" && r14=1 || r14=0
+    contains "$run" "sysdict=1" && r15=1 || r15=0
     contains "$run" "fixture: finished" && r8=1 || r8=0
     check "$r1" "the app reads UTTypePNG as a CFString, not a code address"
     check "$r2" "UTTypeConformsTo answers through the rebuilt API"
@@ -170,6 +177,10 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$r9" "the ScreenCaptureKit query calls back with an empty content set"
     check "$r10" "UserNotifications refuses with a typed error instead of crashing"
     check "$r11" "the notification identifier is the documented string, not a code address"
+    check "$r12" "a type only the system declares is declared at run time"
+    check "$r13" "its extension resolves to the system's own identifier"
+    check "$r14" "the declaring bundle URL names the bundle that declares it"
+    check "$r15" "and its declaration comes back as a dictionary"
     check "$r8" "the app reached the end: nothing aborted"
     if [ "$run_ok$r1$r2$r3$r4$r5$r6$r7$r8$r9$r10$r11" != "111111111111" ]; then
       { echo '--- the shimmed run said ---'; printf '%s\n' "$run";

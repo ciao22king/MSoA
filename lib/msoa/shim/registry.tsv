@@ -22,7 +22,7 @@
 # here; nothing in the shim changes.
 @source	screencapturekit	screencapturekit.m	Foundation
 @source	usernotifications	usernotifications.m	Foundation
-@source	uttype	uttype.c,uttype_logic.c	CoreFoundation
+@source	uttype	uttype.c,uttype_logic.c,uttype_declarations.c	CoreFoundation
 
 # ---- UniformTypeIdentifiers: the old UTType C API (macOS 10.3 and later) ----
 
@@ -38,13 +38,13 @@ UniformTypeIdentifiers	UTTypeCopyPreferredTagWithClass	uttype	function	CFStringR
 
 UniformTypeIdentifiers	UTTypeCopyAllTagsWithClass	uttype	function	CFArrayRef +1	zero or one tag from MSoA's table
 
-UniformTypeIdentifiers	UTTypeIsDeclared	uttype	function	Boolean	true only for a type in the table
+UniformTypeIdentifiers	UTTypeIsDeclared	uttype	function	Boolean	true for a type in the table or declared by the system at run time
 
 UniformTypeIdentifiers	UTTypeIsDynamic	uttype	function	Boolean	true for the dyn.* identifiers the API invents
 
 UniformTypeIdentifiers	UTTypeCopyDeclaration	uttype	function	CFDictionaryRef +1 or NULL	identifier, parent, description and tags
 
-UniformTypeIdentifiers	UTTypeCopyDeclaringBundleURL	uttype	function	CFURLRef, always NULL	MSoA reads no Info.plist, and NULL is the documented answer
+UniformTypeIdentifiers	UTTypeCopyDeclaringBundleURL	uttype	function	CFURLRef +1 or NULL	the bundle that declares it, when the system declares it
 
 # The constants are global CFStringRef objects in the framework: the app reads a
 # pointer out of the symbol. They are `data`, and a function-shaped stub would

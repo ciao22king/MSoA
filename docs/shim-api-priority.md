@@ -232,14 +232,63 @@ emitted as 8 zero bytes by the registry's prefix rule, which is a typed NULL
 rather than a code address. That rule is what makes the next macOS release's
 constant safe to run into.
 
+### The declarations the system already carries
+
+A table MSoA writes is a table that is always a little out of date, and for the
+UniformTypeIdentifiers API the missing entries have a visible cost: an app asks
+`UTTypeIsDeclared` about a type macOS really declares, gets `false`, and takes
+its "unknown file type" path. The types are not MSoA's to guess — every Mac back
+to 10.13 declares them itself, in
+`/System/Library/CoreServices/CoreTypes.bundle/Contents/Info.plist`, under
+`UTExportedTypeDeclarations` and `UTImportedTypeDeclarations`.
+
+So the compat layer reads that file at run time, once, the first time the API is
+asked anything, and answers from it wherever its own table has nothing:
+
+| Question | Answer when the type is only in CoreTypes.bundle |
+| --- | --- |
+| `UTTypeIsDeclared` | true |
+| `UTTypeCreatePreferredIdentifierForTag` | the identifier the system declares for that extension or MIME type, subject to the conformance filter |
+| `UTTypeCreateAllIdentifiersForTag` | every declared identifier for the tag, MSoA's table first |
+| `UTTypeCopyPreferredTagWithClass` / `UTTypeCopyAllTagsWithClass` | the tag the declaration prefers |
+| `UTTypeConformsTo` | walks the declared parents, breadth-first, through both stores |
+| `UTTypeCopyDeclaration` | a dictionary with the identifier, its conformance parents and its tag specification |
+| `UTTypeCopyDeclaringBundleURL` | the URL of the bundle that declares it (CoreTypes.bundle) |
+
+The split is deliberate, and it is why the reading is thin: `uttype.c` reads the
+plist with `CFPropertyList` and copies four fields per declaration into a plain
+C store ([`lib/msoa/shim/uttype_declarations.c`](../lib/msoa/shim/uttype_declarations.c));
+the lookup, the tag resolution and the conformance walk stay in
+[`uttype_logic.c`](../lib/msoa/shim/uttype_logic.c) and are tested on any host.
+The store is what the tests fill directly, so the code that answers on the Mac
+is the code that ran on Linux.
+
+Three properties worth naming:
+
+- **The file belongs to the system, not to MSoA.** Nothing is shipped: on a Mac
+  whose plist is missing or unreadable, the store stays empty and MSoA's table
+  answers alone, exactly as before. `MSOA_CORETYPES` points the loader at another
+  file, which is how a test pins the input.
+- **The table still wins.** A type MSoA declares itself keeps its documented
+  answer; the system's declarations fill the gaps, they do not redefine what is
+  already answered.
+- **The walk is bounded.** Two declarations that name each other, or one that
+  names itself, must not spin a conformance query: the walk is breadth-first,
+  with a bounded queue and a step budget, and answers `false` when it runs out.
+
+What it does not do: dynamic identifiers are still MSoA's own `dyn.` + hash for
+a tag nobody declares (Apple's are reversible; the callers compare and round-trip
+them, which the hash does), and no LaunchServices database is queried — the plist
+is the declaration source, not the resolved type of a file on disk.
+
 ### The tests
 
 | Where | What it proves |
 | --- | --- |
-| [`tests/shim/uttype_logic_test.c`](../tests/shim/uttype_logic_test.c) | the table and its logic, on any host: 2101 assertions, no CoreFoundation |
+| [`tests/shim/uttype_logic_test.c`](../tests/shim/uttype_logic_test.c) | the table, the system-declaration store and their logic, on any host: 2101 assertions over the table and 25 over the store, no CoreFoundation |
 | [`tests/shim/uttype_cf_test.c`](../tests/shim/uttype_cf_test.c) | the same API through real `CFString`/`CFArray`/`CFDictionary`, including NULL tolerance |
 | [`tests/shim/build-fixture.sh`](../tests/shim/build-fixture.sh) | an app that links a framework no Mac has, and uses the API |
-| [`tests/shim-api.sh`](../tests/shim-api.sh) | all of it, plus the end-to-end launch on macOS: the app prints `png=public.png`, `conforms=1`, `preferred=public.jpeg`, `dynamic=yes` |
+| [`tests/shim-api.sh`](../tests/shim-api.sh) | all of it, plus the end-to-end launch on macOS: the app prints `png=public.png`, `conforms=1`, `preferred=public.jpeg`, `dynamic=yes`, and `sysdecl=1 sysid=com.apple.icns` for a type only the system declares |
 | [`tests/smoke.sh`](../tests/smoke.sh) | the generator with stubbed tools: a rebuilt function is not emitted as a stub, an unknown constant is zeroed data, and the manifest separates the two |
 
 Degradation, concretely: nothing in this API can abort. An app that asks about
@@ -331,6 +380,7 @@ notification is not something a data table can produce.
 | CryptoKit | 21 | Swift ABI. (The C `CommonCrypto` it wraps is a different API, still present.) |
 | ScreenCaptureKit | 1 | Rebuilt (see above). The class and its three content queries are MSoA's; the capture pipeline behind them is not. |
 | UserNotifications | 8 | Rebuilt (see above). The request surface answers with the documented refusal; nothing is delivered, because there is no notification daemon behind the dylib. |
+| UniformTypeIdentifiers | 3 | Rebuilt (see above), including the declarations the system carries. A type neither MSoA's table nor CoreTypes.bundle declares is still `dyn.`, as the API says. |
 | anything else | — | No implementation in the registry. `msoa scan` says so before the launch. |
 
 A framework MSoA has nothing for is not silent:

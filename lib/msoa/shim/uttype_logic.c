@@ -6,6 +6,7 @@
  */
 #include "uttype_logic.h"
 #include "compat.h"
+#include "uttype_declarations.h"
 
 #include <string.h>
 
@@ -159,9 +160,30 @@ const MSOAUtTypeEntry *msoa_uttype_lookup(const char *identifier) {
   return NULL;
 }
 
+/* The conformance parents of an identifier, space separated, from MSoA's table
+ * first and from the system declarations second. The table's single parent and
+ * the declarations' list answer the same question, so the walk does not care
+ * which one it got. */
+static const char *msoa_uttype_parents(const char *identifier) {
+  const MSOAUtTypeEntry *entry = msoa_uttype_lookup(identifier);
+  const MSOASystemDeclaration *decl;
+
+  if (entry != NULL) {
+    return entry->parent;
+  }
+  decl = msoa_decl_lookup(identifier);
+  return decl == NULL ? NULL : decl->parents;
+}
+
 int msoa_uttype_conforms(const char *identifier, const char *target) {
-  const MSOAUtTypeEntry *entry;
-  int hops = 0;
+  /* Breadth-first over the parents, because a system declaration may name more
+   * than one and either branch can lead to the target. The queue is bounded: a
+   * declaration that points at itself, or a cycle between two bundles, must not
+   * spin. */
+  const char *queue[64];
+  int head = 0;
+  int tail = 0;
+  int steps = 0;
 
   if (identifier == NULL || target == NULL) {
     return 0;
@@ -169,19 +191,46 @@ int msoa_uttype_conforms(const char *identifier, const char *target) {
   if (msoa_uttype_same(identifier, target)) {
     return 1;
   }
-  entry = msoa_uttype_lookup(identifier);
-  while (entry != NULL && entry->parent != NULL && hops < 32) {
-    if (msoa_uttype_same(entry->parent, target)) {
-      return 1;
+  queue[tail++] = identifier;
+  while (head < tail && steps < 256) {
+    const char *parents = msoa_uttype_parents(queue[head++]);
+    steps++;
+    while (parents != NULL && *parents) {
+      const char *end = parents;
+      char buffer[256];
+      size_t length;
+      while (*end && *end != ' ') {
+        end++;
+      }
+      length = (size_t)(end - parents);
+      if (length >= sizeof(buffer)) {
+        length = sizeof(buffer) - 1;
+      }
+      memcpy(buffer, parents, length);
+      buffer[length] = '\0';
+      if (msoa_uttype_same(buffer, target)) {
+        return 1;
+      }
+      if (tail < (int)(sizeof(queue) / sizeof(queue[0]))) {
+        /* The parent is looked up from the store, not from the buffer, so the
+         * queue holds pointers that live as long as the process does. */
+        const MSOAUtTypeEntry *entry = msoa_uttype_lookup(buffer);
+        const MSOASystemDeclaration *decl = msoa_decl_lookup(buffer);
+        queue[tail++] = entry != NULL ? entry->identifier
+                                      : (decl != NULL ? decl->identifier : NULL);
+        if (queue[tail - 1] == NULL) {
+          tail--;
+        }
+      }
+      parents = *end ? end + 1 : end;
     }
-    entry = msoa_uttype_lookup(entry->parent);
-    hops++;
   }
   return 0;
 }
 
 int msoa_uttype_is_declared(const char *identifier) {
-  return msoa_uttype_lookup(identifier) != NULL;
+  return msoa_uttype_lookup(identifier) != NULL ||
+         msoa_decl_lookup(identifier) != NULL;
 }
 
 int msoa_uttype_is_dynamic(const char *identifier) {
@@ -230,20 +279,54 @@ const char *msoa_uttype_from_tag(const char *tag_class, const char *tag,
       return candidate;
     }
   }
+
+  /* Nothing in MSoA's table: the system declares it or nobody does. */
+  for (i = 0; i < msoa_decl_count(); i++) {
+    const MSOASystemDeclaration *decl = msoa_decl_at(i);
+    const char *candidate = NULL;
+    if (decl == NULL) {
+      continue;
+    }
+    if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_FILENAME_EXTENSION) &&
+        decl->extension != NULL && msoa_uttype_same(decl->extension, wanted)) {
+      candidate = decl->identifier;
+    } else if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_MIME_TYPE) &&
+               decl->mime != NULL && msoa_uttype_same(decl->mime, wanted)) {
+      candidate = decl->identifier;
+    }
+    if (candidate != NULL &&
+        (conform_to == NULL || msoa_uttype_conforms(candidate, conform_to))) {
+      return candidate;
+    }
+  }
   return NULL;
 }
 
 const char *msoa_uttype_tag(const char *identifier, const char *tag_class) {
   const MSOAUtTypeEntry *entry = msoa_uttype_lookup(identifier);
+  const MSOASystemDeclaration *decl;
 
-  if (entry == NULL || tag_class == NULL) {
+  if (identifier == NULL || tag_class == NULL) {
+    return NULL;
+  }
+  if (entry != NULL) {
+    if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_FILENAME_EXTENSION)) {
+      return entry->extension;
+    }
+    if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_MIME_TYPE)) {
+      return entry->mime;
+    }
+    return NULL;
+  }
+  decl = msoa_decl_lookup(identifier);
+  if (decl == NULL) {
     return NULL;
   }
   if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_FILENAME_EXTENSION)) {
-    return entry->extension;
+    return decl->extension;
   }
   if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_MIME_TYPE)) {
-    return entry->mime;
+    return decl->mime;
   }
   return NULL;
 }

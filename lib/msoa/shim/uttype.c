@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "compat.h"
+#include "uttype_declarations.h"
 #include "uttype_logic.h"
 
 /* ------------------------------------------------------------------------- */
@@ -90,6 +91,195 @@ static char *msoa_dynamic_identifier(const char *tag_class, const char *tag) {
   return out;
 }
 
+
+/* ------------------------------------------------------------------------- */
+/* the declarations macOS already carries                                    */
+/* ------------------------------------------------------------------------- */
+/*
+ * CoreTypes.bundle is on every macOS back to 10.13, and it holds the system's
+ * own type declarations: UTExportedTypeDeclarations and
+ * UTImportedTypeDeclarations, each a dictionary with an identifier, the types
+ * it conforms to and its tag specification. MSoA reads that plist — a file that
+ * belongs to the running system, not to MSoA — and answers from it, so a type
+ * MSoA's table never listed resolves exactly the way it does on the machine the
+ * app was built for.
+ *
+ * Reading is best effort: a Mac without the bundle, or a plist that does not
+ * parse, leaves the store empty and the table answers alone. MSOA_CORETYPES
+ * points the loader at another file, which is how the fixture pins the input.
+ */
+#define MSOAG_CORETYPES_PLIST \
+  "/System/Library/CoreServices/CoreTypes.bundle/Contents/Info.plist"
+
+static int msoa_uttype_declarations_loaded = 0;
+
+static void msoa_uttype_copy_string(CFTypeRef value, char *out, size_t out_size) {
+  if (out == NULL || out_size == 0) {
+    return;
+  }
+  out[0] = '\0';
+  if (value == NULL || CFGetTypeID(value) != CFStringGetTypeID()) {
+    return;
+  }
+  if (!CFStringGetCString((CFStringRef)value, out, (CFIndex)out_size,
+                          kCFStringEncodingUTF8)) {
+    out[0] = '\0';
+  }
+}
+
+/* A value that is a string or an array of strings: the first one, copied. */
+static void msoa_uttype_copy_first_string(CFTypeRef value, char *out,
+                                          size_t out_size) {
+  if (out == NULL || out_size == 0) {
+    return;
+  }
+  out[0] = '\0';
+  if (value == NULL) {
+    return;
+  }
+  if (CFGetTypeID(value) == CFArrayGetTypeID()) {
+    CFArrayRef array = (CFArrayRef)value;
+    if (CFArrayGetCount(array) > 0) {
+      msoa_uttype_copy_string(CFArrayGetValueAtIndex(array, 0), out, out_size);
+    }
+    return;
+  }
+  msoa_uttype_copy_string(value, out, out_size);
+}
+
+/* Every conformance parent, space separated, in one buffer. */
+static void msoa_uttype_copy_parents(CFTypeRef value, char *out,
+                                     size_t out_size) {
+  size_t used = 0;
+
+  if (out == NULL || out_size == 0) {
+    return;
+  }
+  out[0] = '\0';
+  if (value == NULL) {
+    return;
+  }
+  if (CFGetTypeID(value) == CFArrayGetTypeID()) {
+    CFArrayRef array = (CFArrayRef)value;
+    CFIndex index;
+    for (index = 0; index < CFArrayGetCount(array); index++) {
+      char one[256];
+      size_t length;
+      msoa_uttype_copy_string(CFArrayGetValueAtIndex(array, index), one,
+                              sizeof(one));
+      if (one[0] == '\0') {
+        continue;
+      }
+      length = strlen(one);
+      if (used + length + 2 >= out_size) {
+        break;
+      }
+      if (used > 0) {
+        out[used++] = ' ';
+      }
+      memcpy(out + used, one, length + 1);
+      used += length;
+    }
+    return;
+  }
+  msoa_uttype_copy_string(value, out, out_size);
+}
+
+static void msoa_uttype_read_declaration(CFDictionaryRef dict) {
+  char identifier[256];
+  char parents[1024];
+  char extension[64];
+  char mime[128];
+  CFTypeRef tags;
+
+  if (dict == NULL || CFGetTypeID(dict) != CFDictionaryGetTypeID()) {
+    return;
+  }
+  msoa_uttype_copy_string(
+      CFDictionaryGetValue(dict, CFSTR("UTTypeIdentifier")), identifier,
+      sizeof(identifier));
+  if (identifier[0] == '\0') {
+    return;
+  }
+  msoa_uttype_copy_parents(CFDictionaryGetValue(dict, CFSTR("UTTypeConformsTo")),
+                           parents, sizeof(parents));
+  extension[0] = '\0';
+  mime[0] = '\0';
+  tags = CFDictionaryGetValue(dict, CFSTR("UTTypeTagSpecification"));
+  if (tags != NULL && CFGetTypeID(tags) == CFDictionaryGetTypeID()) {
+    CFDictionaryRef specification = (CFDictionaryRef)tags;
+    msoa_uttype_copy_first_string(
+        CFDictionaryGetValue(specification, CFSTR("public.filename-extension")),
+        extension, sizeof(extension));
+    msoa_uttype_copy_first_string(
+        CFDictionaryGetValue(specification, CFSTR("public.mime-type")), mime,
+        sizeof(mime));
+  }
+  msoa_decl_add(identifier, parents[0] ? parents : NULL,
+                extension[0] ? extension : NULL, mime[0] ? mime : NULL);
+}
+
+static void msoa_uttype_read_declaration_array(CFDictionaryRef root,
+                                               CFStringRef key) {
+  CFTypeRef value = CFDictionaryGetValue(root, key);
+  CFArrayRef array;
+  CFIndex index;
+
+  if (value == NULL || CFGetTypeID(value) != CFArrayGetTypeID()) {
+    return;
+  }
+  array = (CFArrayRef)value;
+  for (index = 0; index < CFArrayGetCount(array); index++) {
+    msoa_uttype_read_declaration(
+        (CFDictionaryRef)CFArrayGetValueAtIndex(array, index));
+  }
+}
+
+static void msoa_uttype_ensure_declarations(void) {
+  const char *path;
+  CFStringRef string;
+  CFURLRef url;
+  CFDataRef data;
+  CFPropertyListRef plist;
+
+  if (msoa_uttype_declarations_loaded) {
+    return;
+  }
+  msoa_uttype_declarations_loaded = 1;
+  path = getenv("MSOA_CORETYPES");
+  if (path == NULL || *path == '\0') {
+    path = MSOAG_CORETYPES_PLIST;
+  }
+  string = msoa_cfstring(path);
+  if (string == NULL) {
+    return;
+  }
+  url = CFURLCreateWithFileSystemPath(kCFAllocatorDefault, string,
+                                      kCFURLPOSIXPathStyle, false);
+  CFRelease(string);
+  if (url == NULL) {
+    return;
+  }
+  data = CFURLCreateData(kCFAllocatorDefault, url, kCFStringEncodingUTF8, true);
+  CFRelease(url);
+  if (data == NULL) {
+    return;
+  }
+  plist = CFPropertyListCreateWithData(kCFAllocatorDefault, data,
+                                       kCFPropertyListImmutable, NULL, NULL);
+  CFRelease(data);
+  if (plist == NULL) {
+    return;
+  }
+  if (CFGetTypeID(plist) == CFDictionaryGetTypeID()) {
+    msoa_uttype_read_declaration_array((CFDictionaryRef)plist,
+                                       CFSTR("UTExportedTypeDeclarations"));
+    msoa_uttype_read_declaration_array((CFDictionaryRef)plist,
+                                       CFSTR("UTImportedTypeDeclarations"));
+  }
+  CFRelease(plist);
+}
+
 /* ------------------------------------------------------------------------- */
 /* the public C API                                                          */
 /* ------------------------------------------------------------------------- */
@@ -100,6 +290,7 @@ Boolean UTTypeConformsTo(CFStringRef inUTI, CFStringRef inConformsToUTI) {
   int answer = 0;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeConformsTo");
+  msoa_uttype_ensure_declarations();
   uti = msoa_cstring(inUTI);
   target = msoa_cstring(inConformsToUTI);
   if (uti != NULL && target != NULL) {
@@ -136,6 +327,7 @@ CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef inTagClass,
   CFStringRef result = NULL;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeCreatePreferredIdentifierForTag");
+  msoa_uttype_ensure_declarations();
   tag_class = msoa_cstring(inTagClass);
   tag = msoa_cstring(inTag);
   conform_to = msoa_cstring(inConformingToUTI);
@@ -186,6 +378,7 @@ CFArrayRef UTTypeCreateAllIdentifiersForTag(CFStringRef inTagClass,
   size_t i;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeCreateAllIdentifiersForTag");
+  msoa_uttype_ensure_declarations();
   tag_class = msoa_cstring(inTagClass);
   tag = msoa_cstring(inTag);
   conform_to = msoa_cstring(inConformingToUTI);
@@ -229,6 +422,33 @@ CFArrayRef UTTypeCreateAllIdentifiersForTag(CFStringRef inTagClass,
       }
     }
   }
+  /* Then whatever the system declares for that tag and MSoA's table did not. */
+  for (i = 0; i < msoa_decl_count(); i++) {
+    const MSOASystemDeclaration *decl = msoa_decl_at(i);
+    const char *candidate = NULL;
+    CFStringRef identifier;
+    if (decl == NULL || msoa_uttype_lookup(decl->identifier) != NULL) {
+      continue;
+    }
+    if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_FILENAME_EXTENSION) &&
+        decl->extension != NULL && msoa_uttype_same(decl->extension, tag)) {
+      candidate = decl->identifier;
+    } else if (msoa_uttype_same(tag_class, MSOAG_TAG_CLASS_MIME_TYPE) &&
+               decl->mime != NULL && msoa_uttype_same(decl->mime, tag)) {
+      candidate = decl->identifier;
+    }
+    if (candidate == NULL) {
+      continue;
+    }
+    if (conform_to != NULL && !msoa_uttype_conforms(candidate, conform_to)) {
+      continue;
+    }
+    identifier = msoa_cfstring(candidate);
+    if (identifier != NULL) {
+      CFArrayAppendValue(array, identifier);
+      CFRelease(identifier);
+    }
+  }
   free(tag_class);
   free(tag);
   free(conform_to);
@@ -243,6 +463,7 @@ CFStringRef UTTypeCopyPreferredTagWithClass(CFStringRef inUTI,
   CFStringRef result = NULL;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeCopyPreferredTagWithClass");
+  msoa_uttype_ensure_declarations();
   uti = msoa_cstring(inUTI);
   tag_class = msoa_cstring(inTagClass);
   if (uti != NULL && tag_class != NULL) {
@@ -264,6 +485,7 @@ CFArrayRef UTTypeCopyAllTagsWithClass(CFStringRef inUTI, CFStringRef inTagClass)
   CFStringRef value;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeCopyAllTagsWithClass");
+  msoa_uttype_ensure_declarations();
   uti = msoa_cstring(inUTI);
   tag_class = msoa_cstring(inTagClass);
   if (uti == NULL || tag_class == NULL) {
@@ -295,6 +517,7 @@ Boolean UTTypeIsDeclared(CFStringRef inUTI) {
   int answer = 0;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeIsDeclared");
+  msoa_uttype_ensure_declarations();
   uti = msoa_cstring(inUTI);
   if (uti != NULL) {
     answer = msoa_uttype_is_declared(uti);
@@ -326,15 +549,92 @@ CFDictionaryRef UTTypeCopyDeclaration(CFStringRef inUTI) {
   CFStringRef tag;
 
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeCopyDeclaration");
+  msoa_uttype_ensure_declarations();
   uti = msoa_cstring(inUTI);
   if (uti == NULL) {
     return NULL;
   }
   entry = msoa_uttype_lookup(uti);
-  free(uti);
   if (entry == NULL) {
-    return NULL;
+    /* Not in MSoA's table: if the system declares it, the declaration it gets
+     * is the one macOS publishes, read from CoreTypes.bundle. */
+    const MSOASystemDeclaration *decl = msoa_decl_lookup(uti);
+    CFMutableDictionaryRef system;
+    free(uti);
+    if (decl == NULL) {
+      return NULL;
+    }
+    system = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+                                       &kCFTypeDictionaryKeyCallBacks,
+                                       &kCFTypeDictionaryValueCallBacks);
+    if (system == NULL) {
+      return NULL;
+    }
+    identifier = msoa_cfstring(decl->identifier);
+    if (identifier != NULL) {
+      CFDictionarySetValue(system, CFSTR("UTTypeIdentifier"), identifier);
+      CFRelease(identifier);
+    }
+    if (decl->parents != NULL) {
+      /* The plist may carry a list; the dictionary keeps the same shape. */
+      CFMutableArrayRef parents;
+      const char *cursor = decl->parents;
+      parents = CFArrayCreateMutable(kCFAllocatorDefault, 0,
+                                     &kCFTypeArrayCallBacks);
+      while (parents != NULL && cursor != NULL && *cursor) {
+        const char *end = cursor;
+        char buffer[256];
+        size_t length;
+        while (*end && *end != ' ') {
+          end++;
+        }
+        length = (size_t)(end - cursor);
+        if (length >= sizeof(buffer)) {
+          length = sizeof(buffer) - 1;
+        }
+        memcpy(buffer, cursor, length);
+        buffer[length] = '\0';
+        tag = msoa_cfstring(buffer);
+        if (tag != NULL) {
+          CFArrayAppendValue(parents, tag);
+          CFRelease(tag);
+        }
+        cursor = *end ? end + 1 : end;
+      }
+      if (parents != NULL) {
+        if (CFArrayGetCount(parents) == 1) {
+          CFDictionarySetValue(system, CFSTR("UTTypeConformsTo"),
+                               CFArrayGetValueAtIndex(parents, 0));
+        } else if (CFArrayGetCount(parents) > 1) {
+          CFDictionarySetValue(system, CFSTR("UTTypeConformsTo"), parents);
+        }
+        CFRelease(parents);
+      }
+    }
+    tags = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+                                     &kCFTypeDictionaryKeyCallBacks,
+                                     &kCFTypeDictionaryValueCallBacks);
+    if (tags != NULL) {
+      if (decl->extension != NULL) {
+        tag = msoa_cfstring(decl->extension);
+        if (tag != NULL) {
+          CFDictionarySetValue(tags, CFSTR("public.filename-extension"), tag);
+          CFRelease(tag);
+        }
+      }
+      if (decl->mime != NULL) {
+        tag = msoa_cfstring(decl->mime);
+        if (tag != NULL) {
+          CFDictionarySetValue(tags, CFSTR("public.mime-type"), tag);
+          CFRelease(tag);
+        }
+      }
+      CFDictionarySetValue(system, CFSTR("UTTypeTagSpecification"), tags);
+      CFRelease(tags);
+    }
+    return system;
   }
+  free(uti);
 
   declaration =
       CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
@@ -386,12 +686,35 @@ CFDictionaryRef UTTypeCopyDeclaration(CFStringRef inUTI) {
   return declaration;
 }
 
-/* MSoA does not read anybody's Info.plist, so there is no declaring bundle.
- * The documentation allows NULL, and NULL is a typed answer, not a crash. */
+/* A type the system declares is declared by CoreTypes.bundle, and that is what
+ * this returns; a type MSoA's own table knows has no declaring bundle on disk, so
+ * the answer is NULL, which the documentation allows. */
 CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef inUTI) {
+  char *uti;
+  const char *path;
+  CFStringRef string;
+  CFURLRef url = NULL;
+
   MSOAG_TRACE(MSOAG_UTTYPE_LIBRARY, "UTTypeCopyDeclaringBundleURL");
-  (void)inUTI;
-  return NULL;
+  msoa_uttype_ensure_declarations();
+  uti = msoa_cstring(inUTI);
+  if (uti == NULL) {
+    return NULL;
+  }
+  if (msoa_decl_lookup(uti) != NULL) {
+    path = getenv("MSOA_CORETYPES");
+    if (path == NULL || *path == '\0') {
+      path = MSOAG_CORETYPES_PLIST;
+    }
+    string = msoa_cfstring(path);
+    if (string != NULL) {
+      url = CFURLCreateWithFileSystemPath(kCFAllocatorDefault, string,
+                                          kCFURLPOSIXPathStyle, false);
+      CFRelease(string);
+    }
+  }
+  free(uti);
+  return url;
 }
 
 /* ------------------------------------------------------------------------- */

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "uttype_declarations.h"
 #include "uttype_logic.h"
 
 static int checks = 0;
@@ -140,6 +141,77 @@ int main(void) {
   ok(!msoa_uttype_is_dynamic(NULL), "NULL is not dynamic");
 
   ok(msoa_uttype_lookup("com.example.unknown") == NULL, "unknown lookup is NULL");
+
+
+  /* the declarations macOS carries, loaded at run time -----------------------
+   *
+   * The Mac fills this store from CoreTypes.bundle; here it is filled from the
+   * same four fields as text, so the lookup, the conformance walk and the tag
+   * resolution are the ones that run on the Mac. */
+  {
+    const char *system =
+        "com.example.icns\tpublic.image\ticns\t\n"
+        "com.example.dual\tpublic.text public.data\t\t\n"
+        "com.example.loop-a\tcom.example.loop-b\t\t\n"
+        "com.example.loop-b\tcom.example.loop-a\t\t\n"
+        "# a comment line is not a declaration\n"
+        "\n"
+        "com.example.mime\tpublic.data\t\tapplication/x-example\n";
+    int added = msoa_decl_load_text(system);
+
+    ok(added == 5, "five declarations are stored, the comment and the blank skipped");
+    ok(msoa_decl_count() == 5, "the store holds five declarations");
+    ok(msoa_decl_lookup("com.example.icns") != NULL, "a system type is in the store");
+    ok(msoa_decl_lookup("COM.EXAMPLE.ICNS") != NULL, "the lookup ignores case, as UTIs do");
+    ok(msoa_decl_add("com.example.icns", NULL, NULL, NULL) == 0,
+       "a duplicate identifier is refused, keeping the first declaration");
+
+    same_string(msoa_uttype_from_tag("public.filename-extension", "icns", NULL),
+                "com.example.icns", "a system type names its extension at run time");
+    same_string(msoa_uttype_from_tag("public.filename-extension", ".icns", NULL),
+                "com.example.icns", "a leading dot is tolerated, as the API says");
+    same_string(msoa_uttype_from_tag("public.mime-type", "application/x-example", NULL),
+                "com.example.mime", "a system type names its MIME type at run time");
+    ok(msoa_uttype_from_tag("public.filename-extension", "icns", "public.image") != NULL,
+       "a system type that conforms passes the conformance filter");
+    ok(msoa_uttype_from_tag("public.filename-extension", "icns", "public.movie") == NULL,
+       "a system type that does not conform is filtered out");
+    same_string(msoa_uttype_tag("com.example.icns", "public.filename-extension"), "icns",
+                "a system type prefers the tag the system declares");
+    same_string(msoa_uttype_tag("com.example.mime", "public.mime-type"),
+                "application/x-example", "and its MIME type");
+
+    ok(msoa_uttype_is_declared("com.example.icns"), "a system type is declared");
+    ok(!msoa_uttype_is_declared("com.example.absent"), "an absent type is not");
+
+    ok(msoa_uttype_conforms("com.example.icns", "public.image"),
+       "a system type conforms to its own parent");
+    ok(msoa_uttype_conforms("com.example.icns", "public.item"),
+       "and to the parent of its parent, through the table");
+    ok(msoa_uttype_conforms("com.example.dual", "public.data"),
+       "a type with two parents conforms to the second one too");
+    ok(msoa_uttype_conforms("com.example.dual", "public.text"),
+       "and to the first one");
+    ok(!msoa_uttype_conforms("com.example.icns", "public.movie"),
+       "and not to what it does not conform to");
+    ok(!msoa_uttype_conforms("com.example.loop-a", "public.data"),
+       "a cycle between two declarations answers false instead of spinning");
+    ok(!msoa_uttype_conforms("com.example.loop-b", "com.example.loop-a")
+           ? 0
+           : msoa_uttype_conforms("com.example.loop-b", "com.example.loop-a"),
+       "a cycle still names its own members");
+
+    /* The table still wins: a type MSoA declares itself keeps its own answers. */
+    same_string(msoa_uttype_from_tag("public.filename-extension", "png", NULL),
+                "public.png", "the table's answer is unchanged by the store");
+    same_string(msoa_uttype_tag("public.png", "public.mime-type"), "image/png",
+                "and so is its preferred tag");
+
+    msoa_decl_reset();
+    ok(msoa_decl_count() == 0, "a reset empties the store");
+    ok(!msoa_uttype_is_declared("com.example.icns"),
+       "and the type is unknown again, with no leftover pointer");
+  }
 
   if (failures == 0) {
     printf("uttype logic: %d checks passed\n", checks);

@@ -682,13 +682,23 @@ What is rebuilt today, on every macOS back to 10.13:
 
 | Framework | Rebuilt | Notes |
 | --- | --- | --- |
-| UniformTypeIdentifiers | the UTType C API: 10 functions, 57 `UTType*` constants | macOS 11 introduced the framework; the API itself is the old LaunchServices one |
+| UniformTypeIdentifiers | the UTType C API: 10 functions, 57 `UTType*` constants, plus the declarations `CoreTypes.bundle` carries | macOS 11 introduced the framework; the API itself is the old LaunchServices one |
 | ScreenCaptureKit | the three `SCShareableContent` content queries: 1 class, 3 methods | macOS 12.3 introduced the framework; the queries answer with an empty content set |
 | UserNotifications | the request surface: 6 classes, 2 constants, 12 methods | macOS 10.14 introduced the framework; permission and delivery are refused the way the API documents a refusal |
 
 That matters for the common case: an app that checks "is this file an image"
 against `UTTypePNG` used to compare NULL and silently answer "no". It now gets
 `public.png`, and `UTTypeConformsTo(UTTypePNG, UTTypeImage)` answers true.
+
+The table is not the whole answer, though: a type MSoA never listed — an ICNS, a
+text clipping, whatever a framework on the machine declares — used to come back
+as `dyn.…` even though the Mac knows it. So the shim also reads the declarations
+macOS itself carries, `/System/Library/CoreServices/CoreTypes.bundle/Contents/Info.plist`,
+once, at the first question, and answers from them wherever its table has
+nothing. A type only that bundle declares is declared, resolves from its
+extension, conforms to its declared parents, hands back its declaration, and
+names CoreTypes as the bundle that declares it. The file belongs to the system,
+so nothing is shipped and a Mac without it falls back to the table alone.
 
 ScreenCaptureKit is the other shape a rebuild takes. The surveyed app loads one
 symbol, the `SCShareableContent` class object, and the generic stub answers
