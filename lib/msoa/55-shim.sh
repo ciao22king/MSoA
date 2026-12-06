@@ -902,8 +902,11 @@ msoa_cmd_shim() {
     return 0
   fi
   msoa_step "re-signing the shimmed bundle"
-  msoa_sign_bundle "$app"
-  msoa_verify_bundle "$app" || true
+  msoa_sign_bundle "$app" || msoa_warn "some payloads in the bundle could not be signed"
+  if ! msoa_verify_bundle "$app"; then
+    msoa_warn "the shimmed bundle does not verify: fix the signature before launching it"
+    return 1
+  fi
   msoa_heading "Result"
   msoa_field "stub libraries" "$MSOAg_SHIM_BUILT"
   msoa_field "rebound" "$MSOAg_SHIM_PATCHED"
@@ -958,7 +961,11 @@ msoa_cmd_revert_shim() {
 
   msoa_ok "$n load command(s) restored"
   if [ "$n" -gt 0 ]; then
-    msoa_sign_bundle "$app"
-    msoa_ok "re-signed after removing the shim"
+    if msoa_sign_bundle "$app"; then
+      msoa_ok "re-signed after removing the shim"
+    else
+      msoa_warn "the links are restored but the signature is incomplete"
+      msoa_verify_bundle "$app" || return 1
+    fi
   fi
 }

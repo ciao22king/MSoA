@@ -117,7 +117,12 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     contains "$out" "rebuilt APIs" && sh2=1 || sh2=0
     check "$sh1" "msoa shim stands in for both frameworks"
     check "$sh2" "the shim reports how many symbols it rebuilt"
-    if [ "$sh1$sh2" != "11" ]; then
+    case "$shim_out" in
+      *"codesign failed"*) sh3=0 ;;
+      *) sh3=1 ;;
+    esac
+    check "$sh3" "the shim signs every payload without a failure line"
+    if [ "$sh1$sh2$sh3" != "111" ]; then
       { echo '--- msoa shim said ---'; printf '%s\n' "$out"; } >&2
     fi
 
@@ -276,6 +281,41 @@ check "$g8" "the manifest separates rebuilt, zeroed and NULL-stub symbols"
 out=$("$MSOA" inspect "$stubapp" 2>&1)
 contains "$out" "rebuilt symbols" && g9=1 || g9=0
 check "$g9" "inspect reports the rebuilt symbols"
+
+# --- 4. signing: a note is not a failure, a failure is not a note ----------
+
+# Put the stub bundle back the way it was, so the shim has work to do again.
+"$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || true
+
+out=$(MSOA_TEST_MISSING_LIB="$missing_uti $missing_sck" MSOA_STUB_CODESIGN_NOTE=1 \
+  "$MSOA" shim "$stubapp" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && s1=1 || s1=0
+contains "$out" "codesign said" && s2=1 || s2=0
+case "$out" in *"codesign failed"*) s3=0 ;; *) s3=1 ;; esac
+check "$s1" "a codesign warning that exits zero does not fail the shim"
+check "$s2" "what codesign said is shown, not dropped"
+check "$s3" "and it is not reported as a failure"
+if [ "$s1$s2$s3" != "111" ]; then
+  { echo '--- msoa shim said ---'; printf '%s\n' "$out"; } >&2
+fi
+
+"$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || true
+out=$(MSOA_TEST_MISSING_LIB="$missing_uti $missing_sck" \
+  MSOA_STUB_CODESIGN_FAIL='*/MacOS/StubApp' MSOA_STUB_CODESIGN_VERIFY_FAIL=1 \
+  "$MSOA" shim "$stubapp" 2>&1)
+rc=$?
+[ "$rc" -ne 0 ] && s4=1 || s4=0
+contains "$out" "codesign failed: Contents/MacOS/StubApp" && s5=1 || s5=0
+contains "$out" "stub-codesign: unable to sign" && s6=1 || s6=0
+contains "$out" "does not verify" && s7=1 || s7=0
+check "$s4" "a payload codesign cannot sign fails the shim"
+check "$s5" "the failure names the payload"
+check "$s6" "and carries what codesign said"
+check "$s7" "a signature that does not verify fails the step"
+if [ "$s4$s5$s6$s7" != "1111" ]; then
+  { echo '--- msoa shim said ---'; printf '%s\n' "$out"; } >&2
+fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

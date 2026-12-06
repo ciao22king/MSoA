@@ -628,8 +628,14 @@ msoa_thin_to_host() { # <app>
   return 0
 }
 
+# Sign one payload and keep what codesign said. A warning on stderr with exit 0
+# is not a failure; a non-zero exit is not something to swallow. Both are kept
+# because a signature that is silently wrong is worse than one that fails loudly.
+#
+# Signed one payload at a time, inside out, and the bundle last: --deep is
+# deprecated and picks its own order for nested code.
 msoa_sign_bundle() { # <app>
-  local app="${1%/}" f item tmpd jobs log
+  local app="${1%/}" f item tmpd jobs notes fails failed=0 err
   if ! msoa_have codesign; then
     msoa_warn "codesign is not available; the bundle is left unsigned"
     return 0
@@ -637,38 +643,81 @@ msoa_sign_bundle() { # <app>
   tmpd=$(msoa_tmpdir)
   jobs="${MSOAg_JOBS:-$(msoa_hw_jobs)}"
   case "$jobs" in '' | *[!0-9]*) jobs=1 ;; esac
+  notes="$tmpd/sign-notes"
+  fails="$tmpd/sign-fails"
+  : >"$notes"
+  : >"$fails"
+
+  # One script, so the parallel and the serial path report exactly the same way:
+  # first line of stderr, and the exit status decides which log it goes to.
+  cat >"$tmpd/sign" <<'SIGN'
+#!/bin/sh
+# $1 is the payload; the app and the two logs come from the environment.
+err=$(codesign --force --sign - "$1" 2>&1 >/dev/null)
+status=$?
+[ -n "$err" ] && err=$(printf '%s\n' "$err" | head -n 1)
+rel=${1#"$MSOAg_SIGN_APP"/}
+if [ "$status" -eq 0 ]; then
+  [ -z "$err" ] && exit 0
+  printf '%s\t%s\n' "$rel" "$err" >>"$MSOAg_SIGN_NOTES"
+  exit 0
+fi
+printf '%s\t%s\n' "$rel" "$err" >>"$MSOAg_SIGN_FAILS"
+exit 1
+SIGN
+
+  MSOAg_SIGN_APP="$app"
+  MSOAg_SIGN_NOTES="$notes"
+  MSOAg_SIGN_FAILS="$fails"
+  export MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
 
   msoa_macho_list "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- >"$tmpd/items"
   if [ -s "$tmpd/items" ]; then
     if [ "$jobs" -gt 1 ] && msoa_have xargs; then
-      log="$tmpd/failures"
-      : >"$log"
-      tr '\n' '\0' <"$tmpd/items" | MSOAg_SIGN_FAILS="$log" \
-        xargs -0 -n 1 -P "$jobs" sh -c '
-          codesign --force --sign - "$1" >/dev/null 2>&1 ||
-            printf "%s\n" "$1" >>"$MSOAg_SIGN_FAILS"
-        ' _
-      if [ -s "$log" ]; then
-        msoa_warn "$(grep -c . "$log") payload(s) could not be signed"
-      fi
+      tr '\n' '\0' <"$tmpd/items" | xargs -0 -n 1 -P "$jobs" sh "$tmpd/sign" || true
     else
       while IFS= read -r f; do
         [ -n "$f" ] || continue
-        codesign --force --sign - "$f" >/dev/null 2>&1 ||
-          msoa_warn "codesign failed: ${f#"$app"/}"
+        sh "$tmpd/sign" "$f" || true
       done <"$tmpd/items"
     fi
   fi
 
-  find "$app" -depth -type d \( -name '*.framework' -o -name '*.appex' -o -name '*.xpc' -o -name '*.bundle' \) 2>/dev/null >"$tmpd/bundles"
+  find "$app" -mindepth 1 -depth -type d \
+    \( -name '*.framework' -o -name '*.appex' -o -name '*.xpc' \
+    -o -name '*.bundle' -o -name '*.app' \) 2>/dev/null >"$tmpd/bundles"
   while IFS= read -r item; do
     [ -n "$item" ] || continue
-    codesign --force --sign - "$item" >/dev/null 2>&1 ||
-      msoa_warn "codesign failed: ${item#"$app"/}"
+    sh "$tmpd/sign" "$item" || true
   done <"$tmpd/bundles"
 
-  codesign --force --deep --sign - "$app" >/dev/null 2>&1 ||
-    msoa_warn "codesign failed for the outer bundle"
+  err=$(codesign --force --sign - "$app" 2>&1 >/dev/null)
+  if [ $? -ne 0 ]; then
+    printf '%s\t%s\n' "." "$(printf '%s' "$err" | head -n 1)" >>"$fails"
+  elif [ -n "$err" ]; then
+    printf '%s\t%s\n' "." "$(printf '%s' "$err" | head -n 1)" >>"$notes"
+  fi
+
+  unset MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
+  if [ -s "$notes" ]; then
+    while IFS=$'\t' read -r item err; do
+      [ -n "$item" ] || continue
+      msoa_note "codesign said ($item): $err"
+    done <"$notes"
+  fi
+  if [ -s "$fails" ]; then
+    while IFS=$'\t' read -r item err; do
+      [ -n "$item" ] || continue
+      if [ -n "$err" ]; then
+        msoa_warn "codesign failed: $item: $err"
+      else
+        msoa_warn "codesign failed: $item"
+      fi
+    done <"$fails"
+    failed=$(grep -c . "$fails")
+    msoa_warn "$failed payload(s) could not be signed"
+    return 1
+  fi
   return 0
 }
 
@@ -944,8 +993,11 @@ msoa_translate() {
 
   msoa_step "[6/8] re-signing"
   if [ "$MSOAg_OPT_SIGN" = "1" ]; then
-    msoa_sign_bundle "$dest_app"
-    msoa_ok "ad-hoc signature applied"
+    if msoa_sign_bundle "$dest_app"; then
+      msoa_ok "ad-hoc signature applied"
+    else
+      msoa_warn "the signature is incomplete: some payloads could not be signed"
+    fi
   else
     msoa_warn "signing skipped (--no-sign): macOS may refuse to launch the modified app"
   fi
@@ -1147,8 +1199,11 @@ msoa_cmd_revert() {
   fi
 
   if [ "$restored" -gt 0 ]; then
-    msoa_sign_bundle "$app"
-    msoa_ok "re-signed after restore"
+    if msoa_sign_bundle "$app"; then
+      msoa_ok "re-signed after restore"
+    else
+      msoa_warn "the app was restored but its signature is incomplete"
+    fi
   else
     msoa_note "no MSoA changes found in $app"
   fi

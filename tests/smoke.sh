@@ -199,8 +199,12 @@ check "$t8" "the Mach-O minos was lowered to 10.15.7 (got: ${patched:-none})"
 contains "$out" "unresolved" || contains "$out" "still missing" && t4=1 || t4=0
 check "$t4" "translate reports the unresolved Sparkle dependency"
 
-grep -q 'codesign --force --deep --sign -' "$MSOA_TEST_LOG" && t5=1 || t5=0
-check "$t5" "the translated bundle is re-signed ad-hoc"
+grep -q 'codesign --force --sign - .*MyApp.app/Contents/MacOS/MyApp' "$MSOA_TEST_LOG" && t5=1 || t5=0
+check "$t5" "the translated bundle's payloads are re-signed ad-hoc"
+grep -q 'codesign --force --sign - .*MyApp.app$' "$MSOA_TEST_LOG" && t5b=1 || t5b=0
+check "$t5b" "and the bundle itself is signed last"
+grep -q 'codesign --force --deep' "$MSOA_TEST_LOG" && t5c=0 || t5c=1
+check "$t5c" "--deep is not used: it signs nested code in an order of its own"
 
 "$MSOA" translate "$app" --output "$work/out1" >/dev/null 2>&1 && t6=0 || t6=1
 check "$t6" "an existing output is not overwritten without --force"
