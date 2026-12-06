@@ -52,6 +52,18 @@ jobs:
           & "$env:RUNNER_TEMP\MSoA\bin\msoa.cmd" version
           if ($LASTEXITCODE -ne 0) { throw "the installed msoa.cmd failed" }
 
+      # The published path: install.ps1 with no checkout around downloads the
+      # source archive of a ref from codeload, exactly as a user's command does.
+      - name: Install from the published archive (download path)
+        shell: pwsh
+        run: |
+          ./install.ps1 -Prefix "$env:RUNNER_TEMP\MSoA-archive" -Ref main -NoPath
+          if (-not (Test-Path "$env:RUNNER_TEMP\MSoA-archive\bin\msoa.cmd")) {
+            throw "the downloaded install wrote no msoa.cmd"
+          }
+          & "$env:RUNNER_TEMP\MSoA-archive\bin\msoa.cmd" version
+          if ($LASTEXITCODE -ne 0) { throw "the downloaded install does not run" }
+
       - name: Run the test suite (PowerShell 7)
         shell: pwsh
         run: |

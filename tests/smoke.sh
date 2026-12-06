@@ -31,6 +31,9 @@ export MSOA_HW_GPU="Apple M1 Pro"
 export MSOA_HW_METAL="Supported"
 export MSOA_HW_AVX2="0"
 export MSOA_HW_DISK_FREE_KB="104857600"
+# The suite asserts English output, so it pins the language instead of trusting
+# the runner's locale; the localization tests override it per call.
+export MSOA_LANG=en
 : >"$MSOA_TEST_LOG"
 
 chmod +x "$root"/tests/stubs/* 2>/dev/null || true
@@ -1116,6 +1119,94 @@ check "$cv18" "the --to alias works like -e"
 out=$("$MSOA" help convert 2>&1)
 contains "$out" "msoa convert" && cv19=1 || cv19=0
 check "$cv19" "help covers convert"
+
+# --- plugins ---------------------------------------------------------------
+
+plug="$work/plugins.tsv"
+printf 'marker\tpost-translate\ttouch "$MSOA_PLUGIN_APP/plugin-ran"\n' >"$plug"
+out=$(MSOA_PLUGIN_FILE="$plug" "$MSOA" plugins 2>&1)
+contains "$out" "post-translate" && contains "$out" "marker" && pl1=1 || pl1=0
+check "$pl1" "plugins lists what a translation would run"
+
+if MSOA_PLUGIN_FILE="$plug" "$MSOA" plugins check >/dev/null 2>&1; then pl2=1; else pl2=0; fi
+check "$pl2" "plugins check accepts a well-formed file"
+
+printf 'broken\tpost-translate\n' >"$work/plugins-bad.tsv"
+out=$(MSOA_PLUGIN_FILE="$work/plugins-bad.tsv" "$MSOA" plugins check 2>&1) && pl3=0 || pl3=1
+contains "$out" "expected name, stage and command" && pl4=1 || pl4=0
+check "$pl3" "plugins check refuses a line without a command"
+check "$pl4" "and says what the line should look like"
+
+printf 'invented\tsomewhere\ttrue\n' >"$work/plugins-stage.tsv"
+if MSOA_PLUGIN_FILE="$work/plugins-stage.tsv" "$MSOA" plugins check >/dev/null 2>&1; then pl5=0; else pl5=1; fi
+check "$pl5" "plugins check refuses an unknown stage"
+
+if MSOA_PLUGIN_FILE="$plug" "$MSOA" translate "$app" --output "$work/plugout" >/dev/null 2>&1 &&
+  [ -f "$work/plugout/MyApp.app/plugin-ran" ]; then pl6=1; else pl6=0; fi
+check "$pl6" "a post-translate plugin runs on the translated bundle"
+
+printf 'slow\tpost-translate\tsleep 30\n' >"$work/plugins-slow.tsv"
+out=$(MSOA_PLUGIN_FILE="$work/plugins-slow.tsv" MSOA_PLUGIN_TIMEOUT=1 "$MSOA" translate "$app" --output "$work/plugslow" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] && contains "$out" "timed out" && pl7=1 || pl7=0
+check "$pl7" "a plugin that hangs is stopped, and the translation still stands"
+
+# --- a .pkg's install scripts survive translation --------------------------
+
+mkdir -p "$work/pkg/Scripts" "$work/pkgout"
+printf '#!/bin/sh\nexit 0\n' >"$work/pkg/Scripts/postinstall"
+chmod +x "$work/pkg/Scripts/postinstall"
+out=$(bash -c '. "$1/lib/msoa/00-common.sh"; . "$1/lib/msoa/30-dmg.sh"; MSOAg_STAGE_SCRIPTS="$2/Scripts"; msoa_stage_pkg_scripts "$3/MyApp.app"' _ "$root" "$work/pkg" "$work/pkgout" 2>&1)
+[ -x "$work/pkgout/MyApp-pkg-scripts/postinstall" ] && pk1=1 || pk1=0
+check "$pk1" "a .pkg's install script is copied next to the output, executable"
+contains "$out" "not run and not rewritten" && pk2=1 || pk2=0
+check "$pk2" "and MSoA says it neither ran nor rewrote it"
+
+mkdir -p "$work/nopkgout"
+bash -c '. "$1/lib/msoa/00-common.sh"; . "$1/lib/msoa/30-dmg.sh"; MSOAg_STAGE_SCRIPTS=""; msoa_stage_pkg_scripts "$2/MyApp.app"' _ "$root" "$work/nopkgout" >/dev/null 2>&1
+[ -e "$work/nopkgout/MyApp-pkg-scripts" ] && pk3=0 || pk3=1
+check "$pk3" "an input without scripts copies nothing"
+
+# --- localization ----------------------------------------------------------
+
+out=$(MSOA_LANG=it MSOA_PLUGIN_FILE="$work/no-plugins.tsv" "$MSOA" plugins 2>&1)
+contains "$out" "MSoA plugin" && it1=1 || it1=0
+check "$it1" "MSOA_LANG=it prints the Italian heading"
+
+out=$(MSOA_LANG=ja MSOA_PLUGIN_FILE="$work/no-plugins.tsv" "$MSOA" plugins 2>&1)
+contains "$out" "MSoA プラグイン" && it2=1 || it2=0
+check "$it2" "MSOA_LANG=ja prints the Japanese heading"
+
+line=$(MSOA_LANG=it bash -c '. "$1/lib/msoa/00-common.sh"; MSOAg_DATA="$1/data"; msoa_say "a sentence nobody translated"' _ "$root")
+[ "$line" = "a sentence nobody translated" ] && it3=1 || it3=0
+check "$it3" "a line with no translation stays English"
+
+line=$(unset MSOA_LANG MSOAg_LANG; LANG=en_US.UTF-8 bash -c '. "$1/lib/msoa/00-common.sh"; MSOAg_DATA="$1/data"; msoa_say "Result"' _ "$root")
+[ "$line" = "Result" ] && it4=1 || it4=0
+check "$it4" "an English locale prints English"
+
+line=$(unset MSOA_LANG MSOAg_LANG; LANG=it_IT.UTF-8 bash -c '. "$1/lib/msoa/00-common.sh"; MSOAg_DATA="$1/data"; msoa_say "Result"' _ "$root")
+[ "$line" = "Risultato" ] && it5=1 || it5=0
+check "$it5" "an Italian locale is picked up without MSOA_LANG"
+
+# --- the compatibility lint has to fail when it should ---------------------
+
+# The sample is assembled at run time: a literal here would be linted too.
+printf '#!/bin/bash\n%s -A table\n' 'declare' >"$work/lint-bash4.sh"
+out=$("$root/tests/compat-lint.sh" "$work/lint-bash4.sh" 2>&1) && cl1=0 || cl1=1
+contains "$out" "bash 4 associative array" && cl2=1 || cl2=0
+check "$cl1" "compat lint fails on a bash 4 associative array"
+check "$cl2" "and names the construct"
+
+printf '#!/bin/bash\nstat %s %%s "$0"\n' '-c' >"$work/lint-gnu.sh"
+out=$("$root/tests/compat-lint.sh" "$work/lint-gnu.sh" 2>&1) && cl3=0 || cl3=1
+contains "$out" "GNU stat" && cl4=1 || cl4=0
+check "$cl3" "compat lint fails on a GNU-only flag"
+check "$cl4" "and names the flag"
+
+printf '#!/bin/bash\necho ok\n' >"$work/lint-clean.sh"
+"$root/tests/compat-lint.sh" "$work/lint-clean.sh" >/dev/null 2>&1 && cl5=1 || cl5=0
+check "$cl5" "a clean script passes the lint"
 
 # --- summary --------------------------------------------------------------
 

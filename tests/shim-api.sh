@@ -183,6 +183,8 @@ missing_uti=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/V
 missing_sck=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit
 export PATH="$root/tests/stubs:$PATH"
 export MSOA_ALLOW_UNSUPPORTED=1
+# The assertions are English: pin the language rather than trust the runner.
+export MSOA_LANG=en
 export MSOA_OS_VERSION=10.15.7
 export MSOA_ARCH=x86_64
 export MSOA_STATE_DIR="$work/state"

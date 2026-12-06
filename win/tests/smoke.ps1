@@ -292,6 +292,11 @@ $missingExe = Join-Path $work 'MissingDep.exe'
 [void](Invoke-MsoaAnalyze $missingExe)
 CheckEqual 'a missing DLL is reported' 'missing-dependencies' (Get-MsoaVerdict)
 
+$scanMissing = Invoke-MsoaChild -CliArguments @('scan', $missingExe)
+CheckEqual 'msoa scan on a missing DLL exits 0' '0' $scanMissing.Code $scanMissing.Output
+CheckMatch 'and gives the same gate verdict macOS gives' 'Gate open, API absent: NOTINSTALLED\.dll' $scanMissing.Output
+CheckMatch 'and says what a stub answers with' 'every import returns zero' $scanMissing.Output
+
 $armExe = Join-Path $work 'ArmApp.exe'
 [void](New-TestPeFile -Path $armExe -Machine 'arm64' -Imports @('KERNEL32.dll'))
 [void](Invoke-MsoaAnalyze $armExe)
@@ -504,7 +509,15 @@ Set-Content -LiteralPath (Join-Path (Join-Path $convSrc 'Contents') 'file.txt') 
 $convOut = Join-Path $work 'convout'
 New-Item -ItemType Directory -Path $convOut -Force | Out-Null
 
+# When a convert fails, its own message is the only useful thing in the log:
+# print it before the check records the exit code.
+function Show-ConvertOutput {
+  param($Result)
+  if ($Result.Code -ne 0) { Write-Host ('    convert said: ' + $Result.Output.Trim()) }
+}
+
 $toZip = Invoke-MsoaChild -CliArguments @('convert', $convSrc, '-e', 'zip', '--output', $convOut)
+Show-ConvertOutput $toZip
 CheckEqual 'convert to zip exits 0' '0' $toZip.Code $toZip.Output
 $convZip = Join-Path $convOut 'ConvApp.zip'
 Check 'the zip exists' (Test-Path -LiteralPath $convZip -PathType Leaf)

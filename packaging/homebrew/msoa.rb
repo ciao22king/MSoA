@@ -1,0 +1,43 @@
+# Homebrew formula for MSoA.
+#
+# Not in homebrew-core, and not installable until a tagged release exists: a
+# formula needs the tarball's sha256, which only the tag can give. At release
+# time:
+#
+#   1. tag the commit            git tag -a v0.1.0 -m "MSoA 0.1.0" && git push origin v0.1.0
+#   2. download the tarball       curl -fsSLO https://github.com/ciao22king/MSoA/archive/refs/tags/v0.1.0.tar.gz
+#   3. fill in sha256            shasum -a 256 v0.1.0.tar.gz
+#   4. copy this file to a tap    Formula/msoa.rb
+#
+# and `brew install <tap>/msoa` works. MSoA needs nothing but the macOS it runs
+# on: bash 3.2 and the BSD userland are already there.
+class Msoa < Formula
+  desc "Run apps and installers built for a newer macOS on the macOS you have"
+  homepage "https://github.com/ciao22king/MSoA"
+  url "https://github.com/ciao22king/MSoA/archive/refs/tags/v0.1.0.tar.gz"
+  # Replaced with the real digest at release time (see the header).
+  sha256 "REPLACE_WITH_THE_TARBALL_SHA256"
+  license "Apache-2.0"
+
+  depends_on :macos
+
+  def install
+    # MSoA finds its own root from bin/msoa, so the whole tree goes in as it is:
+    # lib/, data/ and bin/msoa keep their relative positions.
+    libexec.install Dir["*"]
+    bin.install_symlink libexec/"bin/msoa"
+  end
+
+  def caveats
+    <<~EOS
+      MSoA installs nothing until you ask it to. Try:
+        msoa doctor
+        msoa compat ~/Downloads/SomeApp.dmg
+    EOS
+  end
+
+  test do
+    assert_match "MSoA", shell_output("#{bin}/msoa version")
+    assert_match "msoa translate", shell_output("#{bin}/msoa help")
+  end
+end

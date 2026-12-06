@@ -422,6 +422,16 @@ msoa revert-shim .\SomeApp.exe         # delete them again
 msoa translate .\SomeApp.exe --shim    # the same step inside a translation
 ```
 
+`msoa scan`, `msoa compat` and `msoa inspect` name the gap the same way the macOS
+port does, so the two verdicts read alike:
+
+```
+Gate open, API absent: MSOA_MISSING_47.dll — no implementation, every import returns zero.
+```
+
+That is the whole of what a stub can promise on Windows: fixed constants and
+data do not exist here, so there is no rebuilt half — only the missing one.
+
 No compiler is involved: `win/lib/55-shim.ps1` writes the PE file byte by byte —
 DOS and PE headers, one `.text` section holding the export directory and the stub
 body, a `.reloc` page, a recomputed checksum — so this works on Windows XP SP3
@@ -539,6 +549,10 @@ The names match the macOS side, so a script can drive both:
 | `MSOA_DEFAULT_OUTPUT` | where translated copies go (default `%LOCALAPPDATA%\MSoA\apps`) |
 | `MSOA_REPO`, `MSOA_REF` | the repository and ref `self-update`, `online` and the installer use |
 | `MSOA_PREFIX` | where `install.ps1` installs, when it cannot be told with `-Prefix` |
+
+The Windows port has no plugin file and no translated message catalogues: both
+belong to the bash CLI, so `msoa plugins` and `MSOA_LANG` do not exist here, and
+the Windows messages are always English.
 
 Overrides that exist so the suite can run away from Windows, and for
 development:

@@ -44,6 +44,17 @@ jobs:
       - name: Install MSoA
         run: ./install.sh --prefix "$HOME/.local"
 
+      # What a user actually gets: install.sh with no checkout around downloads
+      # the source archive of a ref (a tag, once tags exist). This is the only
+      # step that proves the published path, not the "from this checkout" one.
+      - name: Install from the published archive (download path)
+        run: |
+          set -e
+          ./install.sh --prefix "$RUNNER_TEMP/msoa-archive" --ref main
+          "$RUNNER_TEMP/msoa-archive/bin/msoa" version
+          "$RUNNER_TEMP/msoa-archive/bin/msoa" help >/dev/null
+          test -f "$RUNNER_TEMP/msoa-archive/share/msoa/lib/msoa/55-shim.sh"
+
       - name: Compat layer (CoreFoundation face, gated fixture launch)
         run: ./tests/shim-api.sh
 

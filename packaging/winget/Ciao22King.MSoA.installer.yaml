@@ -1,0 +1,27 @@
+# winget installer manifest — see README.md in this directory.
+#
+# The portable nested installer is bin\msoa.cmd: winget puts the archive in
+# %LOCALAPPDATA%\Microsoft\WinGet\Packages and links the alias onto PATH, which
+# is exactly what install.ps1 -NoPath does by hand.
+PackageIdentifier: Ciao22King.MSoA
+PackageVersion: 0.1.0
+Platform:
+  - Windows.Desktop
+MinimumOSVersion: 6.1.7600.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: msoa-0.1.0/bin/msoa.cmd
+    PortableCommandAlias: msoa
+InstallModes:
+  - interactive
+  - silent
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/ciao22king/MSoA/releases/download/v0.1.0/msoa-0.1.0.zip
+    # Filled with the zip's digest at release time.
+    InstallerSha256: REPLACE_WITH_THE_ZIP_SHA256
+    ReleaseDate: 2026-01-01
+ManifestType: installer
+ManifestVersion: 1.6.0

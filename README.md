@@ -376,13 +376,19 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 
 ### P1 — important, not blocking
 
-- [ ] **Signed, notarized release bundles.** Publish tagged releases with
-  checksums and a Sparkle feed entry so `msoa self-update` and `msoa update`
-  have a stable source of truth.
+- [ ] **Signed, notarized release bundles.** No tag and no release exists yet,
+  so `msoa self-update` correctly reports "no release tag installed" and the
+  installers download the source archive of a branch. A tagged release (with a
+  Sparkle feed entry) is what makes `self-update`, the Homebrew formula and the
+  winget manifests real.
 - [ ] **Framework pack coverage.** Extend `data/frameworks.tsv` and add a
   `msoa sysupdate` flow that pulls the newest compatible pack automatically.
-- [ ] **`.pkg` installer translation.** Translate component packages, not just
-  flat ones, and preserve pre/post-install scripts with adjusted paths.
+- [x] **`.pkg` installer translation.** Component packages translate too:
+  `pkgutil --expand-full` yields the payloads, and the app is located inside.
+  A package's `preinstall`/`postinstall` scripts are not run and not rewritten —
+  the translated app installs where the package said, so their paths still name
+  the right place — and they are copied beside the output as
+  `<name>-pkg-scripts/` so translation cannot lose them.
 - [x] **macOS 10.13–10.14 hardening.**
   [`tests/compat-lint.sh`](tests/compat-lint.sh) now fails the build on bash 4
   features and GNU-only flags, so the claim cannot rot silently. The audit found
@@ -399,14 +405,23 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 
 - [ ] **GUI wrapper.** A small native front-end that drives `msoa` for users
   who do not want a terminal.
-- [ ] **Localization.** Translate user-facing messages (at least Italian and
-  Japanese, given the project's origin).
-- [ ] **Plugin system.** Allow third-party translation steps registered via a
-  config file, without editing MSoA's own scripts.
+- [x] **Localization.** Italian and Japanese catalogues
+  ([`data/i18n/`](data/i18n)) translate the messages whose text does not change
+  shape; a line without a translation stays English, by design. `MSOA_LANG=it`
+  or `ja`, or the system locale, picks one up. Regenerated with
+  [`tools/i18n-build.sh`](tools/i18n-build.sh).
+- [x] **Plugin system.** Third-party translation steps registered in
+  `~/.msoa/plugins.tsv` (`name<TAB>stage<TAB>command`), run at `post-translate`
+  before MSoA signs the bundle, with a timeout and a failure that never aborts
+  the translation. `msoa plugins` lists them, `msoa plugins check` validates the
+  file.
 - [ ] **Telemetry opt-in.** Anonymous, opt-in usage counts to prioritise which
   gates and frameworks to target next.
-- [ ] **Homebrew / winget formulae.** So `brew install msoa` and
-  `winget install msoa` work once releases are published.
+- [x] **Homebrew / winget formulae.** Prepared in
+  [`packaging/`](packaging): a Homebrew formula and the three winget manifests,
+  with the release-time steps (tag, sha256, zip asset) written down. They become
+  installable when the first tagged release exists; nothing is published to a
+  tap or to `microsoft/winget-pkgs` yet.
 
 ### Done
 

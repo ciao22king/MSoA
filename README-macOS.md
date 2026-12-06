@@ -99,6 +99,7 @@ version while it runs — see [README-Windows.md](README-Windows.md).
 | `msoa revert <app>` | Undo a translation, restoring the original `Info.plist` files |
 | `msoa history` | Past translations and where their reports live |
 | `msoa frameworks` | Where MSoA looks for replacement frameworks |
+| `msoa plugins` | Third-party steps a translation runs, from `~/.msoa/plugins.tsv` (`plugins check` validates the file) |
 | `msoa shim <app>` | Stub the system libraries this macOS lacks so the app starts (`revert-shim` undoes it) |
 | `msoa --selfupdate` | Install the newest GitHub release (also `msoa self-update`) |
 | `msoa version` | Print the installed version, which is the release tag |
@@ -508,7 +509,11 @@ repository has no release yet it falls back to the `main` branch and says so.
 
 1. **Stage the input.** A `.dmg` is mounted read-only with `hdiutil`; `.zip` is
    expanded with `ditto`; `.pkg` is expanded with `pkgutil --expand-full`. The
-   app bundle inside is located.
+   app bundle inside is located. A package's `preinstall`/`postinstall` scripts
+   are never run and never rewritten: a translation produces an app, not a
+   package, so the scripts are copied beside the output as
+   `<name>-pkg-scripts/` at the end and listed. Their paths still name the place
+   the package itself installs into, which is where the translated app goes too.
 2. **Analyse.** `Info.plist`, `LSMinimumSystemVersion`, the executable's
    `LC_BUILD_VERSION` (`minos`/`sdk`), architectures, every Mach-O payload and
    every linked library.
@@ -717,6 +722,45 @@ behind the choice, and a per-API card for everything implemented, is in
 [`docs/shim-api-priority.md`](docs/shim-api-priority.md). Adding an API is a
 source file plus lines in [`lib/msoa/shim/registry.tsv`](lib/msoa/shim/registry.tsv);
 the generator reads the registry, not the framework name.
+
+## Localization and third-party steps
+
+### Languages
+
+MSoA speaks English and, for the messages that do not change shape, Italian and
+Japanese. The catalogues are [`data/i18n/it.tsv`](data/i18n/it.tsv) and
+[`data/i18n/ja.tsv`](data/i18n/ja.tsv): one English line, a TAB, its
+translation. Nothing else was translated, and that is the contract — a line the
+catalogue does not hold stays in English, so a user never reads half a sentence
+with a path spliced into it. A line that gains a variable can be translated by
+adding its new form to the catalogue.
+
+```
+MSOA_LANG=it msoa compat ~/Downloads/SomeApp.dmg   # or ja; otherwise the locale decides
+```
+
+`LANG`/`LC_ALL` are honoured when `MSOA_LANG` is not set, so an Italian system
+sees Italian without configuring anything. Regenerate the catalogues with
+[`tools/i18n-build.sh`](tools/i18n-build.sh).
+
+### Third-party steps (`msoa plugins`)
+
+A translation can run your own step without patching MSoA: one line per plugin
+in `~/.msoa/plugins.tsv` (or `$MSOA_PLUGIN_FILE`),
+`name<TAB>stage<TAB>command`.
+
+```
+fix-bundle	post-translate	./my-step.sh "$MSOA_PLUGIN_APP"
+```
+
+`post-translate` runs on the translated bundle *before* MSoA signs it, so
+whatever the plugin changes is covered by the signature that follows. The
+command gets `MSOA_PLUGIN_NAME`, `MSOA_PLUGIN_STAGE`, `MSOA_PLUGIN_APP`,
+`MSOA_PLUGIN_INPUT` and `MSOA_PLUGIN_ROOT`, and runs from the bundle's parent
+directory. A plugin that fails — or runs longer than `MSOA_PLUGIN_TIMEOUT`
+seconds, 60 by default — is reported as a warning and the translation still
+stands. `msoa plugins` lists what would run, `msoa plugins check` validates the
+file before you rely on it.
 
 ### Seeing what the stubs are asked for (`--trace`)
 

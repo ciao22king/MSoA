@@ -21,6 +21,7 @@ MSOA="$root/bin/msoa"
 export MSOA_STATE_DIR="$work/state"
 export MSOAg_STATE_DIR="$work/state"
 export MSOA_ALLOW_UNSUPPORTED=1
+export MSOA_LANG=en
 export MSOA_OS_VERSION="${MSOA_OS_VERSION:-10.15.7}"
 export MSOA_ARCH="${MSOA_ARCH:-x86_64}"
 export MSOA_PLISTBUDDY="$root/tests/stubs/PlistBuddy"

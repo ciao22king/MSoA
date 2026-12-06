@@ -20,6 +20,7 @@ trap 'rm -rf "$work"' EXIT
 export MSOA_STATE_DIR="$work/state"
 export MSOAg_STATE_DIR="$work/state"
 export MSOA_ALLOW_UNSUPPORTED=1
+export MSOA_LANG=en
 
 MSOA="$root/bin/msoa"
 pass=0
