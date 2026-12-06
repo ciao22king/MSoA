@@ -10,10 +10,6 @@ protocol Modifier {
 }
 
 extension View {
-  func padding(_ insets: CGFloat) -> View {
-    return AnyView(modifier: Padding(inset: insets, child: self))
-  }
-
   func padding(_ inset: CGFloat) -> View {
     return AnyView(modifier: Padding(inset: inset, child: self))
   }
@@ -45,8 +41,7 @@ struct Padding: Modifier {
     ctx.restoreGState()
   }
   func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize {
-    let sz = child.sizeThatFits(proposal)
-    return sz
+    return child.sizeThatFits(proposal)
   }
 }
 
@@ -60,7 +55,7 @@ struct Background: Modifier {
     child.render(ctx, in: rect)
     ctx.restoreGState()
   }
-  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { child.sizeThatFits(proposal) }
+  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { return child.sizeThatFits(proposal) }
 }
 
 struct Foreground: Modifier {
@@ -68,11 +63,12 @@ struct Foreground: Modifier {
   let child: View
   func render(_ ctx: CGContext, in rect: CGRect, child: View) {
     ctx.saveGState()
-    ctx.clip(to: rect)
+    ctx.setFillColor(color.cgColor)
+    ctx.fill(rect)
     child.render(ctx, in: rect)
     ctx.restoreGState()
   }
-  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { child.sizeThatFits(proposal) }
+  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { return child.sizeThatFits(proposal) }
 }
 
 struct FontInjection: Modifier {
@@ -83,7 +79,7 @@ struct FontInjection: Modifier {
     child.render(ctx, in: rect)
     ctx.restoreGState()
   }
-  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { child.sizeThatFits(proposal) }
+  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { return child.sizeThatFits(proposal) }
 }
 
 struct Opacity: Modifier {
@@ -95,7 +91,7 @@ struct Opacity: Modifier {
     child.render(ctx, in: rect)
     ctx.restoreGState()
   }
-  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { child.sizeThatFits(proposal) }
+  func sizeThatFits(_ proposal: CGSize, child: View) -> CGSize { return child.sizeThatFits(proposal) }
 }
 
 struct AnyView: View {

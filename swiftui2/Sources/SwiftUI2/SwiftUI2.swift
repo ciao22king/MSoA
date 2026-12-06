@@ -1,8 +1,11 @@
 import AppKit
 import CoreGraphics
 
-/// A view tree node. Every node knows how to measure itself and how to draw
-/// itself into a CGContext.
+/// View is the single protocol every SwiftUI2 node conforms to. It is a
+/// double-pass layout protocol: a parent proposes a size, a child answers
+/// with its desired size, then the parent assigns a concrete rect and asks
+/// the child to render into it.
+
 protocol View {
   func render(_ ctx: CGContext, in rect: CGRect)
   func intrinsicSize(that fits: CGSize) -> CGSize
@@ -10,15 +13,44 @@ protocol View {
 }
 
 extension View {
-  /// The preferred width of a child within its parent. The parent proposes,
+  /// The preferred size of a child within its parent. The parent proposes,
   /// the child answers.
   func sizeThatFits(_ proposal: CGSize) -> CGSize { intrinsicSize(that: proposal) }
 }
 
-/// A stack that lays its children in a single direction. The engine lays out
-/// two passes: first vertical proposals, then a horizontal one inside the
-/// chosen height. The size is constrained only by the parent; there is no
-/// Auto Layout constraint.
+/// A container that assigns its single child a fixed frame and optionally
+/// paints a background color behind it.
+final class Frame: View {
+  let children: [View]
+  let frame: CGSize
+  let background: NSColor?
+  init(width: CGFloat, height: CGFloat, background: NSColor? = nil, @ViewBuilder content: () -> [View]) {
+    self.frame = CGSize(width: width, height: height)
+    self.background = background
+    self.children = content()
+  }
+  func render(_ ctx: CGContext, in rect: CGRect) {
+    let r = CGRect(origin: rect.origin, size: frame)
+    if let bg = background {
+      ctx.saveGState()
+      ctx.setFillColor(bg.cgColor)
+      ctx.fill(r)
+      ctx.restoreGState()
+    }
+    children.forEach { $0.render(ctx, in: r) }
+  }
+  func intrinsicSize(that fits: CGSize) -> CGSize { return frame }
+  var alignmentGuide: CGFloat { return 0 }
+}
+
+/// Spacer is a stretcher: it reports the full proposed size as its intrinsic
+/// size and renders nothing. A parent that fills available space can use it
+/// as a flexible child.
+final class Spacer: View {
+  func render(_ ctx: CGContext, in rect: CGRect) { }
+  func intrinsicSize(that fits: CGSize) -> CGSize { return fits }
+  var alignmentGuide: CGFloat { return 0 }
+}
 
 /// Text is the leaf most UI code wants to draw: it knows its font and color.
 final class Text: View {
@@ -33,66 +65,31 @@ final class Text: View {
   }
 
   func render(_ ctx: CGContext, in rect: CGRect) {
-    let str = raw as NSString
-    let attr = [NSAttributedString.Key.font: font, NSAttributedString.Key.foregroundColor: color]
-    let drawRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
-    let rects = str.boundingRect(with: CGSize(width: rect.width, height: rect.height), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attr, context: nil)
     ctx.saveGState()
-    ctx.textMatrix = .identity
-    ctx.setShouldAntialias(true)
-    ctx.setFillColor(color.cgColor)
-    ctx.setFont(font)
-    ctx.draw(attributedString: NSAttributedString(string: str, attributes: attr),
-             in: CGRect(x: drawRect.minX, y: drawRect.minY + (drawRect.height - rects.height) / 2, width: drawRect.width, height: rects.height))
+    let textColor = color.cgColor
+    ctx.setFillColor(textColor)
+    let nsText = raw as NSString
+    let font = self.font
+    let attributes = [NSAttributedString.Key.font: font]
+    let textSize = nsText.size(withAttributes: attributes)
+    let drawX = rect.minX + max(0, (rect.width - textSize.width) / 2)
+    let drawY = rect.minY + max(0, (rect.height - textSize.height) / 2)
+    let drawPoint = NSPoint(x: drawX, y: drawY + textSize.height)
+    nsText.draw(at: drawPoint, withAttributes: attributes)
     ctx.restoreGState()
   }
 
   func intrinsicSize(that fits: CGSize) -> CGSize {
-    let suggested = CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100)
-    let rect = raw.boundingRect(with: suggested, options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil)
-    return CGSize(width: ceil(rect.width) + spacing, height: ceil(rect.height))
-  }
-}
-
-/// Vertical / horizontal stretcher that takes the space a parent offers.
-final class Spacer: View {
-  func render(_ ctx: CGContext, in rect: CGRect) { }
-  func intrinsicSize(that fits: CGSize) -> CGSize { return fits }
-}
-
-protocol VerticalAlignment { var alignmentGuide: CGFloat { get } }
-extension VerticalAlignment {
-  var alignmentGuide: CGFloat { 0 }
-}
-enum Center: VerticalAlignment {}
-
-var _previewColor: NSColor { NSColor(patternList: [NSColor.red, NSColor.blue, NSColor.green, NSColor.orange, NSColor.purple]).first ?? NSColor(red: 1, green: 1, blue: 1, alpha: 1) }
-
-/// A container with a fixed frame and a background color.
-final class Frame: View {
-  let children: [View]
-  let frame: CGSize
-
-  init(frame: CGSize, children: [View]) {
-    self.frame = frame
-    self.children = children
+    let nsText = raw as NSString
+    let font = self.font
+    let attributes = [NSAttributedString.Key.font: font]
+    let size = nsText.size(withAttributes: attributes)
+    let w = min(size.width, fits.width > 0 ? fits.width : size.width)
+    let h = min(size.height, fits.height > 0 ? fits.height : size.height)
+    let width = w > 0 ? w : size.width
+    let height = h > 0 ? h : size.height
+    return CGSize(width: width, height: height)
   }
 
-  func render(_ ctx: CGContext, in rect: CGRect) {
-    ctx.saveGState()
-    ctx.setFillColor(NSColor.gray.cgColor)
-    ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height))
-    for child in children {
-      let cRect = CGRect(origin: CGPoint(x: rect.minX + 12, y: rect.minY + 12), size: CGSize(width: rect.width - 24, height: rect.height - 24))
-      child.render(ctx, in: cRect)
-    }
-    ctx.restoreGState()
-  }
-
-  func intrinsicSize(that fits: CGSize) -> CGSize {
-    if frame.width > 0 || frame.height > 0 { return CGSize(width: frame.width > 0 ? frame.width : fits.width, height: frame.height > 0 ? frame.height : fits.height) }
-    var w = 0.0, h = 0.0
-    for child in children { let sz = child.sizeThatFits(fits); w = max(w, sz.width); h = max(h, sz.height) }
-    return CGSize(width: w, height: h)
-  }
+  var alignmentGuide: CGFloat { return alignment.alignmentGuide }
 }
