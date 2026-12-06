@@ -1,0 +1,71 @@
+name: SwiftUI2 demo
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'swiftui2/**'
+      - '.github/workflows/swiftui2.yml'
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  demo:
+    name: SwiftUI2 demo builds and snapshots
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the demo
+        run: |
+          cd swiftui2
+          swift build -c release --disable-sandbox
+
+      - name: Snapshot the demo
+        run: |
+          cd swiftui2
+          swift run -c release SwiftUI2Demo --snapshot demo.png --size 400x300
+
+      - name: Check the snapshot is a real PNG of the right size
+        run: |
+          cd swiftui2
+          python3 - <<'PY'
+          import os, struct, sys
+          png = "demo.png"
+          assert os.path.exists(png), png + " missing"
+          data = open(png, "rb").read()
+          assert data[:8] == b'\x89PNG\r\n\x1a\n', "not a PNG"
+          # IHDR at offset 8, width at 16, height at 20
+          w = struct.unpack(">I", data[16:20])[0]
+          h = struct.unpack(">I", data[20:24])[0]
+          assert (w, h) == (400, 300), (w, h)
+          # Is the image all-transparent? Read the IDAT and check that we
+          # really drew something. A purely transparent PNG has only the
+          # background chunk; we verify the image is not all-zero alpha in
+          # the first row.
+          from PIL import Image
+          img = Image.open(png).convert("RGBA")
+          px = img.load()
+          # sample a grid; if every sampled pixel is transparent, fail
+          trans = 0
+          for y in range(0, h, 20):
+            for x in range(0, w, 20):
+              r, g, b, a = px[x, y]
+              if a > 0:
+                trans += 1
+          assert trans > 0, "snapshot is fully transparent: nothing was drawn"
+          print(f"snapshot ok: {w}x{h}, {trans} non-transparent pixels sampled")
+          PY
+
+      - name: Verify the executable targets macOS 10.13 and does not use the system Swift
+        run: |
+          cd swiftui2
+          EXE=$(swift build -c release --show-bin-path)/SwiftUI2Demo
+          echo "--- minos ---"
+          MIN=$(otool -l "$EXE" 2>/dev/null | awk '/LC_VERSION_MIN_IPHONEOS/{getline; print}' | awk '{print $2}')
+          echo "minos: $MIN"
+          [ "$MIN" = "10.13" ] || { echo "minos is not 10.13 (got $MIN)"; exit 1; }
+          echo "--- load commands ---"
+          otool -L "$EXE" | grep -E '/usr/lib/swift' && { echo "executable still links the system Swift slice"; exit 1; } || true
+          echo "ok: no /usr/lib/swift dependency"
