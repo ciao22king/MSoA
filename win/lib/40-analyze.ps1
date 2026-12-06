@@ -468,6 +468,13 @@ function Write-MsoaAnalysis {
         Write-MsoaLine ('    - {0}' -f $item.Name)
       }
     }
+    # The same sentence macOS prints for a framework the shim covers: the gate
+    # is open (the app can be made to start), but there is no implementation, so
+    # every import answers with a zero.
+    Write-MsoaLine ''
+    foreach ($item in $missing) {
+      Write-MsoaLine ('  Gate open, API absent: {0} — no implementation, every import returns zero.' -f $item.Name)
+    }
   }
 
   if ($an.Advisory.Count -gt 0) {
