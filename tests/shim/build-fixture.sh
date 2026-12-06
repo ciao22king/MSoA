@@ -47,6 +47,7 @@ Boolean UTTypeIsDynamic(CFStringRef a) { (void)a; return 0; }
 CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef c, CFStringRef t, CFStringRef f) {
   (void)c; (void)t; (void)f; return 0;
 }
+CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef u) { (void)u; return 0; }
 CFStringRef UTTypeCopyPreferredTagWithClass(CFStringRef u, CFStringRef c) {
   (void)u; (void)c; return 0;
 }
@@ -104,6 +105,7 @@ extern Boolean UTTypeIsDynamic(CFStringRef);
 extern CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef, CFStringRef, CFStringRef);
 extern CFStringRef UTTypeCopyPreferredTagWithClass(CFStringRef, CFStringRef);
 extern CFDictionaryRef UTTypeCopyDeclaration(CFStringRef);
+extern CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef);
 extern void msoa_fixture_charts(void);
 
 /* UserNotifications, macOS 10.14: linked, so on 10.13 the app does not launch
