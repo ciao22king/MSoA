@@ -77,7 +77,9 @@ msoa_shim_source_files() {
   for name in $1; do
     files=$(awk -F'\t' -v want="$name" '$1 == "@source" && $2 == want { print $3 }' "$reg")
     [ -n "$files" ] || continue
-    out="$out $(printf '%s' "$files" | tr ',' ' ')"
+    for files in $(printf '%s' "$files" | tr ',' ' '); do
+      out="$out $(msoa_shim_compat_dir)/$files"
+    done
   done
   printf '%s' "$out"
 }
@@ -663,6 +665,11 @@ EOF
     ' "$MSOAg_SHIM_PLAN_DIR/implemented" | sort -u)
     compat_files=$(msoa_shim_source_files "$libsrc")
     compat_flags=$(msoa_shim_source_flags "$libsrc")
+    lib_rebuilt=$(awk -F'\t' -v names="$libnames" '
+      BEGIN { n = split(names, want, " ") }
+      { for (i = 1; i <= n; i++) { if ($1 == want[i]) { c++; break } } }
+      END { print c + 0 }
+    ' "$MSOAg_SHIM_PLAN_DIR/implemented")
 
     msoa_shim_write_c "$src" "$lib" "$stubs_file" "$zeroed_file" || {
       msoa_warn "could not write the stub source for $name"
@@ -701,7 +708,7 @@ EOF
       fi
     fi
     MSOAg_SHIM_BUILT=$((MSOAg_SHIM_BUILT + 1))
-    msoa_ok "built $shimname ($sym_count NULL stub(s), $rebuilt implemented, $zeroed_count zeroed)"
+    msoa_ok "built $shimname ($sym_count NULL stub(s), $lib_rebuilt implemented, $zeroed_count zeroed)"
 
     while IFS= read -r macho; do
       [ -n "$macho" ] || continue
