@@ -1,16 +1,21 @@
 #!/bin/bash
-# Build the compat-layer fixture: an app that links two system frameworks this
-# Mac does not have, and uses the UTType API from one of them.
+# Build the compat-layer fixture: an app that links three system frameworks this
+# Mac does not have, and uses two APIs the compat layer rebuilds.
 #
 #   tests/shim/build-fixture.sh <out.app>
 #
-# The two libraries are real dylibs at build time, with install names under
-# /System/Library/PrivateFrameworks and /System/Library/Frameworks pointing at
-# paths that exist on no macOS. That is what a gated app looks like to dyld: the
-# link succeeds, the launch does not.
+# The libraries are real dylibs at build time, with install names under
+# /System/Library/PrivateFrameworks pointing at paths that exist on no macOS.
+# That is what a gated app looks like to dyld: the link succeeds, the launch does
+# not, and the shim has something to stand in for.
 #
 # Charts is there to exercise the other half of the story — a framework MSoA has
 # no implementation for, which stays a NULL stub and must be reported as such.
+#
+# What the app prints is the contract:
+#   png=public.png conforms=1 declared=1 preferred=public.jpeg tag=image/png
+#   dynamic=yes declaration=yes        — the UTType C API, rebuilt
+#   sck: called=1 displays=0 windows=0 — the ScreenCaptureKit class, rebuilt
 set -euo pipefail
 
 out="${1:?usage: build-fixture.sh <out.app>}"
@@ -18,7 +23,8 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-fixture.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 
 uti_install=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers
-charts_install=/System/Library/Frameworks/Charts.framework/Versions/A/Charts
+charts_install=/System/Library/PrivateFrameworks/Charts.framework/Versions/A/Charts
+sck_install=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit
 
 # The stand-ins only have to satisfy the linker; the shim replaces them.
 cat >"$work/uti.c" <<'SRC'
@@ -46,8 +52,19 @@ void msoa_fixture_charts(void) {}
 SRC
 clang -dynamiclib -install_name "$charts_install" "$work/charts.c" -o "$work/libCharts.dylib"
 
-cat >"$work/main.c" <<'SRC'
-#include <CoreFoundation/CoreFoundation.h>
+cat >"$work/sck.m" <<'SRC'
+#import <Foundation/Foundation.h>
+@interface SCShareableContent : NSObject
+@end
+@implementation SCShareableContent
+@end
+SRC
+clang -dynamiclib -install_name "$sck_install" -framework Foundation \
+  "$work/sck.m" -o "$work/libSCK.dylib"
+
+cat >"$work/main.m" <<'SRC'
+#import <Foundation/Foundation.h>
+
 #include <stdio.h>
 #include <string.h>
 
@@ -60,6 +77,13 @@ extern CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef, CFStringRe
 extern CFStringRef UTTypeCopyPreferredTagWithClass(CFStringRef, CFStringRef);
 extern CFDictionaryRef UTTypeCopyDeclaration(CFStringRef);
 extern void msoa_fixture_charts(void);
+
+@interface SCShareableContent : NSObject
+@property (nonatomic, readonly) NSArray *displays;
+@property (nonatomic, readonly) NSArray *windows;
++ (void)getShareableContentWithCompletionHandler:
+    (void (^)(SCShareableContent *content, NSError *error))handler;
+@end
 
 static void show(const char *label, CFStringRef value) {
   char buffer[256];
@@ -77,8 +101,13 @@ static void show(const char *label, CFStringRef value) {
 int main(void) {
   CFStringRef value;
   CFDictionaryRef declaration;
+  __block int called = 0;
+  __block NSUInteger displays = 99;
+  __block NSUInteger windows = 99;
+  __block int error_set = 0;
 
   printf("fixture: started\n");
+
   show("png", UTTypePNG);
   printf("conforms=%d\n", UTTypeConformsTo(UTTypePNG, UTTypeImage) ? 1 : 0);
   printf("declared=%d\n", UTTypeIsDeclared(UTTypePNG) ? 1 : 0);
@@ -109,6 +138,20 @@ int main(void) {
     CFRelease(declaration);
   }
 
+  /* The documented query must call back, synchronously, with content whose
+   * lists are empty — anything else here used to be a crash. */
+  [SCShareableContent getShareableContentWithCompletionHandler:
+      ^(SCShareableContent *content, NSError *error) {
+        called = 1;
+        error_set = error != nil;
+        if (content != nil) {
+          displays = [[content displays] count];
+          windows = [[content windows] count];
+        }
+      }];
+  printf("sck: called=%d displays=%lu windows=%lu error=%d\n", called,
+         (unsigned long)displays, (unsigned long)windows, error_set);
+
   msoa_fixture_charts();
   printf("fixture: finished\n");
   return 0;
@@ -117,8 +160,8 @@ SRC
 
 rm -rf "$out"
 mkdir -p "$out/Contents/MacOS"
-clang -mmacosx-version-min=11.0 "$work/main.c" \
-  -L"$work" -lUTI -lCharts \
+clang -mmacosx-version-min=11.0 -fblocks "$work/main.m" \
+  -L"$work" -lUTI -lCharts -lSCK -framework Foundation -framework CoreFoundation \
   -o "$out/Contents/MacOS/UTTypeProbe"
 
 cat >"$out/Contents/Info.plist" <<'PLIST'

@@ -424,7 +424,7 @@ msoa_shim_apply() {
   local lib name shimname fw src macho n=0 total_libs=0 sym_count=0 rebuilt=0
   local arch minver stubs_file zeroed_file all_symbols_file fallback_list
   local zeroed_symbols_file implemented_file zeroed_count
-  local compat_files compat_flags trace_flag build_ok
+  local compat_files compat_flags trace_flag objc_flag build_ok
 
   MSOAg_SHIM_BUILT=0
   MSOAg_SHIM_PATCHED=0
@@ -454,6 +454,13 @@ msoa_shim_apply() {
   compat_flags="$MSOAg_SHIM_COMPAT_FLAGS"
   trace_flag=""
   [ "$MSOAg_SHIM_TRACE" = "1" ] && trace_flag="-DMSOAG_SHIM_TRACE=1"
+  # Blocks and message sends need the Objective-C front end; clang picks it by
+  # file extension, and -fblocks is what every modern macOS has in libSystem.
+  objc_flag=""
+  # shellcheck disable=SC2086
+  if printf '%s\n' $compat_files | grep -q '\.m$'; then
+    objc_flag="-fblocks"
+  fi
 
   total_libs=$(printf '%s' "$MSOAg_SHIM_LIBS" | grep -c .)
   sym_count=$(printf '%s' "$MSOAg_SHIM_STUBS" | grep -c .)
@@ -517,7 +524,7 @@ EOF
     # shellcheck disable=SC2086
     if clang -w -dynamiclib -arch "$arch" -mmacosx-version-min="$minver" \
       -Wl,-install_name,"@rpath/$shimname" -o "$fw/$shimname" \
-      -I"$(msoa_shim_compat_dir)" $trace_flag \
+      -I"$(msoa_shim_compat_dir)" $trace_flag $objc_flag \
       "$src" $compat_files $compat_flags -lobjc 2>"$src.log"; then
       build_ok=1
     fi

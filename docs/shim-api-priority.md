@@ -97,11 +97,12 @@ What is out of reach, and why:
   instead of degrading. Rebuilding these would need the Swift ABI, the framework
   module interfaces, and a Swift toolchain in the shim — out of scope for a
   C-only, 10.13-compatible layer. They stay NULL stubs.
-- **Objective-C classes with behaviour.** `_OBJC_CLASS_$_SCShareableContent` is
-  already answered with an empty root class: the symbol is a class object, which
-  is the typed answer, and `+alloc`/`init` come from the runtime every Mac has.
-  What cannot be rebuilt is the class's *methods* — Apple's implementations of
-  screen capture, not a data table.
+- **Objective-C classes with behaviour.** A class symbol is a class object, so
+  the generic stub already answers it with an empty root class — the right
+  symbol, the wrong object: the first message is an unrecognized selector. What
+  can be rebuilt is the *documented query surface* of a class whose answer is
+  data (ScreenCaptureKit's three content queries). What cannot be rebuilt is the
+  behaviour inside it — Apple's capture pipeline, not a data table.
 - **Anything where the answer is a live object graph.** `UTTypeCopyDeclaration`
   is a dictionary built from a type table, which is data. A function that returns
   a capture session is not.
@@ -178,6 +179,40 @@ Degradation, concretely: nothing in this API can abort. An app that asks about
 a type outside the table gets the same answers it would get for a type nobody
 declared, which is a state every document-based app already handles.
 
+## ScreenCaptureKit: the class that could be answered
+
+One symbol, `_OBJC_CLASS_$_SCShareableContent`, in one of the eight surveyed
+apps. A class symbol is a class object, and the generator already answered it:
+the stand-in dylib exports an empty root class, which is a typed answer and the
+wrong object. The app's first message — `+getShareableContentWithCompletionHandler:`
+— is an unrecognized selector, which is a crash, not a degradation. That is the
+one outcome this layer exists to prevent, so the type moved from `stub` to a
+compat source.
+
+[`lib/msoa/shim/screencapturekit.m`](../lib/msoa/shim/screencapturekit.m) is
+the whole of it: the class with its three documented queries, each calling its
+completion handler synchronously with a content object whose `displays`,
+`windows` and `applications` are empty arrays and whose error is `nil`.
+"Nothing to share" is a state every screen-sharing picker already draws.
+
+| Symbol | Kind | What MSoA answers | Degrades to |
+| --- | --- | --- | --- |
+| `SCShareableContent` | `objc-class` | the class, with the three queries | an empty content set |
+| `+getShareableContentWithCompletionHandler:` | method | handler called once, `(empty, nil)` | — |
+| `+getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:` | method | handler called once, `(empty, nil)` | — |
+| `+getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:belowWindowWithWindowID:completionHandler:` | method | handler called once, `(empty, nil)` | — |
+| `SCDisplay`, `SCWindow`, `SCRunningApplication`, `SCStream` | not listed | generic stub | a typed NULL; the queries never produce one |
+
+Deliberately not rebuilt: capture. `SCStream` is left to the generic stub — a
+stream that produces no frame is worse than a NULL the app already checks.
+
+### The tests
+
+| Where | What it proves |
+| --- | --- |
+| [`tests/shim/build-fixture.sh`](../tests/shim/build-fixture.sh) | a gated app that links a fake ScreenCaptureKit and sends the class one documented query |
+| [`tests/shim-api.sh`](../tests/shim-api.sh) | the class is not emitted as a root class, the compat source is compiled with `-fblocks`, and the macOS launch prints `sck: called=1 displays=0 windows=0 error=0` |
+
 ## What still returns NULL, and why
 
 | Framework | Symbols | Why it stays a NULL stub |
@@ -187,7 +222,7 @@ declared, which is a state every document-based app already handles.
 | AppIntents | 274 | Swift ABI, and the API is a declaration surface consumed by the system, not callable behaviour. |
 | SwiftData | 59 | Swift ABI, plus it needs a persistent store. |
 | CryptoKit | 21 | Swift ABI. (The C `CommonCrypto` it wraps is a different API, still present.) |
-| ScreenCaptureKit | 1 | The one symbol is a class object and is already answered with an empty root class; the methods are Apple's capture pipeline. |
+| ScreenCaptureKit | 1 | Rebuilt (see above). The class and its three content queries are MSoA's; the capture pipeline behind them is not. |
 | anything else | — | No implementation in the registry. `msoa scan` says so before the launch. |
 
 A framework MSoA has nothing for is not silent:

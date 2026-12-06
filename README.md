@@ -344,12 +344,15 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 
 ### P0 — blocking / high impact
 
-- [ ] **Real API shim generation.** In progress. `msoa shim` no longer stubs
-every symbol blindly: it rebuilds the APIs that can be rebuilt from public
-  documentation, with a central registry
+- [x] **Real API shim generation.** `msoa shim` no longer stubs every symbol
+  blindly: it rebuilds the APIs that can be rebuilt from public documentation,
+  with a central registry
   ([`lib/msoa/shim/registry.tsv`](lib/msoa/shim/registry.tsv)) and typed data
   symbols. Shipped: the UniformTypeIdentifiers C API (10 functions, 57 `UTType*`
-  constants), for the 2 apps that trip over it. The rest of the catalogue is
+  constants), for the 2 apps that trip over it, and ScreenCaptureKit's
+  `SCShareableContent` (1 class, 3 documented queries answering with an empty
+  content set), so the surveyed app degrades instead of dying on an
+  unrecognized selector. The rest of the catalogue is
   ranked from real undefined symbols in 8 open-source apps and carded in
   [`docs/shim-api-priority.md`](docs/shim-api-priority.md); Swift-only
   frameworks (SwiftUI, Combine, AppIntents, SwiftData, CryptoKit) stay NULL stubs

@@ -20,6 +20,7 @@
 #
 # Columns are TAB-separated. Adding an API is adding a source file and lines
 # here; nothing in the shim changes.
+@source	screencapturekit	screencapturekit.m	Foundation
 @source	uttype	uttype.c,uttype_logic.c	CoreFoundation
 
 # ---- UniformTypeIdentifiers: the old UTType C API (macOS 10.3 and later) ----
@@ -105,6 +106,20 @@ UniformTypeIdentifiers	UTTypePropertyList	uttype	data	CFStringRef
 UniformTypeIdentifiers	UTTypeWebArchive	uttype	data	CFStringRef
 UniformTypeIdentifiers	UTTypeFont	uttype	data	CFStringRef
 UniformTypeIdentifiers	UTTypeDatabase	uttype	data	CFStringRef
+
+# ---- ScreenCaptureKit: the shareable-content query (macOS 12.3 and later) ----
+#
+# The symbol is the class object itself, so the c-name is the Mach-O symbol
+# without its leading underscore. The compat source defines the class, which
+# emits the same symbol, and the generator then leaves it out of the stub — one
+# definition, no "implemented in both" warning. Without this the app gets an
+# empty root class whose first message is an unrecognized selector.
+#
+# Not listed: SCDisplay, SCWindow, SCRunningApplication, SCStream. The empty
+# arrays never produce one, and a capture stream cannot be rebuilt from
+# documentation.
+
+ScreenCaptureKit	OBJC_CLASS_$_SCShareableContent	screencapturekit	objc-class	Class	documented queries answer with an empty content set
 
 # Anything else the app asks for under this prefix is still a pointer constant:
 # zero rather than a code address, which is the one shape that never lies about

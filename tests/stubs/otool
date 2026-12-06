@@ -23,8 +23,12 @@ EOF
     if [ "${MSOA_TEST_DEPS:-1}" = "1" ]; then
       printf '\t@rpath/Sparkle.framework/Versions/A/Sparkle (compatibility version 1.0.0, current version 2.0.0)\n'
     fi
+    # One or more missing libraries, separated by spaces, so a test can put the
+    # app in front of several gaps at once.
     if [ -n "${MSOA_TEST_MISSING_LIB:-}" ]; then
-      printf '\t%s (compatibility version 1.0.0, current version 1.0.0)\n' "$MSOA_TEST_MISSING_LIB"
+      for lib in $MSOA_TEST_MISSING_LIB; do
+        printf '\t%s (compatibility version 1.0.0, current version 1.0.0)\n' "$lib"
+      done
     fi
     exit 0
     ;;

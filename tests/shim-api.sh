@@ -67,7 +67,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     -I"$root/lib/msoa/shim" -mmacosx-version-min=10.13 \
     -install_name "@rpath/libmsoa-uttype-test.dylib" \
     "$root/lib/msoa/shim/uttype.c" "$root/lib/msoa/shim/uttype_logic.c" \
-    -framework CoreFoundation -o "$work/libmsoa-uttype.dylib" 2>"$work/cf-build.log"; then
+    -framework CoreFoundation -o "$work/libmsoa-uttype-test.dylib" 2>"$work/cf-build.log"; then
     check 1 "the CoreFoundation face compiles against the 10.13 deployment target"
     if clang -mmacosx-version-min=10.13 \
       "$root/tests/shim/uttype_cf_test.c" -L"$work" -lmsoa-uttype \
@@ -76,7 +76,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
       check 1 "the CoreFoundation face holds: $(cat "$work/cf.out")"
     else
       check 0 "the CoreFoundation face holds"
-      sed -n '1,10p' "$work/cf.out" "$work/cf-link.log" 2>/dev/null >&2
+      { sed -n '1,20p' "$work/cf.out" 2>/dev/null; sed -n '1,20p' "$work/cf-link.log" 2>/dev/null; } >&2
     fi
   else
     check 0 "the CoreFoundation face compiles: $(head -n 2 "$work/cf-build.log" | tr '\n' ' ')"
@@ -95,8 +95,10 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     out=$("$MSOA" scan "$fixture" 2>&1)
     contains "$out" "Gate open, API rebuilt: UniformTypeIdentifiers" && api1=1 || api1=0
     contains "$out" "Gate open, API absent: Charts" && api2=1 || api2=0
+    contains "$out" "Gate open, API rebuilt: ScreenCaptureKit" && api3=1 || api3=0
     check "$api1" "scan says the UTType API is rebuilt, before the launch"
     check "$api2" "scan says Charts has no implementation"
+    check "$api3" "scan says the ScreenCaptureKit class is rebuilt"
 
     out=$("$MSOA" shim "$fixture" 2>&1)
     rc=$?
@@ -119,6 +121,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     contains "$run" "tag=image/png" && r5=1 || r5=0
     contains "$run" "dynamic=yes" && r6=1 || r6=0
     contains "$run" "declaration=yes" && r7=1 || r7=0
+    contains "$run" "sck: called=1 displays=0 windows=0 error=0" && r9=1 || r9=0
     contains "$run" "fixture: finished" && r8=1 || r8=0
     check "$r1" "the app reads UTTypePNG as a CFString, not a code address"
     check "$r2" "UTTypeConformsTo answers through the rebuilt API"
@@ -127,6 +130,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$r5" "a type prefers its MIME tag at run time"
     check "$r6" "an unknown tag becomes a dynamic identifier at run time"
     check "$r7" "a declaration comes back as a CFDictionary at run time"
+    check "$r9" "the ScreenCaptureKit query calls back with an empty content set"
     check "$r8" "the app reached the end: nothing aborted"
   else
     check 0 "the gated fixture app builds: $(head -n 2 "$work/fixture.log" | tr '\n' ' ')"
@@ -170,11 +174,13 @@ _main
 _UTTypePNG
 _UTTypeConformsTo
 _UTTypeNoSuchType
+_OBJC_CLASS_$_SCShareableContent
 _SCStreamCreate
 EOF
 printf '_main\n' >"$stubapp/Contents/MacOS/StubApp.msoa-def"
 
 missing_uti=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers
+missing_sck=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit
 export PATH="$root/tests/stubs:$PATH"
 export MSOA_ALLOW_UNSUPPORTED=1
 export MSOA_OS_VERSION=10.15.7
@@ -185,7 +191,7 @@ export MSOA_TEST_LOG="$work/toolcalls.log"
 : >"$MSOA_TEST_LOG"
 chmod +x "$root"/tests/stubs/* 2>/dev/null || true
 
-out=$(MSOA_TEST_MISSING_LIB="$missing_uti" "$MSOA" shim "$stubapp" \
+out=$(MSOA_TEST_MISSING_LIB="$missing_uti $missing_sck" "$MSOA" shim "$stubapp" \
   --emit-source "$work/src" 2>&1)
 rc=$?
 [ "$rc" -eq 0 ] && g1=1 || g1=0
@@ -200,6 +206,12 @@ grep -q 'msoa_data_[0-9]* __asm__("_UTTypeNoSuchType")' "$stub_c" 2>/dev/null &&
 check "$g4" "an unknown constant becomes zeroed data, not a function"
 grep -q 'void \*msoa_stub_[0-9]*(void) __asm__("_SCStreamCreate")' "$stub_c" 2>/dev/null && g5=1 || g5=0
 check "$g5" "a symbol with no implementation stays a NULL stub"
+stub_objc="$work/src/libmsoa-shim-ScreenCaptureKit.dylib.c"
+[ -f "$stub_objc" ] || stub_objc="$stub_c"
+grep -q '@implementation SCShareableContent' "$stub_objc" 2>/dev/null && g10=0 || g10=1
+check "$g10" "a rebuilt class is not emitted as an empty root class"
+grep -q -- '-framework Foundation' "$MSOA_TEST_LOG" && g11=1 || g11=0
+check "$g11" "an Objective-C compat source links Foundation"
 grep -q 'uttype.c' "$MSOA_TEST_LOG" && g6=1 || g6=0
 check "$g6" "the compat source goes into the clang invocation"
 grep -q -- '-framework CoreFoundation' "$MSOA_TEST_LOG" && g7=1 || g7=0
@@ -211,9 +223,12 @@ plan = json.load(open(sys.argv[1]))
 assert plan["schema"] == 1, plan
 assert plan["fallback"] is False, plan
 lib = plan["libraries"][0]
-assert lib["compat"] == "uttype", lib
+compat = lib["compat"] or ""
+assert "uttype" in compat, lib
+assert "screencapturekit" in compat, lib
 assert "_UTTypePNG" in lib["implemented"], lib
 assert "_UTTypeConformsTo" in lib["implemented"], lib
+assert "_OBJC_CLASS_$_SCShareableContent" in lib["implemented"], lib
 assert "_UTTypeNoSuchType" in lib["stubbed"], lib
 assert "_SCStreamCreate" in lib["stubbed"], lib
 assert "_UTTypeNoSuchType" not in lib["implemented"], lib

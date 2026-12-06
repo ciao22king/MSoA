@@ -678,10 +678,20 @@ What is rebuilt today, on every macOS back to 10.13:
 | Framework | Rebuilt | Notes |
 | --- | --- | --- |
 | UniformTypeIdentifiers | the UTType C API: 10 functions, 57 `UTType*` constants | macOS 11 introduced the framework; the API itself is the old LaunchServices one |
+| ScreenCaptureKit | the three `SCShareableContent` content queries: 1 class, 3 methods | macOS 12.3 introduced the framework; the queries answer with an empty content set |
 
 That matters for the common case: an app that checks "is this file an image"
 against `UTTypePNG` used to compare NULL and silently answer "no". It now gets
 `public.png`, and `UTTypeConformsTo(UTTypePNG, UTTypeImage)` answers true.
+
+ScreenCaptureKit is the other shape a rebuild takes. The surveyed app loads one
+symbol, the `SCShareableContent` class object, and the generic stub answers
+that with an empty class — which is the right *symbol* and the wrong *object*:
+the first documented call dies with `unrecognized selector sent to class`.
+The compat source gives the class its documented surface instead: the three
+queries call their handler, synchronously, with a content object whose
+displays, windows and applications are empty and whose error is nil. A
+screen-sharing picker draws an empty list, which is a state it already handles.
 
 Two things the layer is careful about:
 
