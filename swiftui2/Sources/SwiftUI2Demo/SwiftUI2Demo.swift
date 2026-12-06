@@ -2,8 +2,6 @@
 import AppKit
 import CoreGraphics
 import SwiftUI2
-import SwiftUI2DemoKit
-import SwiftUI2
 
 /// A standalone demo executable whose only job is to produce a PNG from
 /// a SwiftUI object tree. It is layed out as a single NSView host.
@@ -21,7 +19,7 @@ final class SnapshotDemoApp {
       Button("tap me") {
         state.increment()
       }
-      Text(String("\(state.count) taps")).font(NSFont.systemFont(ofSize: 24))
+      Text(String(state.count)).font(NSFont.systemFont(ofSize: 24))
       ForEach([0, 1, 2]) { i in
         Text("row \(i)").frame(width: 120, height: 40)
       }
@@ -45,14 +43,6 @@ final class SnapshotDemoApp {
     if let tiff = nsImage.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
       bitmap.save(to: URL(fileURLWithPath: path), as: .png, completionHandler: nil)
     }
-  }
-}
-
-@resultBuilder
-@resultBuilder
-struct ViewBuilderDemo {
-  static func buildBlock(_ views: View...) -> [View] {
-    views
   }
 }
 

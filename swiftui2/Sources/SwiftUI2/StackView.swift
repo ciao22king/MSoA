@@ -20,7 +20,7 @@ protocol VStackPrimitive {
 protocol VerticalAlignment { var alignmentGuide: CGFloat { get } }
 extension VerticalAlignment {
   var alignmentGuide: CGFloat { 0 }
-  static let center: VerticalAlignment = Center()
+  static func center() -> VerticalAlignment { Center() }
 }
 struct Center: VerticalAlignment {
   var alignmentGuide: CGFloat { 0 }
@@ -30,6 +30,7 @@ struct Center: VerticalAlignment {
 protocol HorizontalAlignment { var alignmentGuide: CGFloat { get } }
 extension HorizontalAlignment {
   var alignmentGuide: CGFloat { 0 }
+  static func center() -> HorizontalAlignment { HCenter() }
 }
 struct HCenter: HorizontalAlignment {
   var alignmentGuide: CGFloat { 0 }
@@ -40,7 +41,6 @@ struct HCenter: HorizontalAlignment {
 struct VStackRender {
   let spacing: CGFloat
   init(spacing: CGFloat) { self.spacing = spacing }
-  static let shared = VStackRender(spacing: 8)
   func render(_ ctx: CGContext, in rect: CGRect, children: [View], alignmentGuide: CGFloat) {
     ctx.saveGState()
     let size = rect.size
@@ -70,10 +70,6 @@ struct VStackRender {
 struct HStackRender {
   let spacing: CGFloat
   init(spacing: CGFloat) { self.spacing = spacing }
-  static let shared: HStackRender = {
-    var s = HStackRender(spacing: 8)
-    return s
-  }()
   func render(_ ctx: CGContext, in rect: CGRect, children: [View], alignmentGuide: CGFloat) {
     ctx.saveGState()
     let size = rect.size
@@ -105,16 +101,16 @@ struct VStack: View {
   let spacing: CGFloat
   let alignment: VerticalAlignment
   let children: [View]
-  init(spacing: CGFloat = 8, alignment: VerticalAlignment = .center, @ViewBuilder content: () -> [View]) {
+  init(spacing: CGFloat = 8, alignment: VerticalAlignment = Center(), @ViewBuilder content: () -> [View]) {
     self.spacing = spacing
     self.alignment = alignment
     self.children = content()
   }
   func render(_ ctx: CGContext, in rect: CGRect) {
-    VStackRender.shared.render(ctx, in: rect, children: children, alignmentGuide: alignment.alignmentGuide)
+    VStackRender(spacing: self.spacing).render(ctx, in: rect, children: children, alignmentGuide: alignment.alignmentGuide)
   }
   func intrinsicSize(that fits: CGSize) -> CGSize {
-    let size = VStackRender.shared.sizeThatFits(fits, children: children)
+    let size = VStackRender(spacing: self.spacing).sizeThatFits(fits, children: children)
     return size
   }
   var alignmentGuide: CGFloat { alignment.alignmentGuide }
@@ -126,16 +122,16 @@ struct HStack: View {
   let spacing: CGFloat
   let alignment: HorizontalAlignment
   let children: [View]
-  init(spacing: CGFloat = 8, alignment: HorizontalAlignment = .center, @ViewBuilder content: () -> [View]) {
+  init(spacing: CGFloat = 8, alignment: HorizontalAlignment = HCenter(), @ViewBuilder content: () -> [View]) {
     self.spacing = spacing
     self.alignment = alignment
     self.children = content()
   }
   func render(_ ctx: CGContext, in rect: CGRect) {
-    HStackRender.shared.render(ctx, in: rect, children: children, alignmentGuide: alignment.alignmentGuide)
+    HStackRender(spacing: self.spacing).render(ctx, in: rect, children: children, alignmentGuide: alignment.alignmentGuide)
   }
   func intrinsicSize(that fits: CGSize) -> CGSize {
-    let size = HStackRender.shared.sizeThatFits(fits, children: children)
+    let size = HStackRender(spacing: self.spacing).sizeThatFits(fits, children: children)
     return size
   }
   var alignmentGuide: CGFloat { alignment.alignmentGuide }

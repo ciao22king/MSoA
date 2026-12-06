@@ -110,5 +110,6 @@ struct AnyView: View {
     if let m = modifier { return m.sizeThatFits(fits, child: emitter ?? AnyView.empty) }
     return emitter?.intrinsicSize(that: fits) ?? .zero
   }
+  var alignmentGuide: CGFloat { return 0 }
   static let empty: View = Text("")
 }

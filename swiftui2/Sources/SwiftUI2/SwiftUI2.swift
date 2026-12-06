@@ -57,7 +57,7 @@ final class Text: View {
   let raw: String
   var font: NSFont = NSFont.systemFont(ofSize: 14)
   var color: NSColor = NSColor.labelColor
-  var alignment: VerticalAlignment = .center
+  var alignment: VerticalAlignment = Center()
   var spacing: CGFloat = 4
 
   init(_ text: String) {
