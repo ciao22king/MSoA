@@ -673,7 +673,22 @@ SIGN
   MSOAg_SIGN_FAILS="$fails"
   export MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
 
-  msoa_macho_list "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- >"$tmpd/items"
+  # The bundle's main executable is signed by signing the bundle, and signing it
+  # on its own is what Apple's inside-out rule forbids: codesign inspects the
+  # enclosing bundle for nested code and refuses with "In subcomponent: …" while
+  # the bundle is still unsigned. So it leaves this list here and the bundle's
+  # own signature covers it.
+  main_exec=""
+  if [ -f "$app/Contents/Info.plist" ]; then
+    main_exec=$(msoa_plist_get "$app/Contents/Info.plist" CFBundleExecutable 2>/dev/null || true)
+  fi
+  msoa_macho_list "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- \
+    >"$tmpd/items-all"
+  if [ -n "$main_exec" ]; then
+    grep -v -x -e "$app/Contents/MacOS/$main_exec" "$tmpd/items-all" >"$tmpd/items" || :
+  else
+    cp "$tmpd/items-all" "$tmpd/items"
+  fi
   if [ -s "$tmpd/items" ]; then
     if [ "$jobs" -gt 1 ] && msoa_have xargs; then
       tr '\n' '\0' <"$tmpd/items" | xargs -0 -n 1 -P "$jobs" sh "$tmpd/sign" || true

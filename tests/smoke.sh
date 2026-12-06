@@ -199,8 +199,11 @@ check "$t8" "the Mach-O minos was lowered to 10.15.7 (got: ${patched:-none})"
 contains "$out" "unresolved" || contains "$out" "still missing" && t4=1 || t4=0
 check "$t4" "translate reports the unresolved Sparkle dependency"
 
-grep -q 'codesign --force --sign - .*MyApp.app/Contents/MacOS/MyApp' "$MSOA_TEST_LOG" && t5=1 || t5=0
-check "$t5" "the translated bundle's payloads are re-signed ad-hoc"
+# Inside-out signing signs nested code, then the bundle; the bundle's own
+# signature covers its main executable, and signing that one on its own makes
+# codesign inspect the still-unsigned bundle around it ("In subcomponent: …").
+grep -q 'codesign --force --sign - .*MyApp.app/Contents/MacOS/MyApp$' "$MSOA_TEST_LOG" && t5=0 || t5=1
+check "$t5" "the main executable is not signed on its own, only through its bundle"
 grep -q 'codesign --force --sign - .*MyApp.app$' "$MSOA_TEST_LOG" && t5b=1 || t5b=0
 check "$t5b" "and the bundle itself is signed last"
 grep -q 'codesign --force --deep' "$MSOA_TEST_LOG" && t5c=0 || t5c=1
