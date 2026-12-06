@@ -107,11 +107,11 @@ struct AnyView: View {
   }
   init(modifier: Modifier) { self.modifier = modifier; self.emitter = nil }
   func render(_ ctx: CGContext, in rect: CGRect) {
-    if let m = modifier { m.render(ctx, in: rect, child: emitter ?? .empty) }
+    if let m = modifier { m.render(ctx, in: rect, child: emitter ?? AnyView.empty) }
     else { emitter?.render(ctx, in: rect) }
   }
   func intrinsicSize(that fits: CGSize) -> CGSize {
-    if let m = modifier { return m.sizeThatFits(fits, child: emitter ?? .empty) }
+    if let m = modifier { return m.sizeThatFits(fits, child: emitter ?? AnyView.empty) }
     return emitter?.intrinsicSize(that: fits) ?? .zero
   }
   static let empty: View = Text("")

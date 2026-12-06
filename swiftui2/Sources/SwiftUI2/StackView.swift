@@ -38,9 +38,38 @@ struct VStack: View {
 
 /// Horizontal stack behaves identically in x/y; the offered width is split
 /// across children.
-  func render(_ ctx: CGContext, in rect: CGRect, children: [View], alignmentGuide: CGFloat)
-  func sizeThatFits(_ proposal: CGSize, children: [View])
+
+struct HStackRender {
+  let spacing: CGFloat
+  init(spacing: CGFloat) { self.spacing = spacing }
+  static let shared: HStackRender = {
+    var s = HStackRender(spacing: 8)
+    return s
+  }()
+  func render(_ ctx: CGContext, in rect: CGRect, children: [View], alignmentGuide: CGFloat) {
+    ctx.saveGState()
+    let size = rect.size
+    var x: CGFloat = rect.minX
+    for child in children {
+      let childSize = child.intrinsicSize(that: size)
+      let childRect = CGRect(x: x, y: rect.minY, width: min(size.width, childSize.width), height: min(size.height, childSize.height))
+      child.render(ctx, in: childRect)
+      x = x + childSize.width + spacing
+    }
+    ctx.restoreGState()
+  }
+  func sizeThatFits(_ proposal: CGSize, children: [View]) -> CGSize {
+    var totalWidth = 0.0
+    var heightNeeded = 0.0
+    for child in children {
+      let needs = child.intrinsicSize(that: proposal)
+      totalWidth += needs.width + spacing
+      heightNeeded = max(heightNeeded, needs.height)
+    }
+    return CGSize(width: max(0, totalWidth - spacing), height: heightNeeded)
+  }
 }
+
 
 struct HStack: View {
   let alignment: HorizontalAlignment
@@ -63,8 +92,14 @@ struct HStack: View {
 }
 
 protocol HorizontalAlignment { var alignmentGuide: CGFloat { get } }
+extension HorizontalAlignment {
+  var alignmentGuide: CGFloat { 0 }
+  static let center = HCenter()
+}
+struct HCenter: HorizontalAlignment {
+  var alignmentGuide: CGFloat { return 0 }
+}
 extension HorizontalAlignment { var alignmentGuide: CGFloat { 0 } }
-enum HCenter: HorizontalAlignment {}
 
 struct VStackRender {
   static let shared = VStackRender()
