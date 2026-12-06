@@ -28,6 +28,7 @@ trap 'rm -rf "$work"' EXIT
 uti_install=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/Z/UniformTypeIdentifiers
 charts_install=/System/Library/PrivateFrameworks/Charts.framework/Versions/Z/Charts
 sck_install=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/Z/ScreenCaptureKit
+un_install=/System/Library/Frameworks/UserNotifications.framework/Versions/A/UserNotifications
 
 # The stand-ins only have to satisfy the linker; the shim replaces them.
 cat >"$work/uti.c" <<'SRC'
@@ -65,6 +66,26 @@ SRC
 clang -dynamiclib -install_name "$sck_install" -framework Foundation \
   "$work/sck.m" -o "$work/libSCK.dylib"
 
+cat >"$work/un.m" <<'SRC'
+#import <Foundation/Foundation.h>
+
+@interface UNUserNotificationCenter : NSObject
+@end
+@implementation UNUserNotificationCenter
+@end
+@interface UNMutableNotificationContent : NSObject
+@end
+@implementation UNMutableNotificationContent
+@end
+@interface UNNotificationRequest : NSObject
+@end
+@implementation UNNotificationRequest
+@end
+NSString *const UNNotificationDefaultActionIdentifier = @"stand-in";
+SRC
+clang -dynamiclib -install_name "$un_install" -framework Foundation \
+  "$work/un.m" -o "$work/libUNStub.dylib"
+
 cat >"$work/main.m" <<'SRC'
 #import <Foundation/Foundation.h>
 
@@ -80,6 +101,34 @@ extern CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef, CFStringRe
 extern CFStringRef UTTypeCopyPreferredTagWithClass(CFStringRef, CFStringRef);
 extern CFDictionaryRef UTTypeCopyDeclaration(CFStringRef);
 extern void msoa_fixture_charts(void);
+
+/* UserNotifications, macOS 10.14: linked, so on 10.13 the app does not launch
+ * until the shim stands in. The calls below are the documented ones. */
+@interface UNNotificationSettings : NSObject
+- (NSInteger)authorizationStatus;
+@end
+
+@interface UNUserNotificationCenter : NSObject
++ (instancetype)currentNotificationCenter;
+- (void)requestAuthorizationWithOptions:(NSUInteger)options
+                      completionHandler:(void (^)(BOOL granted, NSError *error))handler;
+- (void)getNotificationSettingsWithCompletionHandler:
+    (void (^)(UNNotificationSettings *settings))handler;
+- (void)addNotificationRequest:(id)request withCompletionHandler:(void (^)(NSError *error))handler;
+@end
+
+@interface UNMutableNotificationContent : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSString *body;
+@end
+
+@interface UNNotificationRequest : NSObject
++ (instancetype)requestWithIdentifier:(NSString *)identifier
+                              content:(id)content
+                              trigger:(id)trigger;
+@end
+
+extern NSString *const UNNotificationDefaultActionIdentifier;
 
 @interface SCShareableContent : NSObject
 @property (nonatomic, readonly) NSArray *displays;
@@ -155,6 +204,39 @@ int main(void) {
   printf("sck: called=%d displays=%lu windows=%lu error=%d\n", called,
          (unsigned long)displays, (unsigned long)windows, error_set);
 
+  /* UserNotifications: the app asks, and is told no. A refusal that calls back
+   * is a state every app draws; an unrecognized selector is not. */
+  {
+    __block int granted = -1;
+    __block int un_error = 0;
+    __block int add_called = 0;
+    __block int add_error = 0;
+    __block NSInteger status = -1;
+    UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+    [center requestAuthorizationWithOptions:(1 << 2)
+        completionHandler:^(BOOL ok, NSError *error) {
+          granted = ok ? 1 : 0;
+          un_error = error != nil;
+        }];
+    [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+      status = [settings authorizationStatus];
+    }];
+    UNMutableNotificationContent *content = [[[UNMutableNotificationContent alloc] init] autorelease];
+    content.title = @"MSoA";
+    content.body = @"fixture";
+    UNNotificationRequest *note = [UNNotificationRequest requestWithIdentifier:@"msoa-fixture"
+                                                                      content:content
+                                                                      trigger:nil];
+    [center addNotificationRequest:note
+             withCompletionHandler:^(NSError *error) {
+               add_called = 1;
+               add_error = error != nil;
+             }];
+    printf("un: granted=%d error=%d status=%ld add=%d add_error=%d id=%s\n", granted, un_error,
+           (long)status, add_called, add_error,
+           [UNNotificationDefaultActionIdentifier UTF8String]);
+  }
+
   msoa_fixture_charts();
   printf("fixture: finished\n");
   return 0;
@@ -164,7 +246,7 @@ SRC
 rm -rf "$out"
 mkdir -p "$out/Contents/MacOS"
 clang -mmacosx-version-min=11.0 -fblocks "$work/main.m" \
-  -L"$work" -lUTI -lCharts -lSCK -framework Foundation -framework CoreFoundation \
+  -L"$work" -lUTI -lCharts -lSCK -lUNStub -framework Foundation -framework CoreFoundation \
   -o "$out/Contents/MacOS/UTTypeProbe"
 
 cat >"$out/Contents/Info.plist" <<'PLIST'

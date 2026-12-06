@@ -21,6 +21,7 @@
 # Columns are TAB-separated. Adding an API is adding a source file and lines
 # here; nothing in the shim changes.
 @source	screencapturekit	screencapturekit.m	Foundation
+@source	usernotifications	usernotifications.m	Foundation
 @source	uttype	uttype.c,uttype_logic.c	CoreFoundation
 
 # ---- UniformTypeIdentifiers: the old UTType C API (macOS 10.3 and later) ----
@@ -120,6 +121,30 @@ UniformTypeIdentifiers	UTTypeDatabase	uttype	data	CFStringRef
 # documentation.
 
 ScreenCaptureKit	OBJC_CLASS_$_SCShareableContent	screencapturekit	objc-class	Class	documented queries answer with an empty content set
+
+# ---- UserNotifications: the request and delivery surface (macOS 10.14) ----
+#
+# The framework shipped in 10.14, so an app that links it cannot launch on
+# 10.13. The classes are here because a class symbol answered with an empty root
+# class is a crash on the first documented message, and the surface is small
+# enough to answer: permission is refused with UNErrorDomain/1, delivery is
+# refused the same way, and the queries return empty. The two constants are
+# strings the app compares against, so they are data, not functions.
+#
+# Not listed: UNNotificationTrigger, UNNotificationAttachment, UNNotification,
+# UNNotificationResponse, UNNotificationServiceExtension. Nothing in the surveyed
+# corpus asks for them, and a delivered notification is something this layer
+# cannot produce: a typed NULL is the honest answer until one is measured.
+
+UserNotifications	OBJC_CLASS_$_UNUserNotificationCenter	usernotifications	objc-class	Class	requestAuthorization and add call back with a typed refusal; queries are empty
+UserNotifications	OBJC_CLASS_$_UNNotificationContent	usernotifications	objc-class	Class	content without delivery
+UserNotifications	OBJC_CLASS_$_UNMutableNotificationContent	usernotifications	objc-class	Class	content without delivery
+UserNotifications	OBJC_CLASS_$_UNNotificationRequest	usernotifications	objc-class	Class	a request the user never sees
+UserNotifications	OBJC_CLASS_$_UNNotificationSound	usernotifications	objc-class	Class	sounds that are never played
+UserNotifications	OBJC_CLASS_$_UNNotificationAction	usernotifications	objc-class	Class	an action nobody can press
+UserNotifications	OBJC_CLASS_$_UNNotificationCategory	usernotifications	objc-class	Class	categories kept only in the app's own objects
+UserNotifications	UNNotificationDefaultActionIdentifier	usernotifications	data	NSString constant	the documented identifier
+UserNotifications	UNNotificationDismissActionIdentifier	usernotifications	data	NSString constant	the documented identifier
 
 # Anything else the app asks for under this prefix is still a pointer constant:
 # zero rather than a code address, which is the one shape that never lies about

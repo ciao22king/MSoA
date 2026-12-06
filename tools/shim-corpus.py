@@ -557,6 +557,7 @@ def main():
     parser.add_argument("--target", default="10.13", help="the macOS version to measure against")
     parser.add_argument("--out", help="write the TSV here instead of stdout")
     parser.add_argument("--table", nargs="*", help="print the markdown table for these TSVs")
+    parser.add_argument("--rewrite-doc", help="replace the ranking tables in this document with the data's")
     parser.add_argument("--compare", help="check the reader against nm -m on one binary (macOS)")
     parser.add_argument("--check-doc", help="fail when the tables in this document differ from the TSVs")
     parser.add_argument("--check-table", action="append", default=[], help="a TSV the document must carry")
@@ -590,6 +591,40 @@ def main():
             return 1
         print("compare: %d symbol(s), same attribution as nm -m" % len(mine))
         return 0
+
+    if args.rewrite_doc:
+        # The tables belong to the data: rewriting them is one command, and the
+        # document stays a generated artifact rather than a copy.
+        tables = [
+            table(read_rows([os.path.join(ROOT, "data", "shim", "survey.tsv")]))[0],
+            table(read_rows([os.path.join(ROOT, "data", "shim", "survey-2026.tsv")]))[0],
+            table(
+                read_rows(
+                    [
+                        os.path.join(ROOT, "data", "shim", "survey.tsv"),
+                        os.path.join(ROOT, "data", "shim", "survey-2026.tsv"),
+                    ]
+                )
+            )[0],
+        ]
+        with open(args.rewrite_doc, encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
+        out = []
+        index = 0
+        position = 0
+        while position < len(lines):
+            if lines[position].startswith("| # | Framework") and index < len(tables):
+                out.extend(tables[index].split("\n"))
+                index += 1
+                while position < len(lines) and lines[position].startswith("|"):
+                    position += 1
+                continue
+            out.append(lines[position])
+            position += 1
+        with open(args.rewrite_doc, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(out))
+        print("rewrite-doc: %d table(s) written to %s" % (index, args.rewrite_doc), file=sys.stderr)
+        return 0 if index == 3 else 1
 
     if args.check_doc:
         # The tables are generated, so a document that disagrees with its own

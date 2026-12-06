@@ -157,6 +157,8 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     contains "$run" "dynamic=yes" && r6=1 || r6=0
     contains "$run" "declaration=yes" && r7=1 || r7=0
     contains "$run" "sck: called=1 displays=0 windows=0 error=0" && r9=1 || r9=0
+    contains "$run" "un: granted=0 error=1 status=1 add=1 add_error=1" && r10=1 || r10=0
+    contains "$run" "id=com.apple.UNNotificationDefaultActionIdentifier" && r11=1 || r11=0
     contains "$run" "fixture: finished" && r8=1 || r8=0
     check "$r1" "the app reads UTTypePNG as a CFString, not a code address"
     check "$r2" "UTTypeConformsTo answers through the rebuilt API"
@@ -166,8 +168,10 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$r6" "an unknown tag becomes a dynamic identifier at run time"
     check "$r7" "a declaration comes back as a CFDictionary at run time"
     check "$r9" "the ScreenCaptureKit query calls back with an empty content set"
+    check "$r10" "UserNotifications refuses with a typed error instead of crashing"
+    check "$r11" "the notification identifier is the documented string, not a code address"
     check "$r8" "the app reached the end: nothing aborted"
-    if [ "$run_ok$r1$r2$r3$r4$r5$r6$r7$r8$r9" != "1111111111" ]; then
+    if [ "$run_ok$r1$r2$r3$r4$r5$r6$r7$r8$r9$r10$r11" != "111111111111" ]; then
       { echo '--- the shimmed run said ---'; printf '%s\n' "$run";
         echo '--- msoa shim said ---'; printf '%s\n' "$shim_out";
         echo '--- the load commands it left behind ---';

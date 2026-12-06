@@ -105,7 +105,7 @@ measurement that only keeps the interesting apps is not a measurement.
 | 1 | SwiftUI | 10.15 | 2026 | 2026 | 4 | 4 | swift | no, Swift ABI | https://developer.apple.com/documentation/swiftui |
 | 2 | AppIntents | 13.0 | 314 | 314 | 2 | 2 | swift | no, Swift ABI | https://developer.apple.com/documentation/appintents |
 | 3 | Combine | 10.15 | 200 | 192 | 3 | 3 | swift | no, Swift ABI | https://developer.apple.com/documentation/combine |
-| 4 | UserNotifications | 10.14 | 8 | 8 | 1 | 1 | objc-class | no | https://developer.apple.com/documentation/usernotifications |
+| 4 | UserNotifications | 10.14 | 8 | 8 | 1 | 1 | objc-class | yes | https://developer.apple.com/documentation/usernotifications |
 | 5 | CryptoKit | 10.15 | 7 | 7 | 1 | 1 | swift | no, Swift ABI | https://developer.apple.com/documentation/cryptokit |
 | 6 | Translation | 15.0 | 6 | 6 | 1 | 1 | swift | no, Swift ABI | https://developer.apple.com/documentation/translation |
 
@@ -119,7 +119,7 @@ measurement that only keeps the interesting apps is not a measurement.
 | 4 | SwiftData | 14.0 | 59 | 59 | 1 | 1 | swift | no, Swift ABI | https://developer.apple.com/documentation/swiftdata |
 | 5 | CryptoKit | 10.15 | 28 | 28 | 4 | 2 | swift | no, Swift ABI | https://developer.apple.com/documentation/cryptokit |
 | 6 | UniformTypeIdentifiers | 11.0 | 18 | 6 | 2 | 2 | c | yes | https://developer.apple.com/documentation/uniformtypeidentifiers |
-| 7 | UserNotifications | 10.14 | 8 | 8 | 1 | 1 | objc-class | no | https://developer.apple.com/documentation/usernotifications |
+| 7 | UserNotifications | 10.14 | 8 | 8 | 1 | 1 | objc-class | yes | https://developer.apple.com/documentation/usernotifications |
 | 8 | Translation | 15.0 | 6 | 6 | 1 | 1 | swift | no, Swift ABI | https://developer.apple.com/documentation/translation |
 | 9 | ScreenCaptureKit | 12.3 | 1 | 1 | 1 | 1 | objc-class | yes | https://developer.apple.com/documentation/screencapturekit |
 
@@ -130,8 +130,8 @@ What a C-compatible layer can act on is the `c` and `objc-class` rows:
 - **UniformTypeIdentifiers** — 18 references, 6 distinct names, 2 apps, all `c`.
   Rebuilt, and the constants are the part still missing (below).
 - **UserNotifications** — 8 references, 8 distinct names in one app (Ghostty),
-  all `objc-class`: six classes and two constants. Small documented surface,
-  clean degradation.
+  all `objc-class`: six classes and two constants. Rebuilt: the request surface
+  now answers with the documented refusal instead of an unrecognized selector.
 - **ScreenCaptureKit** — 1 reference, rebuilt.
 
 `Network.framework` does not appear in either corpus, with zero `nw_*`
@@ -280,6 +280,46 @@ stream that produces no frame is worse than a NULL the app already checks.
 | [`tests/shim/build-fixture.sh`](../tests/shim/build-fixture.sh) | a gated app that links a fake ScreenCaptureKit and sends the class one documented query |
 | [`tests/shim-api.sh`](../tests/shim-api.sh) | the class is not emitted as a root class, the compat source is compiled with `-fblocks`, and the macOS launch prints `sck: called=1 displays=0 windows=0 error=0` |
 
+## UserNotifications: the refusal that is part of the API
+
+Eight symbols in Ghostty: six classes (`UNUserNotificationCenter`,
+`UNMutableNotificationContent`, `UNNotificationRequest`, `UNNotificationSound`,
+`UNNotificationAction`, `UNNotificationCategory`) and two constants. The
+framework shipped in 10.14, so on 10.13 the app does not launch at all; once the
+shim stands in, an empty root class answers the symbol and dies on
+`+currentNotificationCenter` with an unrecognized selector.
+
+What makes this API safe to answer is that **a refusal is a documented answer**.
+The reference says `requestAuthorizationWithOptions:completionHandler:` calls
+back with `granted` and an `NSError`, and that `addNotificationRequest:` calls
+back with an error when the notification cannot be delivered. So the compat
+layer refuses, in the API's own vocabulary:
+
+[`lib/msoa/shim/usernotifications.m`](../lib/msoa/shim/usernotifications.m)
+
+| Symbol | What MSoA answers | What the app does |
+| --- | --- | --- |
+| `+currentNotificationCenter` | one shared instance | registers its handlers and carries on |
+| `-requestAuthorizationWithOptions:completionHandler:` | handler `(NO, UNErrorDomain/1)` | shows its "notifications are off" state |
+| `-getNotificationSettingsWithCompletionHandler:` | `authorizationStatus = denied`, every setting off | same, without asking again |
+| `-addNotificationRequest:withCompletionHandler:` | handler `(UNErrorDomain/1)` | logs a delivery failure it already handles |
+| `-getPending…` / `-getDelivered…` | empty arrays | nothing pending, nothing delivered |
+| `-remove…`, `-setNotificationCategories:` | no-op | removing what is not there |
+| `UNNotificationDefaultActionIdentifier`, `…DismissActionIdentifier` | the documented strings | string comparison against a response |
+| `UNNotificationContent`, `UNMutableNotificationContent`, `UNNotificationRequest`, `UNNotificationSound`, `UNNotificationAction`, `UNNotificationCategory` | objects that hold what the app sets on them | builds a request that is never shown |
+
+`UNNotificationTrigger`, `UNNotificationResponse` and `UNNotification` are left
+to the generic stub: nothing in the corpus asks for them, and a delivered
+notification is not something a data table can produce.
+
+### The tests
+
+| Where | What it proves |
+| --- | --- |
+| [`tests/shim/build-fixture.sh`](../tests/shim/build-fixture.sh) | the fixture links a fake UserNotifications and asks for permission, for settings, and to deliver |
+| [`tests/shim-api.sh`](../tests/shim-api.sh) | on macOS the launch prints `un: granted=0 error=1 status=1 add=1 add_error=1 id=com.apple.UNNotificationDefaultActionIdentifier`, and the app reaches the end |
+| [`tests/shim-api.sh`](../tests/shim-api.sh) (stubbed) | the class is not emitted as an empty root class and the manifest lists it as implemented |
+
 ## What still returns NULL, and why
 
 | Framework | Symbols | Why it stays a NULL stub |
@@ -290,6 +330,7 @@ stream that produces no frame is worse than a NULL the app already checks.
 | SwiftData | 59 | Swift ABI, plus it needs a persistent store. |
 | CryptoKit | 21 | Swift ABI. (The C `CommonCrypto` it wraps is a different API, still present.) |
 | ScreenCaptureKit | 1 | Rebuilt (see above). The class and its three content queries are MSoA's; the capture pipeline behind them is not. |
+| UserNotifications | 8 | Rebuilt (see above). The request surface answers with the documented refusal; nothing is delivered, because there is no notification daemon behind the dylib. |
 | anything else | — | No implementation in the registry. `msoa scan` says so before the launch. |
 
 A framework MSoA has nothing for is not silent:
