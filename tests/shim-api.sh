@@ -120,13 +120,16 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
       { echo '--- msoa shim said ---'; printf '%s\n' "$out"; } >&2
     fi
 
-    if "$fixture/Contents/MacOS/UTTypeProbe" >"$work/run.out" 2>&1; then
-      run_rc=0
+    # DYLD_PRINT_LIBRARIES goes to a log, not to the output the checks read: when
+    # the launch fails, the dump below shows which libraries dyld actually bound.
+    if DYLD_PRINT_LIBRARIES=1 "$fixture/Contents/MacOS/UTTypeProbe" \
+      >"$work/run.out" 2>"$work/run.dyld"; then
+      run_ok=1
     else
-      run_rc=1
+      run_ok=0
     fi
     run=$(cat "$work/run.out")
-    check "$run_rc" "the shimmed app launches and exits cleanly"
+    check "$run_ok" "the shimmed app launches and exits cleanly"
     contains "$run" "png=public.png" && r1=1 || r1=0
     contains "$run" "conforms=1" && r2=1 || r2=0
     contains "$run" "declared=1" && r3=1 || r3=0
@@ -145,6 +148,10 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$r7" "a declaration comes back as a CFDictionary at run time"
     check "$r9" "the ScreenCaptureKit query calls back with an empty content set"
     check "$r8" "the app reached the end: nothing aborted"
+    if [ "$run_ok$r1$r2$r3$r4$r5$r6$r7$r8$r9" != "1111111111" ]; then
+      { echo '--- the shimmed run said ---'; printf '%s\n' "$run";
+        echo '--- the libraries dyld bound ---'; tail -n 20 "$work/run.dyld"; } >&2
+    fi
   else
     check 0 "the gated fixture app builds: $(head -n 2 "$work/fixture.log" | tr '\n' ' ')"
   fi

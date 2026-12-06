@@ -158,7 +158,7 @@ CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef inTagClass,
   identifier = msoa_uttype_from_tag(tag_class, tag, conform_to);
   if (identifier != NULL) {
     result = msoa_cfstring(identifier);
-  } else {
+  } else if (conform_to == NULL) {
     /* An unknown tag still names a type: the API answers with a dynamic one. */
     char *dynamic = msoa_dynamic_identifier(tag_class, tag);
     if (dynamic != NULL) {
@@ -166,6 +166,10 @@ CFStringRef UTTypeCreatePreferredIdentifierForTag(CFStringRef inTagClass,
       free(dynamic);
     }
   }
+  /* With a conformance filter the answer is different: an identifier returned
+   * here must conform to inConformingToUTI, and a dynamic identifier conforms to
+   * nothing. So when no declared type fits, the documented answer is NULL —
+   * inventing one would break the caller's promise, not keep it. */
   free(tag_class);
   free(tag);
   free(conform_to);

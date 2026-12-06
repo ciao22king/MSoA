@@ -139,7 +139,7 @@ abort.
 | --- | --- | --- | --- |
 | `Boolean UTTypeConformsTo(CFStringRef, CFStringRef)` | true when the first is the second or descends from it | `false` | `logic: png conforms to image`, `cf: NULL conforms to nothing` |
 | `Boolean UTTypeEqual(CFStringRef, CFStringRef)` | identifier equality, case-insensitive | `false` | `logic: conformance ignores case`, `cf: equality ignores case` |
-| `CFStringRef UTTypeCreatePreferredIdentifierForTag(class, tag, conformingTo)` | +1 identifier for the tag | a `dyn.` identifier for an unknown tag; `NULL` for an unknown tag class | `logic: png names public.png`, `cf: the invented identifier is dynamic` |
+| `CFStringRef UTTypeCreatePreferredIdentifierForTag(class, tag, conformingTo)` | +1 identifier for the tag | a `dyn.` identifier for an unknown tag; `NULL` for an unknown tag class, and `NULL` when `conformingTo` is given and no declared type fits it | `logic: png names public.png`, `cf: the invented identifier is dynamic`, `cf: the conformance filter rejects a non-conforming type` |
 | `CFArrayRef UTTypeCreateAllIdentifiersForTag(class, tag, conformingTo)` | +1 array of every matching identifier | empty array; `NULL` for an unknown tag class | `cf: png has at least one identifier` |
 | `CFStringRef UTTypeCopyPreferredTagWithClass(UTI, class)` | +1 preferred tag | `NULL` when the type has no tag in that class | `logic: png prefers image/png`, `cf: a class with no tag yields NULL` |
 | `CFArrayRef UTTypeCopyAllTagsWithClass(UTI, class)` | +1 array (zero or one here) | empty array | `cf: png has one MIME tag here` |
