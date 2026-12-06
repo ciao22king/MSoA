@@ -275,7 +275,10 @@ rm -rf "$out"
 # bundle without it verifies as "code has no resources but signature indicates
 # they must be present".
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
-clang -mmacosx-version-min=11.0 -fblocks "$work/main.m" \
+# UTTypeCopyDeclaringBundleURL is deprecated since 11.0 and this fixture calls it
+# on purpose: deprecated is not unavailable, and the shim has to answer it.
+clang -mmacosx-version-min=11.0 -fblocks -Wno-deprecated-declarations \
+  "$work/main.m" \
   -L"$work" -lUTI -lCharts -lSCK -lUNStub -framework Foundation -framework CoreFoundation \
   -o "$out/Contents/MacOS/UTTypeProbe"
 

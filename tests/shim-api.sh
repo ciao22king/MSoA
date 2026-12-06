@@ -330,11 +330,13 @@ fi
 
 "$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || true
 out=$(MSOA_TEST_MISSING_LIB="$missing_uti $missing_sck" \
-  MSOA_STUB_CODESIGN_FAIL='*/MacOS/StubApp' MSOA_STUB_CODESIGN_VERIFY_FAIL=1 \
+  MSOA_STUB_CODESIGN_FAIL='*/StubApp.app' MSOA_STUB_CODESIGN_VERIFY_FAIL=1 \
   "$MSOA" shim "$stubapp" 2>&1)
 rc=$?
 [ "$rc" -ne 0 ] && s4=1 || s4=0
-contains "$out" "codesign failed: Contents/MacOS/StubApp" && s5=1 || s5=0
+# The bundle, not the main executable: the executable is signed by signing the
+# bundle, so the payload a failing codesign is aimed at is the bundle itself.
+contains "$out" "codesign failed: ." && s5=1 || s5=0
 contains "$out" "stub-codesign: unable to sign" && s6=1 || s6=0
 contains "$out" "does not verify" && s7=1 || s7=0
 check "$s4" "a payload codesign cannot sign fails the shim"
