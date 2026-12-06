@@ -5,7 +5,8 @@
 #   tests/shim/build-fixture.sh <out.app>
 #
 # The libraries are real dylibs at build time, with install names under
-# /System/Library/PrivateFrameworks pointing at paths that exist on no macOS.
+# /System/Library/PrivateFrameworks pointing at paths that exist on no macOS —
+# including the ones that do ship Charts or ScreenCaptureKit in the dyld cache.
 # That is what a gated app looks like to dyld: the link succeeds, the launch does
 # not, and the shim has something to stand in for.
 #
@@ -22,9 +23,11 @@ out="${1:?usage: build-fixture.sh <out.app>}"
 work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-fixture.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 
-uti_install=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers
-charts_install=/System/Library/PrivateFrameworks/Charts.framework/Versions/A/Charts
-sck_install=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/A/ScreenCaptureKit
+# Version Z: a path no macOS has, not even one that ships the framework in the
+# dyld shared cache. The basename is what the shim and the registry look at.
+uti_install=/System/Library/PrivateFrameworks/UniformTypeIdentifiers.framework/Versions/Z/UniformTypeIdentifiers
+charts_install=/System/Library/PrivateFrameworks/Charts.framework/Versions/Z/Charts
+sck_install=/System/Library/PrivateFrameworks/ScreenCaptureKit.framework/Versions/Z/ScreenCaptureKit
 
 # The stand-ins only have to satisfy the linker; the shim replaces them.
 cat >"$work/uti.c" <<'SRC'

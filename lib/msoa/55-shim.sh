@@ -69,6 +69,84 @@ msoa_shim_defined() { # <file>
   nm -g "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t != "U" && t != "u") print $NF }'
 }
 
+# msoa_shim_source_files <source-name...> — the compat files to compile.
+msoa_shim_source_files() {
+  local reg name files out=""
+  reg=$(msoa_shim_registry)
+  [ -f "$reg" ] || return 0
+  for name in $1; do
+    files=$(awk -F'\t' -v want="$name" '$1 == "@source" && $2 == want { print $3 }' "$reg")
+    [ -n "$files" ] || continue
+    out="$out $(printf '%s' "$files" | tr ',' ' ')"
+  done
+  printf '%s' "$out"
+}
+
+# msoa_shim_source_flags <source-name...> — the frameworks those files link.
+msoa_shim_source_flags() {
+  local reg name frameworks w out=""
+  reg=$(msoa_shim_registry)
+  [ -f "$reg" ] || return 0
+  for name in $1; do
+    frameworks=$(awk -F'\t' -v want="$name" '$1 == "@source" && $2 == want { print $4 }' "$reg")
+    [ -n "$frameworks" ] || continue
+    for w in $(printf '%s' "$frameworks" | tr ',' ' '); do
+      [ "$w" = "-" ] && continue
+      out="$out -framework $w"
+    done
+  done
+  printf '%s' "$out"
+}
+
+# msoa_shim_library_names <library-path> — the names dyld and the registry may
+# use for one library: UniformTypeIdentifiers, libFoo.dylib, Foo.
+msoa_shim_library_names() { # <library>
+  local base
+  base=$(basename "$1")
+  printf '%s' "$base"
+  case "$base" in
+    lib*.dylib) printf ' %s' "${base#lib}" ; printf ' %s' "${base%.dylib}" ;;
+    *.dylib) printf ' %s' "${base%.dylib}" ;;
+  esac
+}
+
+# msoa_shim_library_present <path>
+#
+# Can dyld load this library here? A plain test for the file is wrong from Big
+# Sur on: the system libraries live in the dyld shared cache, so Foundation
+# itself is not a file on disk. Answering "missing" there would hand Foundation
+# and CoreFoundation to the stub generator, and the app would start against fake
+# system frameworks — which is exactly how it crashed.
+#
+# So dyld is asked, through a one-line dlopen probe built with the same clang the
+# rest of the shim needs. Without clang there is nothing to build anyway, and the
+# answer falls back to the file test.
+msoa_shim_library_present() { # <path>
+  local dep="$1"
+  [ -e "$dep" ] && return 0
+  case "$dep" in
+    /usr/lib/* | /System/Library/* | /System/iOSSupport/*) ;;
+    *) return 1 ;;
+  esac
+  [ -n "${MSOAg_SHIM_PROBE:-}" ] && [ -x "$MSOAg_SHIM_PROBE" ] || return 1
+  "$MSOAg_SHIM_PROBE" "$dep" >/dev/null 2>&1
+}
+
+# msoa_shim_build_probe <dir> — the dlopen probe, once per run.
+msoa_shim_build_probe() { # <dir>
+  local dir="$1" src="$1/loadprobe.c" bin="$1/loadprobe"
+  msoa_have clang || return 1
+  {
+    printf '#include <dlfcn.h>\n'
+    printf 'int main(int argc, char **argv) {\n'
+    printf '  if (argc < 2) { return 2; }\n'
+    printf '  return dlopen(argv[1], RTLD_LAZY) ? 0 : 1;\n'
+    printf '}\n'
+  } >"$src" || return 1
+  clang -w -o "$bin" "$src" >/dev/null 2>&1 || return 1
+  printf '%s\n' "$bin"
+}
+
 # Symbols the C runtime provides on every macOS: never the shim's to replace.
 #
 msoa_shim_runtime_symbol() { # <symbol>
@@ -97,7 +175,7 @@ msoa_shim_runtime_symbol() { # <symbol>
 # framework.
 msoa_shim_undefined() { # <macho>
   local out sym
-  out=$(nm -m "$1" 2>/dev/null | awk '
+  out=$(nm -m "$1" 2>/dev/null | awk -v missing=" ${MSOAg_SHIM_MISSING_NAMES:-} " '
     $0 !~ /\(undefined\)/ { next }
     {
       from = ""
@@ -110,6 +188,7 @@ msoa_shim_undefined() { # <macho>
         }
       }
       if (name == "") { next }
+      if (missing != "") { if (index(missing, " " from " ") == 0) { next } }
       if (from == "libSystem" || from ~ /^libsystem_/) { next }
       if (from == "libobjc" || from == "libdyld" || from == "libdispatch") { next }
       if (from ~ /^libc\+\+/ || from == "libunwind" || from == "libcompiler_rt") { next }
@@ -270,6 +349,7 @@ msoa_shim_plan() {
   fi
 
   tmp=$(msoa_tmpdir)
+  MSOAg_SHIM_PROBE=$(msoa_shim_build_probe "$tmp" 2>/dev/null || true)
   msoa_macho_list "$app" >"$tmp/machos"
   if [ ! -s "$tmp/machos" ]; then
     msoa_warn "no Mach-O payloads found in $app"
@@ -283,14 +363,16 @@ msoa_shim_plan() {
   done <"$tmp/machos"
   sort -u "$tmp/deps" >"$tmp/deps.uniq"
   : >"$tmp/missing"
+  MSOAg_SHIM_MISSING_NAMES=""
   while IFS= read -r dep; do
     [ -n "$dep" ] || continue
     case "$dep" in
       @*) continue ;;
       /usr/lib/* | /usr/libexec/*) continue ;;
     esac
-    [ -e "$dep" ] && continue
+    msoa_shim_library_present "$dep" && continue
     printf '%s\n' "$dep" >>"$tmp/missing"
+    MSOAg_SHIM_MISSING_NAMES="$MSOAg_SHIM_MISSING_NAMES $(msoa_shim_library_names "$dep")"
   done <"$tmp/deps.uniq"
 
   if [ ! -s "$tmp/missing" ]; then
@@ -570,6 +652,17 @@ EOF
     name=$(basename "$lib")
     shimname=$(msoa_shim_name "$lib")
     src="$MSOAg_SHIM_PLAN_DIR/$shimname.c"
+    # Only the sources this library needs. Compiling every compat file into every
+    # stub dylib defines an Objective-C class once per dylib, and two definitions
+    # of one class is a runtime hazard the system warns about and then crashes on.
+    libnames=$(msoa_shim_library_names "$lib")
+    # The table (framework, c-name, kind, returns, source), not the symbol list.
+    libsrc=$(awk -F'\t' -v names="$libnames" '
+      BEGIN { n = split(names, want, " ") }
+      { for (i = 1; i <= n; i++) { if ($1 == want[i]) { print $5; break } } }
+    ' "$MSOAg_SHIM_PLAN_DIR/implemented" | sort -u)
+    compat_files=$(msoa_shim_source_files "$libsrc")
+    compat_flags=$(msoa_shim_source_flags "$libsrc")
 
     msoa_shim_write_c "$src" "$lib" "$stubs_file" "$zeroed_file" || {
       msoa_warn "could not write the stub source for $name"

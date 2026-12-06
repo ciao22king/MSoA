@@ -260,6 +260,13 @@ API:
    `Contents/.msoa-shim.json`, and falls back to NULL stubs if the source does
    not build on the host.
 
+Two boundaries the plan holds. A library counts as missing only when **dyld**
+cannot load it: from Big Sur on, the system libraries live in the dyld shared
+cache and are not files on disk, so testing for the file would declare Foundation
+itself missing and hand it to the stub generator. And each stub dylib compiles
+only the sources its own framework needs — one Objective-C class defined by five
+dylibs is a runtime hazard, not a shortcut.
+
 One boundary the generator holds: symbols the C runtime provides (`libSystem`,
 `libobjc`, `libdyld`, `libdispatch`) are never stubbed, whatever the plan shows.
 A stub dylib that defines `malloc` or `printf` shadows them for its own code —

@@ -189,13 +189,15 @@ with open(sys.argv[1], "wb") as handle:
 PY
 chmod +x "$stubapp/Contents/MacOS/StubApp"
 
+# Each line is "symbol<TAB>library": that is what `nm -m` reports, and the library
+# is how the shim tells its own symbols from the ones the runtime provides.
 cat >"$stubapp/Contents/MacOS/StubApp.msoa-undef" <<'EOF'
-_main
-_UTTypePNG
-_UTTypeConformsTo
-_UTTypeNoSuchType
-_OBJC_CLASS_$_SCShareableContent
-_SCStreamCreate
+_UTTypePNG	UniformTypeIdentifiers
+_UTTypeConformsTo	UniformTypeIdentifiers
+_UTTypeNoSuchType	UniformTypeIdentifiers
+_OBJC_CLASS_$_SCShareableContent	ScreenCaptureKit
+_SCStreamCreate	ScreenCaptureKit
+_NSLog	Foundation
 EOF
 printf '_main\n' >"$stubapp/Contents/MacOS/StubApp.msoa-def"
 # The C runtime is always there: those symbols must never become stubs.
