@@ -60,13 +60,24 @@ msoa_shim_protected_symbol() {
 }
 
 # Symbols a Mach-O defines (exported).
+#
+# The type column, not the flag, decides: `nm -gU` means "defined only" to
+# Apple's nm, but not every nm agrees, and a symbol listed with type U must never
+# count as provided — that mistake makes every undefined symbol look resolved and
+# leaves the shim with nothing to stand in for.
 msoa_shim_defined() { # <file>
-  nm -gU "$1" 2>/dev/null | awk 'NF >= 2 { print $NF }'
+  nm -g "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t != "U" && t != "u") print $NF }'
 }
 
 # Symbols a Mach-O does not resolve itself.
 msoa_shim_undefined() { # <macho>
-  nm -gu "$1" 2>/dev/null | awk 'NF >= 2 { print $NF }' | sort -u
+  local out
+  out=$(nm -u "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t == "U" || t == "u") print $NF }')
+  # Some nm builds ignore -u; the plain listing still marks undefined symbols.
+  if [ -z "$out" ]; then
+    out=$(nm "$1" 2>/dev/null | awk 'NF >= 2 { t = $(NF - 1); if (t == "U" || t == "u") print $NF }')
+  fi
+  printf '%s\n' "$out" | sed '/^$/d' | sort -u
 }
 
 # The compat sources and the registry that ship with MSoA. install.sh copies the

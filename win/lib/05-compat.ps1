@@ -671,6 +671,12 @@ function Get-MsoaArchiveBackend {
   $script:MsoaArchiveBackend = 'none'
   if (-not (Test-MsoaEnvFlag 'MSOA_LEGACY_ARCHIVE')) {
     try {
+      # .NET Framework splits these: ZipArchiveMode lives in System.IO.Compression,
+      # ZipFile in System.IO.Compression.FileSystem. Both must be loaded or
+      # Windows PowerShell 5.1 cannot name ZipArchiveMode even though ZipFile works.
+      if (-not ('System.IO.Compression.ZipArchiveMode' -as [type])) {
+        Add-Type -AssemblyName 'System.IO.Compression' -ErrorAction Stop
+      }
       if (-not ('System.IO.Compression.ZipFile' -as [type])) {
         Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction Stop
       }

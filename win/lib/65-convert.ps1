@@ -444,6 +444,10 @@ function New-MsoaConvertArchive {
   if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
   $backend = Get-MsoaArchiveBackend
   if ($backend -eq 'zipfile') {
+    # .NET Framework keeps ZipArchiveMode in System.IO.Compression, apart from the
+    # FileSystem assembly: load both, or Windows PowerShell 5.1 cannot name it.
+    try { Add-Type -AssemblyName 'System.IO.Compression' -ErrorAction Stop }
+    catch { }
     try { Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction Stop }
     catch { }
     $archive = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)

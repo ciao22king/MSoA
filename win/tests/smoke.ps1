@@ -1001,6 +1001,7 @@ CheckMatch 'it reports what it saved' 'of the original' $pack.Output
 # stored under its own name.
 function Get-ZipEntryNames {
   param([string]$Path = '')
+  Add-Type -AssemblyName 'System.IO.Compression' -ErrorAction SilentlyContinue
   Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction SilentlyContinue
   $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
   try {

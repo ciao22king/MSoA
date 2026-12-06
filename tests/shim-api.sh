@@ -71,6 +71,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check 1 "the CoreFoundation face compiles against the 10.13 deployment target"
     if clang -mmacosx-version-min=10.13 \
       "$root/tests/shim/uttype_cf_test.c" -L"$work" -lmsoa-uttype \
+      -framework CoreFoundation \
       -Wl,-rpath,"$work" -o "$work/cf_test" 2>"$work/cf-link.log" &&
       "$work/cf_test" >"$work/cf.out" 2>&1; then
       check 1 "the CoreFoundation face holds: $(cat "$work/cf.out")"
@@ -102,7 +103,11 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$api2" "scan says Charts has no implementation"
     check "$api3" "scan says the ScreenCaptureKit class is rebuilt"
     if [ "$api1$api2$api3" != "111" ]; then
-      { echo '--- msoa scan said ---'; printf '%s\n' "$out"; } >&2
+      { echo '--- msoa scan said ---'; printf '%s\n' "$out";
+        echo '--- its symbol table, as the shim reads it ---';
+        printf 'undefined: %s\n' "$(nm -u "$fixture/Contents/MacOS/UTTypeProbe" 2>/dev/null | grep -c .)";
+        nm -u "$fixture/Contents/MacOS/UTTypeProbe" 2>/dev/null | sed -n '1,15p';
+        printf 'defined: %s\n' "$(nm -g "$fixture/Contents/MacOS/UTTypeProbe" 2>/dev/null | grep -c .)"; } >&2
     fi
 
     out=$("$MSOA" shim "$fixture" 2>&1)

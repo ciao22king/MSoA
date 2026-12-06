@@ -612,6 +612,7 @@ function New-MsoaAiArchive {
   # at the root, one entry per directory (empty ones included), and for a single
   # file just its name.
   if ('System.IO.Compression.ZipFile' -as [type]) {
+    Add-Type -AssemblyName 'System.IO.Compression' -ErrorAction SilentlyContinue
     Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction SilentlyContinue
     $level = [System.IO.Compression.CompressionLevel]::Optimal
     if ($Plan.Method -eq 'store') { $level = [System.IO.Compression.CompressionLevel]::NoCompression }
@@ -657,6 +658,7 @@ function Test-MsoaAiArchive {
 
   if (-not (Test-Path -LiteralPath $ZipPath)) { return 0 }
   try {
+    Add-Type -AssemblyName 'System.IO.Compression' -ErrorAction Stop
     Add-Type -AssemblyName 'System.IO.Compression.FileSystem' -ErrorAction Stop
     $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
     try {
