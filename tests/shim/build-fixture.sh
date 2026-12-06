@@ -211,6 +211,15 @@ int main(void) {
     CFURLRef declaring = UTTypeCopyDeclaringBundleURL(CFSTR("com.apple.icns"));
     printf("sysurl=%d\n", declaring != NULL ? 1 : 0);
     if (declaring != NULL) {
+      CFStringRef url_path = CFURLCopyFileSystemPath(declaring, kCFURLPOSIXPathStyle);
+      printf("sysurlbundle=%d\n",
+             url_path != NULL &&
+                     CFStringHasSuffix(url_path, CFSTR("CoreTypes.bundle"))
+                 ? 1
+                 : 0);
+      if (url_path != NULL) {
+        CFRelease(url_path);
+      }
       CFRelease(declaring);
     }
   }

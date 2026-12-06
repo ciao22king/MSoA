@@ -165,6 +165,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     contains "$run" "sysdecl=1" && r12=1 || r12=0
     contains "$run" "sysid=com.apple.icns" && r13=1 || r13=0
     contains "$run" "sysurl=1" && r14=1 || r14=0
+    contains "$run" "sysurlbundle=1" && r16=1 || r16=0
     contains "$run" "sysdict=1" && r15=1 || r15=0
     contains "$run" "fixture: finished" && r8=1 || r8=0
     check "$r1" "the app reads UTTypePNG as a CFString, not a code address"
@@ -180,6 +181,7 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$r12" "a type only the system declares is declared at run time"
     check "$r13" "its extension resolves to the system's own identifier"
     check "$r14" "the declaring bundle URL names the bundle that declares it"
+    check "$r16" "and it is the bundle, not the plist inside it"
     check "$r15" "and its declaration comes back as a dictionary"
     check "$r8" "the app reached the end: nothing aborted"
     if [ "$run_ok$r1$r2$r3$r4$r5$r6$r7$r8$r9$r10$r11" != "111111111111" ]; then

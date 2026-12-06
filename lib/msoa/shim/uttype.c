@@ -113,6 +113,27 @@ static char *msoa_dynamic_identifier(const char *tag_class, const char *tag) {
 
 static int msoa_uttype_declarations_loaded = 0;
 
+/* The bundle a plist belongs to. UTTypeCopyDeclaringBundleURL answers with the
+ * bundle that declares the type, not with the file inside it, so a path such as
+ * …/CoreTypes.bundle/Contents/Info.plist becomes …/CoreTypes.bundle. */
+static char *msoa_bundle_path_of(const char *plist) {
+  static const char suffix[] = "/Contents/Info.plist";
+  const size_t suffix_len = sizeof(suffix) - 1;
+  size_t len = strlen(plist);
+  char *out;
+
+  if (len > suffix_len && strcmp(plist + (len - suffix_len), suffix) == 0) {
+    len -= suffix_len;
+  }
+  out = (char *)malloc(len + 1);
+  if (out == NULL) {
+    return NULL;
+  }
+  memcpy(out, plist, len);
+  out[len] = '\0';
+  return out;
+}
+
 /* A file's bytes as CFData, read with stdio so no encoding is applied. */
 static CFDataRef msoa_read_file(const char *path) {
   FILE *file;
@@ -732,6 +753,7 @@ CFDictionaryRef UTTypeCopyDeclaration(CFStringRef inUTI) {
 CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef inUTI) {
   char *uti;
   const char *path;
+  char *bundle;
   CFStringRef string;
   CFURLRef url = NULL;
 
@@ -746,10 +768,12 @@ CFURLRef UTTypeCopyDeclaringBundleURL(CFStringRef inUTI) {
     if (path == NULL || *path == '\0') {
       path = MSOAG_CORETYPES_PLIST;
     }
-    string = msoa_cfstring(path);
+    bundle = msoa_bundle_path_of(path);
+    string = bundle != NULL ? msoa_cfstring(bundle) : NULL;
+    free(bundle);
     if (string != NULL) {
       url = CFURLCreateWithFileSystemPath(kCFAllocatorDefault, string,
-                                          kCFURLPOSIXPathStyle, false);
+                                          kCFURLPOSIXPathStyle, true);
       CFRelease(string);
     }
   }
