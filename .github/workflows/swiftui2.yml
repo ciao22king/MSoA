@@ -22,10 +22,19 @@ jobs:
           cd swiftui2
           swift build -c release --disable-sandbox
 
+      - name: Bundle the Swift runtime next to the demo
+        run: |
+          cd swiftui2
+          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
+          echo "binary: $BIN/SwiftUI2Demo"
+          bash scripts/bundle-runtime.sh "$BIN/SwiftUI2Demo"
+          ls -l "$BIN/Frameworks"
+
       - name: Snapshot the demo without a window server
         run: |
           cd swiftui2
-          OUTPUT=$(swift run -c release --disable-sandbox SwiftUI2Demo --snapshot demo.png --size 400x300)
+          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
+          OUTPUT=$("$BIN/SwiftUI2Demo" --snapshot demo.png --size 400x300)
           echo "$OUTPUT"
           echo "$OUTPUT" | grep -Eq 'painted pixels: [1-9][0-9]*' || { echo "the snapshot is blank: nothing was painted"; exit 1; }
 
@@ -40,10 +49,11 @@ jobs:
           [ "$W" = "400" ] && [ "$H" = "300" ] || { echo "wrong size: ${W}x${H}"; exit 1; }
           [ "$BYTES" -gt 1000 ] || { echo "png is too small to hold a drawing"; exit 1; }
 
-      - name: Verify minos 10.13 and no system Swift dependency
+      - name: Verify minos 10.13, bundled runtime and no /usr/lib/swift
         run: |
           cd swiftui2
-          EXE=$(swift build -c release --disable-sandbox --show-bin-path)/SwiftUI2Demo
+          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
+          EXE="$BIN/SwiftUI2Demo"
           echo "--- minimum OS ---"
           otool -l "$EXE" | grep -E 'minos|LC_VERSION_MIN' -A2 | head -8
           MIN=$(otool -l "$EXE" | awk '/minos/ {print $2; exit}')
@@ -52,10 +62,16 @@ jobs:
           fi
           echo "minos: $MIN"
           [ "$MIN" = "10.13" ] || { echo "expected minos 10.13, got '$MIN'"; exit 1; }
+          echo "--- bundled dylibs ---"
+          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib was not bundled"; exit 1; }
           echo "--- linked libraries ---"
           otool -L "$EXE"
           if otool -L "$EXE" | grep -q '/usr/lib/swift'; then
             echo "the executable still depends on the system Swift runtime"
             exit 1
           fi
-          echo "ok: minos 10.13, no /usr/lib/swift dependency"
+          if otool -L "$BIN/Frameworks/libswiftCore.dylib" | grep -q '/usr/lib/swift'; then
+            echo "the bundled libswiftCore still points at /usr/lib/swift"
+            exit 1
+          fi
+          echo "ok: minos 10.13, runtime bundled, no /usr/lib/swift dependency"

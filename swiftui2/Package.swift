@@ -17,10 +17,7 @@ let package = Package(
     .target(name: "SwiftUI2"),
     .executableTarget(
       name: "SwiftUI2Demo",
-      dependencies: ["SwiftUI2"],
-      // macOS 10.13 has no Swift dylibs in the OS: link the standard library
-      // statically so the binary has no /usr/lib/swift dependency at all.
-      linkerSettings: [.unsafeFlags(["-static-stdlib"])]
+      dependencies: ["SwiftUI2"]
     ),
   ]
 )
