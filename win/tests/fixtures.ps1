@@ -70,7 +70,8 @@ function New-TestPeFile {
     [string]$SubsystemVersion = '6.1',
     [string]$Subsystem = 'console',
     [string]$Manifest = '',
-    [string[]]$Imports = @('KERNEL32.dll')
+    [string[]]$Imports = @('KERNEL32.dll'),
+    [hashtable]$ImportFunctions = @{}
   )
 
   $is64 = ($Machine -ne 'x86')
@@ -94,31 +95,84 @@ function New-TestPeFile {
     throw 'the fixture header does not fit before the first section'
   }
 
-  # .text: one import descriptor per DLL, then a terminator, then the names.
+  # .text: one import descriptor per DLL, then a terminator, then the DLL names,
+  # then one import lookup table per DLL and the IMAGE_IMPORT_BY_NAME entries it
+  # points at. The lookup tables are only built for the DLLs the caller lists
+  # functions for, which is what the shim and its tests need.
   $textRva = 0x1000
-  $text = New-Object System.Collections.ArrayList
+  $descriptorSize = ($Imports.Count + 1) * 20
+
+  $nameOffsets = @()
+  $cursor = $descriptorSize
   foreach ($name in $Imports) {
-    for ($i = 0; $i -lt 20; $i++) { [void]$text.Add([byte]0) }
+    $nameOffsets += $cursor
+    $cursor = $cursor + $name.Length + 1
   }
-  for ($i = 0; $i -lt 20; $i++) { [void]$text.Add([byte]0) }
-  $nameOffset = ($Imports.Count + 1) * 20
-  $offsets = @()
+
+  $functionsByDll = @()
   foreach ($name in $Imports) {
-    $offsets += $nameOffset
-    foreach ($character in $name.ToCharArray()) { [void]$text.Add([byte][char]$character) }
-    [void]$text.Add([byte]0)
-    $nameOffset = $nameOffset + $name.Length + 1
+    $list = @()
+    if ($ImportFunctions -and $ImportFunctions.ContainsKey($name)) {
+      $list = @($ImportFunctions[$name])
+    }
+    $functionsByDll += , $list
   }
+
+  $width = 4
+  if ($is64) { $width = 8 }
+
+  $iltBase = $cursor
+  while (($iltBase % 8) -ne 0) { $iltBase++ }
+  $iltOffsets = @()
+  $iltSize = 0
+  foreach ($list in $functionsByDll) {
+    if ($list.Count -gt 0) {
+      $iltOffsets += ($iltBase + $iltSize)
+      $iltSize = $iltSize + (($list.Count + 1) * $width)
+    }
+    else {
+      $iltOffsets += 0
+    }
+  }
+
+  $blobBase = $iltBase + $iltSize
+  $blobOffsets = @{}
+  $cursor = 0
+  for ($index = 0; $index -lt $functionsByDll.Count; $index++) {
+    $list = $functionsByDll[$index]
+    for ($j = 0; $j -lt $list.Count; $j++) {
+      $blobOffsets[('{0}|{1}' -f $index, $j)] = $blobBase + $cursor
+      $cursor = $cursor + (2 + ([string]$list[$j]).Length + 1)
+      if (($cursor % 2) -ne 0) { $cursor++ }
+    }
+  }
+  $textSize = $blobBase + $cursor
+
+  $text = New-Object 'byte[]' $textSize
+  for ($i = 0; $i -lt $text.Length; $i++) { $text[$i] = 0 }
+
   for ($index = 0; $index -lt $Imports.Count; $index++) {
     $descriptor = $index * 20
-    $nameRva = $textRva + $offsets[$index]
-    $text[$descriptor + 12] = [byte]($nameRva -band 0xFF)
-    $text[$descriptor + 13] = [byte](($nameRva -shr 8) -band 0xFF)
-    $text[$descriptor + 14] = [byte](($nameRva -shr 16) -band 0xFF)
-    $text[$descriptor + 15] = [byte](($nameRva -shr 24) -band 0xFF)
+    Set-TestUInt32 $text ($descriptor + 12) ($textRva + $nameOffsets[$index])
+    if ($iltOffsets[$index] -gt 0) {
+      $iltRva = $textRva + $iltOffsets[$index]
+      Set-TestUInt32 $text $descriptor $iltRva
+      Set-TestUInt32 $text ($descriptor + 16) $iltRva
+    }
   }
-  while (($text.Count % 16) -ne 0) { [void]$text.Add([byte]0) }
-  $textSize = $text.Count
+  for ($index = 0; $index -lt $Imports.Count; $index++) {
+    Set-TestAscii $text $nameOffsets[$index] $Imports[$index]
+  }
+  for ($index = 0; $index -lt $Imports.Count; $index++) {
+    $list = $functionsByDll[$index]
+    if ($list.Count -eq 0) { continue }
+    for ($j = 0; $j -lt $list.Count; $j++) {
+      $blob = $blobOffsets[('{0}|{1}' -f $index, $j)]
+      Set-TestUInt32 $text ($iltOffsets[$index] + ($j * $width)) ($textRva + $blob)
+      if ($is64) { Set-TestUInt32 $text ($iltOffsets[$index] + ($j * $width) + 4) 0 }
+      Set-TestAscii $text ($blob + 2) ([string]$list[$j])
+    }
+  }
 
   $resourceRva = 0x2000
   $resource = $null
@@ -196,7 +250,7 @@ function New-TestPeFile {
     Set-TestUInt32 $bytes ($resourceHeader + 36) 0x40000040
   }
 
-  for ($i = 0; $i -lt $text.Count; $i++) { $bytes[$rawStart + $i] = $text[$i] }
+  for ($i = 0; $i -lt $textSize; $i++) { $bytes[$rawStart + $i] = $text[$i] }
   if ($resource) {
     for ($i = 0; $i -lt $resource.Length; $i++) { $bytes[$rawStart + $textSize + $i] = $resource[$i] }
   }

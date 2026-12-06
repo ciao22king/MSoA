@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ciao22king/MSoA/main/data/schemas/msoa-shim-windows.schema.json",
+  "title": "MSoA shim manifest (Windows)",
+  "description": "Machine-readable record written to <app>.msoa-shim.json by `msoa shim` and by `msoa translate --shim` on Windows. It describes every DLL that was stubbed, the imported functions and ordinals the stubs export, and whether the result was verified by reading the stubs back.",
+  "type": "object",
+  "required": [
+    "schema",
+    "generator",
+    "app",
+    "architecture",
+    "host",
+    "trace",
+    "verified",
+    "libraries",
+    "symbols"
+  ],
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version. Always 1 for this format."
+    },
+    "generator": {
+      "type": "string",
+      "description": "The MSoA version that produced the manifest, e.g. \"msoa v1.2.3\"."
+    },
+    "app": {
+      "type": "string",
+      "description": "Absolute path of the executable the stubs were written beside."
+    },
+    "architecture": {
+      "type": "string",
+      "enum": ["x86", "x64", "arm64"],
+      "description": "Machine the stub DLLs are built for, taken from the executable's PE header."
+    },
+    "host": {
+      "type": "string",
+      "description": "The Windows host that wrote the stubs, as MSoA describes it."
+    },
+    "trace": {
+      "type": "boolean",
+      "description": "Always false on Windows: a generated stub has no code path that could report a call."
+    },
+    "verified": {
+      "type": "boolean",
+      "description": "Whether every stub, read back as a PE file, exports each imported name and answers each imported ordinal."
+    },
+    "libraries": {
+      "type": "array",
+      "description": "One entry per DLL that was stubbed.",
+      "items": {
+        "type": "object",
+        "required": ["name", "stub", "functions", "ordinals"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The imported DLL name exactly as it appears in the import table, e.g. \"D3DCOMPILER_47.dll\"."
+          },
+          "stub": {
+            "type": "string",
+            "description": "File name of the stub written next to the executable. It equals the imported name, because the loader matches on it."
+          },
+          "functions": {
+            "type": "array",
+            "description": "The imported functions the stub exports by name.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ordinals": {
+            "type": "array",
+            "description": "The imported ordinals the stub's export table answers.",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "symbols": {
+      "type": "array",
+      "description": "Every function the stubs answer, library-qualified as <dll>!<name> or <dll>!#<ordinal>.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

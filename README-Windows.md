@@ -197,6 +197,8 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa layer <app> --layer NAME` | Record a per-user layer; `--list` shows them |
 | `msoa unlayer <app>` | Remove one again (`--all` clears every entry) |
 | `msoa layers` | The layers Windows offers and what version each one reports |
+| `msoa shim <app>` | Stand in for the DLLs this PC does not have, so the app starts (`--dry-run`) |
+| `msoa revert-shim <app>` | Delete the stubs and their records again |
 | `msoa revert <folder>` | Undo a translation from its `.msoa-orig` backup |
 | `msoa history` | Past translations, their result and what they changed |
 | `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
@@ -218,11 +220,13 @@ GitHub releases, checks its architecture, and copies it next to the translated
 `.exe`, where the Windows loader looks first. Nothing is installed system-wide.
 When nothing can be found, the DLL is reported and the open-source projects that
 build it are named, or it is called vendor-only so you know a replacement app is
-the way forward. `--no-fetch` turns the lookup off.
+the way forward. `--no-fetch` turns the lookup off. Add `--shim` and whatever is
+still missing becomes a stub DLL beside the copy, so the app starts instead of
+refusing to.
 
 Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 `translate`, `net` and `status` → `online`, `hw` → `hardware`, `info` →
-`version`, `selfupdate` → `self-update`, `unshim` → `unlayer`, `--version` and
+`version`, `selfupdate` → `self-update`, `unshim` → `revert-shim`, `--version` and
 `-V` → `version`, `--help` and `-h` → `help`. A path as the first word means
 `compat`: `msoa .\SomeApp.msix --json` is `msoa compat .\SomeApp.msix --json`.
 
@@ -249,6 +253,8 @@ Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 --no-fetch                Do not look for a missing DLL at all; just report it
                           (default: use a copy already on this PC, else fetch an
                           open-source build and put it next to the copy)
+--shim                    When a DLL is still missing after the lookup, write
+                          a stub for it beside the copy so the app starts (.exe)
 --no-pack                 MSIX: leave the unpacked folder, do not call makeappx
 ```
 
@@ -396,6 +402,49 @@ layer string, so deleting the value in `regedit` undoes it just as completely.
 No administrator and no system setting is involved, and the result is visible
 under the app's Properties → Compatibility tab.
 
+## Standing in for a DLL this PC does not have (`msoa shim`)
+
+Windows stops an app before `main()` when a DLL in its import table is not on the
+PC — *"The code execution cannot proceed because D3DCOMPILER_47.dll was not
+found"* — and no compatibility layer changes that, because the file really is
+not there.
+
+`msoa shim` writes a stand-in DLL beside the executable. It exports every
+function the app imports from the missing DLL, each one returning zero, and
+because the Windows loader searches the app's own folder before `System32` the
+stub is found and the app starts. Nothing is installed system-wide and no byte of
+the app changes, so undoing it is a file delete.
+
+```powershell
+msoa shim .\SomeApp.exe --dry-run      # what would be stubbed
+msoa shim .\SomeApp.exe                # write the stubs, verify them
+msoa revert-shim .\SomeApp.exe         # delete them again
+msoa translate .\SomeApp.exe --shim    # the same step inside a translation
+```
+
+No compiler is involved: `win/lib/55-shim.ps1` writes the PE file byte by byte —
+DOS and PE headers, one `.text` section holding the export directory and the stub
+body, a `.reloc` page, a recomputed checksum — so this works on Windows XP SP3
+and a stock Windows 7 as well. After writing, shim reads every stub back, checks
+that the export table answers each imported name and each imported ordinal, and
+prints `verified` only when it does.
+
+Every stubbed DLL and function is printed and recorded in `<app>.msoa-shim` and
+`<app>.msoa-shim.json`; the shape of the JSON is published in
+`data/schemas/msoa-shim-windows.schema.json`. `revert-shim` removes only the
+files that record names, so a real DLL someone put in the folder is left alone,
+and `msoa revert` removes the stubs along with the rest of a translation.
+
+Three limits, stated rather than hidden:
+
+* a stub answers zero, not an implementation: the feature that needs the DLL
+  stays broken, usually as an empty window or a null result
+* on 32-bit x86 a `stdcall` import also expects the callee to pop its arguments,
+  and a stub cannot know how many there are. 64-bit code passes them in
+  registers, so the x64 and arm64 stubs are the ones to rely on
+* the stub wins over `System32` while it sits next to the `.exe`. If the real
+  runtime is installed later, run `msoa revert-shim` first
+
 ## `msoa compat --json`
 
 `--json` prints schema 1 and nothing else, so a wrapper or a support script does
@@ -413,7 +462,7 @@ not have to parse prose. The shape matches the macOS side:
   "pe": { "machine": "x64", "subsystem": "windows", "osVersion": "10.0",
           "subsystemVersion": "10.0", "dotnet": false, "signed": true },
   "frameworks": [ { "name": "VCLibs", "minimum": "14.0", "present": true } ],
-  "libraries": [ { "name": "KERNEL32.dll", "state": "present" } ],
+  "libraries": [ { "name": "KERNEL32.dll", "state": "present", "functions": 3, "shim": false } ],
   "compatibility": { "layers": [] },
   "advisory": [],
   "verdict": "translatable",

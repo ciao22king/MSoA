@@ -25,6 +25,12 @@ function Get-MsoaUInt32 {
   return [BitConverter]::ToUInt32($Bytes, $Offset)
 }
 
+function Get-MsoaUInt64 {
+  param([byte[]]$Bytes, [int]$Offset)
+  if ($Offset -lt 0 -or ($Offset + 8) -gt $Bytes.Length) { return [uint64]0 }
+  return [BitConverter]::ToUInt64($Bytes, $Offset)
+}
+
 function Get-MsoaAsciiZ {
   param([byte[]]$Bytes, [int]$Offset, [int]$Max = 260)
   if ($Offset -lt 0 -or $Offset -ge $Bytes.Length) { return '' }
@@ -101,6 +107,8 @@ function Read-MsoaPeInfo {
     IsDotNet          = false
     IsSigned          = false
     Imports           = @()
+    ImportDetails     = @()
+    DataDirectories   = @()
     Sections          = @()
     Manifest          = $null
     ManifestSource    = 'none'
@@ -190,29 +198,25 @@ function Read-MsoaPeInfo {
     }
   }
   $info.Sections = $sections
+  $info.DataDirectories = $dirs
 
   if ($dirs.Count -gt 4 -and $dirs[4].Size -gt 0) { $info.IsSigned = $true }
   if ($dirs.Count -gt 14 -and $dirs[14].Size -gt 0) { $info.IsDotNet = $true }
 
-  # Imports: the DLL names the loader has to resolve before main() runs.
-  $imports = New-Object System.Collections.ArrayList
+  # Imports: the DLL names the loader has to resolve before main() runs, and the
+  # functions it looks up in each of them. The names are what a stub DLL has to
+  # export, so they are read here rather than inferred.
+  $details = @()
   if ($dirs.Count -gt 1 -and $dirs[1].Rva -gt 0) {
-    $offset = ConvertFrom-MsoaRva $sections $dirs[1].Rva
-    if ($offset -ge 0) {
-      for ($i = 0; $i -lt 512; $i++) {
-        $descriptor = $offset + ($i * 20)
-        if (($descriptor + 20) -gt $bytes.Length) { break }
-        $nameRva = Get-MsoaUInt32 $bytes ($descriptor + 12)
-        if ($nameRva -eq 0) { break }
-        $nameOffset = ConvertFrom-MsoaRva $sections $nameRva
-        if ($nameOffset -lt 0) { break }
-        $name = Get-MsoaAsciiZ $bytes $nameOffset 260
-        if (-not $name) { break }
-        [void]$imports.Add($name)
-      }
-    }
+    $details = Read-MsoaPeImportDescriptors -Bytes $bytes -Sections $sections `
+      -ImportRva $dirs[1].Rva -Is64Bit $info.Is64Bit
+  }
+  $imports = New-Object System.Collections.ArrayList
+  foreach ($detail in @($details)) {
+    if ($detail -and $detail.Name) { [void]$imports.Add($detail.Name) }
   }
   $info.Imports = @($imports)
+  $info.ImportDetails = @($details)
 
   # Manifest: an embedded resource (RT_MANIFEST = 24) wins over a sidecar file.
   $resource = $null
@@ -241,6 +245,139 @@ function Read-MsoaPeInfo {
   }
 
   return $info
+}
+
+# Read-MsoaPeImportDescriptors — one entry per imported DLL, each with the
+# functions the file expects it to export.
+#
+# Two kinds of thunk exist. A name thunk is an RVA to IMAGE_IMPORT_BY_NAME: a
+# hint word and the exported name. An ordinal thunk has the high bit set and
+# carries the ordinal instead, which is how an app can import from a DLL without
+# naming anything. Both are kept, because an export table has to answer both.
+function Read-MsoaPeImportDescriptors {
+  param([byte[]]$Bytes, $Sections, [uint32]$ImportRva, [bool]$Is64Bit)
+
+  $list = New-Object System.Collections.ArrayList
+  if (-not $ImportRva) { return , $list }
+  $offset = ConvertFrom-MsoaRva $Sections $ImportRva
+  if ($offset -lt 0) { return , $list }
+
+  $width = 4
+  $ordinalFlag = [uint64]2147483648
+  if ($Is64Bit) {
+    $width = 8
+    $ordinalFlag = [uint64]1 -shl 63
+  }
+
+  for ($i = 0; $i -lt 512; $i++) {
+    $descriptor = $offset + ($i * 20)
+    if (($descriptor + 20) -gt $Bytes.Length) { break }
+    $nameRva = Get-MsoaUInt32 $Bytes ($descriptor + 12)
+    if ($nameRva -eq 0) { break }
+    $nameOffset = ConvertFrom-MsoaRva $Sections $nameRva
+    if ($nameOffset -lt 0) { break }
+    $name = Get-MsoaAsciiZ $Bytes $nameOffset 260
+    if (-not $name) { break }
+
+    # OriginalFirstThunk is the untouched lookup table; when a linker stripped
+    # it, FirstThunk still holds the same values at load time.
+    $lookup = Get-MsoaUInt32 $Bytes $descriptor
+    if ($lookup -eq 0) { $lookup = Get-MsoaUInt32 $Bytes ($descriptor + 16) }
+
+    $functions = New-Object System.Collections.ArrayList
+    $thunkOffset = ConvertFrom-MsoaRva $Sections $lookup
+    if ($thunkOffset -ge 0) {
+      for ($j = 0; $j -lt 65536; $j++) {
+        $entry = $thunkOffset + ($j * $width)
+        if (($entry + $width) -gt $Bytes.Length) { break }
+        if ($Is64Bit) { $value = Get-MsoaUInt64 $Bytes $entry }
+        else { $value = [uint64](Get-MsoaUInt32 $Bytes $entry) }
+        if ($value -eq 0) { break }
+        if (($value -band $ordinalFlag) -ne 0) {
+          [void]$functions.Add(@{ Name = ''; Ordinal = [int]($value -band 0xFFFF) })
+          continue
+        }
+        $importNameOffset = ConvertFrom-MsoaRva $Sections ([uint32]$value)
+        if ($importNameOffset -lt 0) { continue }
+        # The hint word sits in front of the name.
+        $importName = Get-MsoaAsciiZ $Bytes ($importNameOffset + 2) 512
+        if ($importName) { [void]$functions.Add(@{ Name = $importName; Ordinal = 0 }) }
+      }
+    }
+    [void]$list.Add(@{ Name = $name; Functions = @($functions) })
+  }
+  return , $list
+}
+
+# Read-MsoaPeExports — what a PE file offers to the loader: its name, its
+# ordinal base and every exported name with the ordinal it answers to. Used to
+# check a generated stub, because a stub that does not export what the app
+# imports is the same failure one step later.
+function Read-MsoaPeExports {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  $result = @{
+    Valid    = $false
+    DllName  = ''
+    Base     = 0
+    Count    = 0
+    Names    = @()
+    Ordinals = @()
+    Error    = ''
+  }
+
+  $info = Read-MsoaPeInfo -Path $Path
+  if (-not $info.Valid) {
+    $result.Error = $(if ($info.Error) { $info.Error } else { 'not a PE file' })
+    return $result
+  }
+  if ($info.DataDirectories.Count -lt 1) {
+    $result.Error = 'no export directory'
+    return $result
+  }
+  $directory = $info.DataDirectories[0]
+  if (-not $directory -or [uint32]$directory.Rva -eq 0) {
+    $result.Error = 'no export directory'
+    return $result
+  }
+  $bytes = [System.IO.File]::ReadAllBytes($Path)
+  $offset = ConvertFrom-MsoaRva $info.Sections ([uint32]$directory.Rva)
+  if ($offset -lt 0) {
+    $result.Error = 'the export directory is outside the file'
+    return $result
+  }
+
+  $result.Valid = $true
+  $nameRva = Get-MsoaUInt32 $bytes ($offset + 12)
+  $result.Base = [int](Get-MsoaUInt32 $bytes ($offset + 16))
+  $result.Count = [int](Get-MsoaUInt32 $bytes ($offset + 20))
+  $nameCount = [int](Get-MsoaUInt32 $bytes ($offset + 24))
+  $namesRva = Get-MsoaUInt32 $bytes ($offset + 32)
+  $ordinalsRva = Get-MsoaUInt32 $bytes ($offset + 36)
+
+  if ($nameRva -gt 0) {
+    $nameOffset = ConvertFrom-MsoaRva $info.Sections $nameRva
+    if ($nameOffset -ge 0) { $result.DllName = Get-MsoaAsciiZ $bytes $nameOffset 260 }
+  }
+
+  $names = New-Object System.Collections.ArrayList
+  $ordinals = New-Object System.Collections.ArrayList
+  $namesOffset = ConvertFrom-MsoaRva $info.Sections $namesRva
+  $ordinalsOffset = ConvertFrom-MsoaRva $info.Sections $ordinalsRva
+  if ($namesOffset -ge 0 -and $ordinalsOffset -ge 0) {
+    for ($i = 0; $i -lt $nameCount; $i++) {
+      if (($namesOffset + ($i * 4) + 4) -gt $bytes.Length) { break }
+      $entryRva = Get-MsoaUInt32 $bytes ($namesOffset + ($i * 4))
+      $entryOffset = ConvertFrom-MsoaRva $info.Sections $entryRva
+      if ($entryOffset -lt 0) { continue }
+      [void]$names.Add((Get-MsoaAsciiZ $bytes $entryOffset 512))
+      $index = Get-MsoaUInt16 $bytes ($ordinalsOffset + ($i * 2))
+      [void]$ordinals.Add([int]$index + $result.Base)
+    }
+  }
+  $result.Names = @($names)
+  $result.Ordinals = @($ordinals)
+  return $result
 }
 
 # Get-MsoaResourceEntries — one resource directory level.

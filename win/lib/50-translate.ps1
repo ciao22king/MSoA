@@ -196,7 +196,7 @@ function Invoke-MsoaTranslate {
     '--target', '-t', '--output', '-o', '--layer', '--manifest-os'
   ) -FlagOptions @(
     '--as-invoker', '--no-pe', '--replace', '--force', '-f', '--dry-run', '-n',
-    '--strict', '--no-pack', '--fetch', '--no-fetch'
+    '--strict', '--no-pack', '--fetch', '--no-fetch', '--shim'
   )
   if ($parsed.Positional.Count -eq 0) {
     Stop-Msoa 'usage: msoa translate <app.exe|package.msix> [options]'
@@ -241,6 +241,10 @@ function Invoke-MsoaTranslate {
     Stop-Msoa ('--target {0} is below Windows 10 (build 10240), where MSIX starts' -f $targetBuild)
   }
 
+  if ($an.Kind -eq 'msix' -and (Test-MsoaOption $options '--shim')) {
+    Write-MsoaNote '--shim applies to .exe files: a package has no folder beside it to write a stub in'
+  }
+
   try {
     if ($an.Kind -eq 'msix') {
       $code = Invoke-MsoaTranslateMsix -Analysis $an -OutputRoot $outputRoot -TargetBuild $targetBuild `
@@ -253,6 +257,7 @@ function Invoke-MsoaTranslate {
         -ManifestOs:(Get-MsoaOption $options '--manifest-os') `
         -Layer:(Get-MsoaOption $options '--layer') `
         -NoFetch:(Test-MsoaOption $options '--no-fetch') `
+        -Shim:(Test-MsoaOption $options '--shim') `
         -Replace:(Test-MsoaOption $options '--replace')
     }
   }
@@ -280,6 +285,7 @@ function Invoke-MsoaTranslateExe {
     [string]$ManifestOs = '',
     [string]$Layer = '',
     [switch]$NoFetch,
+    [switch]$Shim,
     [switch]$Replace
   )
 
@@ -426,9 +432,29 @@ function Invoke-MsoaTranslateExe {
   # start-up with "the DLL could not be found". A build that is already on this
   # PC, or one an open-source project publishes, is copied next to the copy;
   # only what is still missing is reported. --no-fetch keeps this offline.
+  $missingNames = @()
+  foreach ($item in $Analysis.Libraries) {
+    if ($item.State -eq 'missing') { $missingNames += $item.Name }
+  }
+  $unresolved = $missingNames
   if (-not $NoFetch -and $Analysis.Libraries.Count -gt 0) {
-    $missing = Invoke-MsoaLibraryResolution -Libraries $Analysis.Libraries -Destination $targetDir -DryRun:$DryRun
-    foreach ($name in $missing) { [void]$changes.Add(('missing library: {0}' -f $name)) }
+    $unresolved = @(Invoke-MsoaLibraryResolution -Libraries $Analysis.Libraries -Destination $targetDir -DryRun:$DryRun)
+  }
+  foreach ($name in $unresolved) { [void]$changes.Add(('missing library: {0}' -f $name)) }
+
+  # --shim: what is still missing after the lookup gets a stub DLL beside the
+  # copy, so the loader finds a file, the app starts, and only the feature that
+  # needs it answers zero.
+  $shimReport = $null
+  if ($Shim -and $unresolved.Count -gt 0) {
+    Write-MsoaStep 'shim'
+    $shimReport = Invoke-MsoaShimForExe -ExePath $targetExe -Directory $targetDir `
+      -DryRun:$DryRun -OnlyNames $unresolved
+    if ($shimReport -and $shimReport.Targets.Count -gt 0) {
+      foreach ($target in $shimReport.Targets) {
+        [void]$changes.Add(('shim: {0} ({1} symbol(s), stubs return zero)' -f $target.Name, $target.Total))
+      }
+    }
   }
 
   $metadataDocument = @{
@@ -443,6 +469,11 @@ function Invoke-MsoaTranslateExe {
     host     = (Get-MsoaHostDescription)
     target   = @{ build = $TargetBuild; label = (Get-MsoaBuildLabel $TargetBuild) }
     layers   = @($layerNames)
+    shim     = @{
+      libraries = $(if ($shimReport) { @($shimReport.Targets | ForEach-Object { $_.Name }) } else { @() })
+      symbols   = $(if ($shimReport) { $shimReport.Symbols } else { 0 })
+      verified  = $(if ($shimReport) { [bool]$shimReport.Verified } else { $false })
+    }
     header   = @{
       osVersionBefore        = $Analysis.Pe.OsVersion
       osVersionAfter         = (Read-MsoaPeInfo -Path $targetExe).OsVersion
@@ -643,7 +674,7 @@ function Invoke-MsoaInstall {
     '--target', '-t', '--output', '-o', '--layer', '--manifest-os'
   ) -FlagOptions @(
     '--as-invoker', '--no-pe', '--replace', '--force', '-f', '--dry-run', '-n',
-    '--strict', '--no-pack', '--desktop', '--no-desktop', '--fetch', '--no-fetch'
+    '--strict', '--no-pack', '--desktop', '--no-desktop', '--fetch', '--no-fetch', '--shim'
   )
   if ($parsed.Positional.Count -eq 0) {
     Stop-Msoa 'usage: msoa install <app.exe|package.msix> [options]'
@@ -875,6 +906,11 @@ function Invoke-MsoaRevert {
       if (Remove-MsoaLayer -Path $target) {
         Write-MsoaOk ('compatibility layer removed for {0}' -f $candidates[0].Name)
       }
+    }
+    $record = Join-Path $directory ($base + '.msoa-shim')
+    if (Test-Path -LiteralPath $record) {
+      $stubs = Invoke-MsoaRevertShimFor -RecordPath $record
+      if ($stubs -gt 0) { Write-MsoaOk ('removed {0} stub DLL(s) the translation added' -f $stubs) }
     }
     foreach ($extra in @(($base + '.msoa.cmd'), ($base + '.msoa.json'))) {
       $candidate = Join-Path $directory $extra

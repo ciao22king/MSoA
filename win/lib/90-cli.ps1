@@ -184,6 +184,44 @@ Layers MSoA knows (msoa layers prints the table):
 '@
       return 0
     }
+    '^(shim|revert-shim)$' {
+      Write-MsoaLine @'
+msoa shim <app.exe> [--dry-run]
+msoa revert-shim <app.exe|folder>
+
+When an app imports a DLL this PC does not have, Windows stops it before
+main(): "The code execution cannot proceed because <DLL> was not found". No
+compatibility layer fixes that, because the file really is not there.
+
+shim writes a stand-in DLL next to the executable, exporting every function the
+app imports from it, each one returning zero. The Windows loader searches the
+app's own folder first, so the stub is found and the app starts: the code paths
+that never touch the missing DLL work, the ones that do get NULL.
+
+No compiler is needed: the stub is a PE file MSoA writes itself, which is why
+this works on Windows XP SP3 and a stock Windows 7 as well. After writing, shim
+reads every stub back and checks it exports what the app asks for; it says so
+when one does not.
+
+Every stubbed DLL and function is printed and recorded in <app>.msoa-shim and
+<app>.msoa-shim.json. This is not a backport: the DLL does not exist on this PC,
+so a feature that needs it stays broken.
+
+Options:
+  --dry-run, -n          List what would be stubbed, write nothing
+
+Limits worth knowing:
+  * a stub answers zero, not an implementation
+  * on 32-bit x86 a stdcall import also expects the callee to pop its arguments,
+    which a stub cannot know. 64-bit code passes them in registers, so x64 and
+    arm64 stubs are the ones to rely on
+  * a real DLL already in the folder is never overwritten
+
+revert-shim deletes the stubs and both records. It only removes files the record
+names, so a DLL someone put there by hand is left alone.
+'@
+      return 0
+    }
     '^(compat|plan)$' {
       Write-MsoaLine @'
 msoa compat <app.exe|package.msix> [--json]
@@ -358,6 +396,9 @@ Commands:
   layer <app> --layer N     Record a per-user compatibility layer (HKCU)
   unlayer <app>             Remove it again (--all removes every entry)
   layers                    The layers Windows offers, and what they report
+  shim <app>                Stub the DLLs this PC does not have so the app
+                            starts (those functions then return zero)
+  revert-shim <app>         Delete the stubs and their records again
   revert <folder>           Undo a translation from its .msoa-orig backup
   history                   Past translations and what they changed
   online                    Check the network MSoA uses: GitHub, the table,
@@ -381,6 +422,8 @@ translate options:
   --fetch / --no-fetch      When a DLL is missing, use a copy already on this
                             PC or fetch an open-source build and put it next
                             to the copy (--no-fetch keeps the whole run offline)
+  --shim                    When a DLL is still missing after that, write a
+                            stub for it beside the copy so the app starts
   --desktop / --no-desktop  Put a shortcut named "<App> (MSoA).lnk" on the
                             Desktop, using the app's own icon (install only)
 
@@ -407,6 +450,8 @@ What this tool is, and is not:
     a compatibility layer is what makes it see the Windows it expects
   * a layer can only report an OLDER Windows. No supported Windows mechanism
     makes an app believe it runs on a newer one, and MSoA will not claim it does
+  * a missing DLL can be stood in for (msoa shim), but a stub answers zero: the
+    app starts, the feature that needs that DLL does not work
   * translation changes the app, never the operating system: no admin, no
     system files, and every change is undoable with msoa revert
   * it runs on the Windows PowerShell the machine already has: 2.0 on Windows
@@ -547,6 +592,7 @@ function Invoke-MsoaDoctor {
   }
   if (Test-MsoaCommand 'Add-AppxPackage') { Write-MsoaOk 'Add-AppxPackage' }
   else { Write-MsoaNote 'Add-AppxPackage not available (installing an MSIX)' }
+  Write-MsoaNote 'the shim needs no compiler: the stub PE is written byte by byte'
 
   Write-MsoaStep 'compatibility layers'
   $store = Read-MsoaLayerStore
@@ -757,8 +803,10 @@ function Invoke-MsoaMain {
     'run'       = 'run'
     'layer'     = 'layer'
     'unlayer'   = 'unlayer'
-    'unshim'    = 'unlayer'
     'layers'    = 'layers'
+    'shim'      = 'shim'
+    'revert-shim' = 'revert-shim'
+    'unshim'    = 'revert-shim'
     'revert'    = 'revert'
     'history'   = 'history'
     'online'    = 'online'
@@ -830,6 +878,8 @@ function Invoke-MsoaMain {
     'layer' { return (Invoke-MsoaLayer -Arguments $rest) }
     'unlayer' { return (Invoke-MsoaUnlayer -Arguments $rest) }
     'layers' { return (Invoke-MsoaLayers -Arguments $rest) }
+    'shim' { return (Invoke-MsoaShim -Arguments $rest) }
+    'revert-shim' { return (Invoke-MsoaRevertShim -Arguments $rest) }
     'revert' { return (Invoke-MsoaRevert -Arguments $rest) }
     'history' { return (Invoke-MsoaHistory -Arguments $rest) }
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }

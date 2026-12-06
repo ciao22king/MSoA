@@ -1023,6 +1023,122 @@ Check 'a text tree profiles as text and compresses well' ($textProfile.TextRatio
 Remove-Item Env:MSOA_AI_MODEL -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------------------
+# shim
+# ---------------------------------------------------------------------------
+
+Write-Section 'shim'
+
+$shimDir = Join-Path $work 'shim'
+New-Item -ItemType Directory -Path $shimDir -Force | Out-Null
+$shimExe = Join-Path $shimDir 'ShimApp.exe'
+$shimFunctions = @{}
+$shimFunctions['KERNEL32.dll'] = @('GetProcAddress', 'LoadLibraryW')
+$shimFunctions['D3DCOMPILER_47.dll'] = @('D3DCompile', 'D3DCompile2')
+[void](New-TestPeFile -Path $shimExe -Imports @('KERNEL32.dll', 'D3DCOMPILER_47.dll') -ImportFunctions $shimFunctions)
+
+$shimPe = Read-MsoaPeInfo -Path $shimExe
+$d3d = @($shimPe.ImportDetails | Where-Object { $_.Name -ieq 'D3DCOMPILER_47.dll' })
+Check 'the import table keeps the imported functions, not only the DLL' ($d3d.Count -eq 1 -and @($d3d[0].Functions).Count -eq 2)
+$kernel = @($shimPe.ImportDetails | Where-Object { $_.Name -ieq 'KERNEL32.dll' })
+Check 'every DLL keeps its own functions' ($kernel.Count -eq 1 -and @($kernel[0].Functions).Count -eq 2)
+
+$shimCompat = Invoke-MsoaChild -CliArguments @('compat', $shimExe)
+CheckMatch 'compat names the missing DLL' 'D3DCOMPILER_47.dll' $shimCompat.Output
+CheckMatch 'compat counts the functions it would stub' '2 function\(s\) imported' $shimCompat.Output
+CheckMatch 'compat points at the shim' 'msoa shim' $shimCompat.Output
+
+$shimJson = Invoke-MsoaChild -CliArguments @('compat', $shimExe, '--json')
+$plan = $null
+try { $plan = ConvertFrom-MsoaJson -Text $shimJson.Output } catch { $plan = $null }
+Check 'compat --json works for an app with a missing DLL' ([bool]$plan) $shimJson.Output
+if ($plan) {
+  Check 'the shim is part of the plan' (@($plan.plan) -contains 'shim')
+  $entry = @($plan.libraries | Where-Object { $_.name -ieq 'D3DCOMPILER_47.dll' })
+  Check 'the missing library is flagged as stubable' ($entry.Count -eq 1 -and $entry[0].shim -eq $true)
+  CheckEqual 'the function count travels in the JSON' '2' $entry[0].functions
+}
+
+$shimDry = Invoke-MsoaChild -CliArguments @('shim', $shimExe, '--dry-run')
+Check 'shim --dry-run exits 0' ($shimDry.Code -eq 0) $shimDry.Output
+Check 'shim --dry-run builds nothing' (-not (Test-Path -LiteralPath (Join-Path $shimDir 'D3DCOMPILER_47.dll'))) $shimDry.Output
+CheckMatch 'the dry run says what it would write' 'dry run' $shimDry.Output
+
+$shimRun = Invoke-MsoaChild -CliArguments @('shim', $shimExe)
+Check 'shim exits 0' ($shimRun.Code -eq 0) $shimRun.Output
+$stubPath = Join-Path $shimDir 'D3DCOMPILER_47.dll'
+Check 'the stub DLL lands next to the app' (Test-Path -LiteralPath $stubPath) $shimRun.Output
+CheckMatch 'shim says what it stubbed' 'wrote D3DCOMPILER_47.dll' $shimRun.Output
+CheckMatch 'shim verifies its own work' 'verified' $shimRun.Output
+
+$exports = Read-MsoaPeExports -Path $stubPath
+Check 'the stub reads back as a PE file' $exports.Valid ("error: {0}" -f $exports.Error)
+CheckEqual 'the stub is named after the DLL it stands in for' 'D3DCOMPILER_47.dll' $exports.DllName
+Check 'it exports the first function' ($exports.Names -contains 'D3DCompile')
+Check 'it exports the second function' ($exports.Names -contains 'D3DCompile2')
+Check 'it exports nothing it was not asked for' (-not ($exports.Names -contains 'GetProcAddress'))
+
+$recordPath = Join-Path $shimDir 'ShimApp.msoa-shim'
+Check 'the record is written beside the app' (Test-Path -LiteralPath $recordPath)
+CheckMatch 'the record names the library' 'library.+D3DCOMPILER_47.dll' ((Read-MsoaTextFile -Path $recordPath))
+$recordJson = $null
+try { $recordJson = ConvertFrom-MsoaJson -Text (Read-MsoaTextFile -Path ($recordPath + '.json')) } catch { $recordJson = $null }
+Check 'the JSON manifest is readable' ([bool]$recordJson)
+if ($recordJson) {
+  CheckEqual 'the manifest is schema 1' '1' $recordJson.schema
+  Check 'the manifest says the stubs verified' ($recordJson.verified -eq $true)
+  CheckEqual 'one library is recorded' '1' @($recordJson.libraries).Count
+  Check 'the symbols are recorded, library-qualified' (@($recordJson.symbols) -contains 'D3DCOMPILER_47.dll!D3DCompile')
+}
+
+$shimAgain = Invoke-MsoaChild -CliArguments @('shim', $shimExe)
+CheckMatch 'with the stub in place there is nothing left to shim' 'every DLL this app imports exists' $shimAgain.Output
+
+$shimInspect = Invoke-MsoaChild -CliArguments @('inspect', $shimExe)
+CheckMatch 'inspect reports the shim' 'stub DLLs' $shimInspect.Output
+CheckMatch 'inspect names the stub it found' 'D3DCOMPILER_47.dll' $shimInspect.Output
+
+# translate --shim: the stub is built into the copy, not the source folder.
+$copySource = Join-Path $work 'shim-copy-src'
+New-Item -ItemType Directory -Path $copySource -Force | Out-Null
+$copyExe = Join-Path $copySource 'CopyApp.exe'
+[void](New-TestPeFile -Path $copyExe -Imports @('KERNEL32.dll', 'D3DCOMPILER_47.dll') -ImportFunctions $shimFunctions)
+$shimOut = Join-Path $work 'shim-out'
+$translated = Invoke-MsoaChild -CliArguments @('translate', $copyExe, '--shim', '--no-fetch', '--output', $shimOut, '--force')
+Check 'translate --shim exits 0' ($translated.Code -eq 0) $translated.Output
+$copiedStub = Join-Path (Join-Path $shimOut 'CopyApp') 'D3DCOMPILER_47.dll'
+Check 'translate --shim ships the stub with the copy' (Test-Path -LiteralPath $copiedStub) $translated.Output
+$copyMeta = Join-Path (Join-Path $shimOut 'CopyApp') 'CopyApp.msoa.json'
+$meta = $null
+if (Test-Path -LiteralPath $copyMeta) { $meta = ConvertFrom-MsoaJson -Text (Read-MsoaTextFile -Path $copyMeta) }
+Check 'the translation record exists' ([bool]$meta)
+if ($meta) {
+  Check 'the translation record lists the stub' (@($meta.shim.libraries) -contains 'D3DCOMPILER_47.dll')
+  Check 'the translation record says the stub verified' ($meta.shim.verified -eq $true)
+}
+
+# The writer itself: every architecture MSoA stubs for, and an ordinal import.
+$stub86 = Join-Path $work 'stub86.dll'
+[void](Write-MsoaStubDll -Path $stub86 -Machine 'x86' -DllName 'old.dll' -Names @('OldFunc') -Ordinals @(3))
+CheckEqual 'a 32-bit stub is a PE32 DLL' 'x86' (Read-MsoaPeInfo -Path $stub86).MachineName
+$exports86 = Read-MsoaPeExports -Path $stub86
+Check 'the x86 stub exports its name' ($exports86.Names -contains 'OldFunc')
+Check 'an imported ordinal beyond the names still has a table entry' ($exports86.Count -ge 3)
+
+$stubArm = Join-Path $work 'stubarm.dll'
+[void](Write-MsoaStubDll -Path $stubArm -Machine 'arm64' -DllName 'arm.dll' -Names @('ArmFunc'))
+CheckEqual 'an arm64 stub is a PE32+ arm64 DLL' 'arm64' (Read-MsoaPeInfo -Path $stubArm).MachineName
+Check 'the arm64 stub exports its name' ((Read-MsoaPeExports -Path $stubArm).Names -contains 'ArmFunc')
+
+$revertShim = Invoke-MsoaChild -CliArguments @('revert-shim', $shimExe)
+Check 'revert-shim exits 0' ($revertShim.Code -eq 0) $revertShim.Output
+Check 'the stub is gone' (-not (Test-Path -LiteralPath $stubPath))
+Check 'both records are gone' ((-not (Test-Path -LiteralPath $recordPath)) -and (-not (Test-Path -LiteralPath ($recordPath + '.json'))))
+
+$revertAgain = Invoke-MsoaChild -CliArguments @('revert-shim', $shimExe)
+Check 'revert-shim without a record exits 1' ($revertAgain.Code -eq 1) $revertAgain.Output
+CheckMatch 'and says there is nothing to undo' 'no .msoa-shim record' $revertAgain.Output
+
+# ---------------------------------------------------------------------------
 # installer
 # ---------------------------------------------------------------------------
 

@@ -117,6 +117,19 @@ function Get-MsoaDependencyStates {
   return , $result
 }
 
+# Get-MsoaImportFunctionCount — how many functions the app imports from a DLL.
+# Zero means the import table named the DLL but MSoA could not read further,
+# which is what decides whether a stub can be built for it.
+function Get-MsoaImportFunctionCount {
+  param($Pe = $null, [string]$Name = '')
+
+  if (-not $Pe -or -not $Name) { return 0 }
+  foreach ($entry in @($Pe.ImportDetails)) {
+    if ($entry -and $entry.Name -ieq $Name) { return @($entry.Functions).Count }
+  }
+  return 0
+}
+
 # Test-MsoaPackageInstalled — is an MSIX framework dependency present? Only
 # answerable on Windows, and only as an advisory.
 function Test-MsoaPackageInstalled {
@@ -344,6 +357,7 @@ function Get-MsoaPlanSteps {
     'missing-dependencies' {
       [void]$steps.Add('dependencies')
       [void]$steps.Add('translate')
+      [void]$steps.Add('shim')
     }
   }
   return , $steps
@@ -446,7 +460,13 @@ function Write-MsoaAnalysis {
     Write-MsoaLine ''
     Write-MsoaLine '  DLLs the loader needs and MSoA cannot find:'
     foreach ($item in $missing) {
-      Write-MsoaLine ('    - {0}' -f $item.Name)
+      $functions = Get-MsoaImportFunctionCount -Pe $an.Pe -Name $item.Name
+      if ($functions -gt 0) {
+        Write-MsoaLine ('    - {0}  ({1} imported function(s))' -f $item.Name, $functions)
+      }
+      else {
+        Write-MsoaLine ('    - {0}' -f $item.Name)
+      }
     }
   }
 
@@ -464,6 +484,7 @@ function Write-MsoaAnalysisRecommendation {
   $an = Get-MsoaAnalysis
   $verdict = Get-MsoaVerdict
   $command = Get-MsoaSuggestedCommand
+  $quoted = Quote-MsoaArg $an.Input
 
   switch ($verdict) {
     'ready' {
@@ -476,6 +497,8 @@ function Write-MsoaAnalysisRecommendation {
     'missing-dependencies' {
       Write-MsoaLine '  DLLs the loader needs are missing; no gate can fix that.'
       Write-MsoaLine '  Install the runtime those DLLs belong to (usually the Visual C++ redistributable).'
+      Write-MsoaLine '  Or start the app anyway, with every missing function answered by a NULL stub:'
+      Write-MsoaLine ('      msoa shim {0}' -f $quoted)
     }
     'blocked' {
       Write-MsoaLine ('  The binary has no code for {0}; translation cannot fix that.' -f (Get-MsoaHostArch))
@@ -567,6 +590,8 @@ function Invoke-MsoaInspect {
         }
       }
     }
+
+    [void](Write-MsoaShimState -ExePath $an.Path)
 
     if ($an.Manifest) {
       Write-MsoaStep 'manifest'
@@ -667,8 +692,15 @@ function Invoke-MsoaCompat {
   $missing = @($an.Libraries | Where-Object { $_.State -eq 'missing' })
   if ($missing.Count -gt 0) {
     foreach ($item in $missing) {
-      Write-MsoaWarn ('{0} — MISSING, install the runtime it belongs to' -f $item.Name)
+      $functions = Get-MsoaImportFunctionCount -Pe $an.Pe -Name $item.Name
+      if ($functions -gt 0) {
+        Write-MsoaWarn ('{0} — MISSING ({1} function(s) imported), install the runtime or use the shim' -f $item.Name, $functions)
+      }
+      else {
+        Write-MsoaWarn ('{0} — MISSING, install the runtime it belongs to' -f $item.Name)
+      }
     }
+    Write-MsoaNote ('or start it anyway with NULL stubs: msoa shim ' + (Quote-MsoaArg $an.Path))
   }
   else {
     if ($an.Kind -eq 'exe' -and $an.Libraries.Count -gt 0) {
@@ -704,7 +736,12 @@ function New-MsoaCompatJson {
   $hostInfo = Get-MsoaHostInfo
   $libraries = New-Object System.Collections.ArrayList
   foreach ($item in $an.Libraries) {
-    [void]$libraries.Add(@{ name = $item.Name; state = $item.State })
+    [void]$libraries.Add(@{
+        name      = $item.Name
+        state     = $item.State
+        functions = (Get-MsoaImportFunctionCount -Pe $an.Pe -Name $item.Name)
+        shim      = ($item.State -eq 'missing')
+      })
   }
   $frameworks = New-Object System.Collections.ArrayList
   foreach ($item in $an.Frameworks) {
