@@ -1,4 +1,5 @@
 import SwiftUI2
+import CoreGraphics
 
 let args = CommandLine.arguments
 guard args.count >= 4,

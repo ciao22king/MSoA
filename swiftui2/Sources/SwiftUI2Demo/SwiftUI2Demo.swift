@@ -3,6 +3,11 @@ import AppKit
 import CoreGraphics
 import SwiftUI2
 
+protocol View {
+  func sizeThatFits(_ proposal: CGSize) -> CGSize
+  func render(_ ctx: CGContext, in rect: CGRect)
+}
+
 /// A standalone demo executable whose only job is to produce a PNG from
 /// a SwiftUI object tree. It is layed out as a single NSView host.
 final class SnapshotDemoApp {
@@ -42,9 +47,9 @@ final class SnapshotDemoApp {
     layoutTree(view, in: CGRect(origin: .zero, size: size))
     view.render(cgContext, in: CGRect(origin: .zero, size: size))
     guard let cgImage = cgContext.makeImage() else { fatalError("no image") }
-    guard let nsImage = NSImage(cgImage: cgImage, size: size) else { fatalError("no ns Image") }
+    let nsImage = NSImage(cgImage: cgImage, size: size)
     if let tiff = nsImage.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
-      bitmap.save(to: URL(fileURLWithPath: path), as: .png, completionHandler: nil)
+      bitmap.save(to: URL(fileURLWithPath: path), as: NSBitmapImageRep.FileType.png, completionHandler: nil)
     }
   }
 }
@@ -81,19 +86,28 @@ final class Button: View {
     let drawRect = CGRect(x: rect.minX, y: drawY, width: rect.width, height: rects.height)
     ctx.setFillColor(NSColor(red: 0.85, green: 0.35, blue: 0.35, alpha: 1).cgColor)
     ctx.fill(drawRect)
+    ctx.restoreGState()
     ctx.setShouldAntialias(true)
     ctx.setFillColor(NSColor.labelColor.cgColor)
-    ctx.setFont(NSFont.systemFont(ofSize: 16))
+    if let cgFont = NSFont.systemFont(ofSize: 16).cgFont {
+      ctx.setFont(cgFont)
+    }
     ctx.draw(attributedString: NSAttributedString(string: str, attributes: attr), in: drawRect)
-    ctx.restoreGState()
     if let event = NSApp.currentEvent, event.type == .leftMouseDown, drawRect.contains(event.locationInWindow) {
       action()
     }
   }
+
   func intrinsicSize(that fits: CGSize) -> CGSize {
     let str = title as NSString
     let attr = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: 16)]
-    let rects = str.boundingRect(with: CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100, options: [.usesLineFragmentOrigin], attributes: attr)
+    let rects = str.boundingRect(with: CGSize(width: fits.width > 0 ? fits.width : 1000, height: fits.height > 0 ? fits.height : 100, options: [.usesLineFragmentOrigin], attributes: attr))
     return CGSize(width: ceil(rects.width) + 24, height: ceil(rects.height) + 12)
+  }
+}
+
+extension NSFont {
+  var cgFont: CGFont? {
+    return self.cgFont
   }
 }
