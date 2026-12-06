@@ -65,9 +65,9 @@ fi
 if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
   if clang -dynamiclib -Wall -Wextra -Werror \
     -I"$root/lib/msoa/shim" -mmacosx-version-min=10.13 \
-    -install_name "@rpath/libmsoa-uttype-test.dylib" \
+    -install_name "@rpath/libmsoa-uttype.dylib" \
     "$root/lib/msoa/shim/uttype.c" "$root/lib/msoa/shim/uttype_logic.c" \
-    -framework CoreFoundation -o "$work/libmsoa-uttype-test.dylib" 2>"$work/cf-build.log"; then
+    -framework CoreFoundation -o "$work/libmsoa-uttype.dylib" 2>"$work/cf-build.log"; then
     check 1 "the CoreFoundation face compiles against the 10.13 deployment target"
     if clang -mmacosx-version-min=10.13 \
       "$root/tests/shim/uttype_cf_test.c" -L"$work" -lmsoa-uttype \
@@ -86,10 +86,12 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
   fixture="$work/UTTypeApp.app"
   if bash "$root/tests/shim/build-fixture.sh" "$fixture" >"$work/fixture.log" 2>&1; then
     check 1 "the gated fixture app builds"
+    pre=$("$fixture/Contents/MacOS/UTTypeProbe" 2>&1)
     if "$fixture/Contents/MacOS/UTTypeProbe" >/dev/null 2>&1; then
       check 0 "the fixture cannot launch before the shim"
     else
       check 1 "the fixture cannot launch before the shim"
+      { echo '--- the unshimmed launch said ---'; printf '%s\n' "$pre"; } >&2
     fi
 
     out=$("$MSOA" scan "$fixture" 2>&1)
@@ -99,6 +101,9 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     check "$api1" "scan says the UTType API is rebuilt, before the launch"
     check "$api2" "scan says Charts has no implementation"
     check "$api3" "scan says the ScreenCaptureKit class is rebuilt"
+    if [ "$api1$api2$api3" != "111" ]; then
+      { echo '--- msoa scan said ---'; printf '%s\n' "$out"; } >&2
+    fi
 
     out=$("$MSOA" shim "$fixture" 2>&1)
     rc=$?
@@ -106,6 +111,9 @@ if [ "$(uname -s)" = "Darwin" ] && command -v clang >/dev/null 2>&1; then
     contains "$out" "rebuilt APIs" && sh2=1 || sh2=0
     check "$sh1" "msoa shim stands in for both frameworks"
     check "$sh2" "the shim reports how many symbols it rebuilt"
+    if [ "$sh1$sh2" != "11" ]; then
+      { echo '--- msoa shim said ---'; printf '%s\n' "$out"; } >&2
+    fi
 
     if "$fixture/Contents/MacOS/UTTypeProbe" >"$work/run.out" 2>&1; then
       run_rc=0
