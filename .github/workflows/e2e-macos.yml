@@ -221,14 +221,14 @@ jobs:
       - name: revert-shim restores the original links
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          echo "manifest before: $([ -f /tmp/out/FutureApp.app/Contents/.msoa-shim ] && echo yes || echo no)"
+          echo "manifest before: $([ -f /tmp/out/FutureApp.app/Contents/Resources/.msoa-shim ] && echo yes || echo no)"
           set +e
           msoa revert-shim /tmp/out/FutureApp.app
           rc=$?
           set -e
           echo "REVERT_RC=$rc"
-          echo "manifest after: $([ -f /tmp/out/FutureApp.app/Contents/.msoa-shim ] && echo yes || echo no)"
-          echo "json after: $([ -f /tmp/out/FutureApp.app/Contents/.msoa-shim.json ] && echo yes || echo no)"
+          echo "manifest after: $([ -f /tmp/out/FutureApp.app/Contents/Resources/.msoa-shim ] && echo yes || echo no)"
+          echo "json after: $([ -f /tmp/out/FutureApp.app/Contents/Resources/.msoa-shim.json ] && echo yes || echo no)"
           echo "REVERT STEP DONE (rc=$rc)"
 
       - name: Re-apply shim for further tests
@@ -236,9 +236,19 @@ jobs:
           set -e
           export PATH="$HOME/.local/bin:$PATH"
           rm -f /tmp/shim.log
-          MSOA_SHIM_LOG=/tmp/shim.log msoa translate /tmp/FutureApp.app \
-            --output /tmp/out --shim --force >/tmp/reapply.log 2>&1
-          codesign --verify --deep --strict /tmp/out/FutureApp.app
+          if ! MSOA_SHIM_LOG=/tmp/shim.log msoa translate /tmp/FutureApp.app \
+            --output /tmp/out --shim --force >/tmp/reapply.log 2>&1; then
+            echo "TRANSLATE_FAILED"
+            cat /tmp/reapply.log
+            exit 1
+          fi
+          if ! codesign --verify --deep --strict /tmp/out/FutureApp.app; then
+            echo "VERIFY_FAILED"
+            codesign -dvvv /tmp/out/FutureApp.app 2>&1 | sed -n '1,25p'
+            find /tmp/out/FutureApp.app -type f | sort
+            cat /tmp/reapply.log
+            exit 1
+          fi
 
       - name: translate (dmg format)
         run: |
