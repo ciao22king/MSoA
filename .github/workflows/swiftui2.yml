@@ -27,10 +27,20 @@ jobs:
           cd swiftui2
           BIN=$(swift build -c release --disable-sandbox --show-bin-path)
           echo "binary: $BIN/SwiftUI2Demo"
-          # The compiler knows where its own Swift runtime lives; that is the
-          # directory bundle-runtime.sh must copy the dylibs from.
-          TOOLCHAIN_DIR=$(swift -print-target-info | sed -n '/"runtimeLibraryPaths"/,/]/p' | grep -o '/[^"]*macosx' | head -1)
-          echo "runtime: $TOOLCHAIN_DIR"
+          # Find the toolchain copy of the Swift runtime. On current runners
+          # /usr/lib/swift has no files on disk (dyld shared cache), so the
+          # dylibs come from whatever Xcode is selected.
+          RUNTIME_FILE=$(find /Applications/Xcode*.app/Contents/Developer/Toolchains -name libswiftCore.dylib -maxdepth 9 2>/dev/null | head -1)
+          echo "runtime file: $RUNTIME_FILE"
+          if [ -z "$RUNTIME_FILE" ]; then
+            echo "no libswiftCore.dylib inside Xcode; what exists instead:"
+            swift -print-target-info || true
+            SWIFT_LIB=$(cd "$(dirname "$(xcrun -f swift)")/../lib" && pwd)
+            ls -la "$SWIFT_LIB" || true
+            ls -la "$SWIFT_LIB/swift/macosx" || true
+            exit 1
+          fi
+          TOOLCHAIN_DIR=$(dirname "$RUNTIME_FILE")
           export TOOLCHAIN_DIR
           bash scripts/bundle-runtime.sh "$BIN/SwiftUI2Demo"
           ls -l "$BIN/Frameworks"
