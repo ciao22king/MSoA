@@ -27,6 +27,11 @@ jobs:
           cd swiftui2
           BIN=$(swift build -c release --disable-sandbox --show-bin-path)
           echo "binary: $BIN/SwiftUI2Demo"
+          # The compiler knows where its own Swift runtime lives; that is the
+          # directory bundle-runtime.sh must copy the dylibs from.
+          TOOLCHAIN_DIR=$(swift -print-target-info | sed -n '/"runtimeLibraryPaths"/,/]/p' | grep -o '/[^"]*macosx' | head -1)
+          echo "runtime: $TOOLCHAIN_DIR"
+          export TOOLCHAIN_DIR
           bash scripts/bundle-runtime.sh "$BIN/SwiftUI2Demo"
           ls -l "$BIN/Frameworks"
 
@@ -63,7 +68,7 @@ jobs:
           echo "minos: $MIN"
           [ "$MIN" = "10.13" ] || { echo "expected minos 10.13, got '$MIN'"; exit 1; }
           echo "--- bundled dylibs ---"
-          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib was not bundled"; exit 1; }
+          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib" was not bundled"; exit 1; }
           echo "--- linked libraries ---"
           otool -L "$EXE"
           if otool -L "$EXE" | grep -q '/usr/lib/swift'; then
