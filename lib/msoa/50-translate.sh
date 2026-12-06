@@ -161,7 +161,12 @@ msoa_patch_min_os() { # <app> <target>
 msoa_patch_binary_minos() { # <app> <target>
   local app="${1%/}" target="$2" macho bi minos out rel
   MSOAg_PATCHED_BINARIES=0
-  MSOAg_MANIFEST="$app/Contents/.msoa-manifest"
+  # A bundle may hold data under Contents/Resources; a loose file directly in
+  # Contents/ is a nested code object that codesign refuses to sign
+  # ("code object is not signed at all In subcomponent"). This manifest is data,
+  # so it belongs in Resources.
+  MSOAg_MANIFEST="$app/Contents/Resources/.msoa-manifest"
+  mkdir -p "$app/Contents/Resources" 2>/dev/null || true
 
   if ! msoa_have perl; then
     msoa_warn "perl is missing: cannot lower the Mach-O minos, dyld may refuse this app"
@@ -924,10 +929,11 @@ msoa_translate() {
   fi
 
   msoa_step "[4/8] lowering the launch gates"
-  : >"$dest_app/Contents/.msoa-manifest" 2>/dev/null || true
+  : >"$dest_app/Contents/Resources/.msoa-manifest" 2>/dev/null || true
   msoa_patch_min_os "$dest_app" "$target"
   msoa_patch_binary_minos "$dest_app" "$target"
-  if [ ! -s "$dest_app/Contents/.msoa-manifest" ]; then
+  if [ ! -s "$dest_app/Contents/Resources/.msoa-manifest" ]; then
+    rm -f "$dest_app/Contents/Resources/.msoa-manifest" 2>/dev/null || true
     rm -f "$dest_app/Contents/.msoa-manifest" 2>/dev/null || true
   fi
   if [ "$MSOAg_PATCHED_PLISTS" -gt 0 ] || [ "$MSOAg_PATCHED_BINARIES" -gt 0 ]; then
@@ -1179,7 +1185,8 @@ msoa_cmd_revert() {
     fi
   done < <(find "$app" -type f -name 'Info.plist.msoa-orig' 2>/dev/null)
 
-  manifest="$app/Contents/.msoa-manifest"
+  manifest="$app/Contents/Resources/.msoa-manifest"
+  [ -f "$manifest" ] || manifest="$app/Contents/.msoa-manifest"
   if [ -f "$manifest" ] && msoa_have perl; then
     while IFS=$'\t' read -r kind rel old || [ -n "$kind" ]; do
       [ "$kind" = "minos" ] || continue

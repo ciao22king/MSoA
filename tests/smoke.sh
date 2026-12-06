@@ -189,7 +189,7 @@ check "$t2" "LSMinimumSystemVersion lowered to 10.15.7 (got: ${min:-none})"
 [ -f "$dest/Contents/Info.plist.msoa-orig" ] && t3=1 || t3=0
 check "$t3" "a backup of the original Info.plist is kept"
 
-grep -q "minos" "$dest/Contents/.msoa-manifest" 2>/dev/null && t7=1 || t7=0
+grep -q "minos" "$dest/Contents/Resources/.msoa-manifest" 2>/dev/null && t7=1 || t7=0
 check "$t7" "the original Mach-O minos is recorded for revert"
 
 patched=$(python3 -c 'import struct,sys; print(struct.unpack("<I", open(sys.argv[1],"rb").read()[44:48])[0])' "$dest/Contents/MacOS/MyApp" 2>/dev/null)
@@ -286,7 +286,7 @@ check "$r3" "the backup is removed after a revert"
 back=$(python3 -c 'import struct,sys; print(struct.unpack("<I", open(sys.argv[1],"rb").read()[44:48])[0])' "$dest/Contents/MacOS/MyApp" 2>/dev/null)
 [ "$back" = "$((12 << 16))" ] && r4=1 || r4=0
 check "$r4" "revert restores the Mach-O minos (got: ${back:-none})"
-[ -f "$dest/Contents/.msoa-manifest" ] && r5=0 || r5=1
+{ [ ! -e "$dest/Contents/Resources/.msoa-manifest" ] && [ ! -e "$dest/Contents/.msoa-manifest" ]; } && r5=1 || r5=0
 check "$r5" "revert removes the minos manifest"
 
 # --- hardware-aware optimisation ------------------------------------------

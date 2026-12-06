@@ -529,7 +529,8 @@ repository has no release yet it falls back to the `main` branch and says so.
    - The Mach-O `minos` (deployment target), which dyld checks before running
      anything, is lowered in every executable, dylib and framework with
      `lib/msoa/macho-minos.pl` (32/64-bit, both endiannesses, universal
-     binaries). The original values are recorded in `Contents/.msoa-manifest`.
+     binaries). The original values are recorded in
+     `Contents/Resources/.msoa-manifest`.
 
    `msoa revert` restores both.
 6. **Repair dependencies.** Third-party libraries the app links but this Mac

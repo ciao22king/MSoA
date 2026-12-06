@@ -71,8 +71,9 @@ msoa_installed_apps() {
     msoa_registry_paths
     for dir in /Applications "$HOME/Applications" "$MSOAg_DEFAULT_OUTPUT"; do
       [ -d "$dir" ] || continue
-      find "$dir" -maxdepth 3 -type f -name '.msoa-manifest' 2>/dev/null |
-        sed 's#/Contents/\.msoa-manifest$##'
+      find "$dir" -maxdepth 4 -type f -name '.msoa-manifest' 2>/dev/null |
+        sed -e 's#/Contents/Resources/\.msoa-manifest$##' \
+            -e 's#/Contents/\.msoa-manifest$##'
     done
   } | sort -u
 }
