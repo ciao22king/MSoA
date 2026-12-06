@@ -196,6 +196,7 @@ jobs:
           cs_rc=$?
           set -e
           echo "CODESIGN_RC=$cs_rc"
+          echo "::notice title=translate verify::rc=$cs_rc"
           echo "--- launch ---"
           /tmp/out/FutureApp.app/Contents/MacOS/FutureApp | tee /tmp/launch.log
           lrc=${PIPESTATUS[0]}
@@ -249,6 +250,7 @@ jobs:
             find /tmp/out/FutureApp.app -type f | sort
             cat /tmp/reapply.log
             echo "::error title=reapply verify::$(codesign --verify --deep --strict /tmp/out/FutureApp.app 2>&1 | tr '\n' '|' | cut -c1-500)"
+            echo "::error title=reapply log::$(grep -i -E 'sign|codesign|plist' /tmp/reapply.log | head -n 6 | tr '\n' '|' | cut -c1-500)"
             exit 1
           fi
 
@@ -341,6 +343,7 @@ jobs:
           cs_rc=$?
           set -e
           echo "CODESIGN_RC=$cs_rc"
+          echo "::notice title=translate verify::rc=$cs_rc"
           echo "--- launch ---"
           "$PREFIX/Applications/FutureApp.app/Contents/MacOS/FutureApp" | tee /tmp/installlaunch.log
           echo "LAUNCH_RC=${PIPESTATUS[0]}"
