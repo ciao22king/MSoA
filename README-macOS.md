@@ -684,6 +684,7 @@ What is rebuilt today, on every macOS back to 10.13:
 | --- | --- | --- |
 | UniformTypeIdentifiers | the UTType C API: 10 functions, 57 `UTType*` constants | macOS 11 introduced the framework; the API itself is the old LaunchServices one |
 | ScreenCaptureKit | the three `SCShareableContent` content queries: 1 class, 3 methods | macOS 12.3 introduced the framework; the queries answer with an empty content set |
+| UserNotifications | the request surface: 6 classes, 2 constants, 12 methods | macOS 10.14 introduced the framework; permission and delivery are refused the way the API documents a refusal |
 
 That matters for the common case: an app that checks "is this file an image"
 against `UTTypePNG` used to compare NULL and silently answer "no". It now gets
@@ -697,6 +698,13 @@ The compat source gives the class its documented surface instead: the three
 queries call their handler, synchronously, with a content object whose
 displays, windows and applications are empty and whose error is nil. A
 screen-sharing picker draws an empty list, which is a state it already handles.
+
+UserNotifications is the third. Its documented failure mode *is* a return value:
+the completion handler gets `granted` and an `NSError`, and a refused delivery
+gets an error too. So the compat layer refuses in the API's own vocabulary —
+`UNErrorDomain` code 1, settings saying `denied`, empty pending and delivered
+lists — and an app that asks for permission at launch shows its "notifications
+are off" state instead of dying on the first message.
 
 Two things the layer is careful about:
 
@@ -715,11 +723,17 @@ the rest of that framework still returns NULL.
 Gate open, API absent: Charts — no implementation, every symbol returns NULL.
 ```
 
-Swift frameworks (SwiftUI, Combine, AppIntents, SwiftData, CryptoKit) stay NULL
-stubs: their symbols are Swift ABI — mangled protocol requirements, type
-metadata, witness tables — which a C stand-in cannot produce. The measurement
-behind the choice, and a per-API card for everything implemented, is in
-[`docs/shim-api-priority.md`](docs/shim-api-priority.md). Adding an API is a
+Swift frameworks (SwiftUI, Combine, AppIntents, SwiftData, CryptoKit,
+Translation) stay NULL stubs: their symbols are Swift ABI — mangled protocol
+requirements, metadata accessors, witness tables — which a C stand-in cannot
+produce, and `msoa scan` says so before the launch.
+
+`Network.framework` stays a stub for a different reason: the measured corpus has
+zero `nw_*` references, so there is nothing to rank it above. The measurement,
+and the table that decides what comes next, is
+[`docs/shim-api-priority.md`](docs/shim-api-priority.md); it is regenerated from
+`data/shim/*.tsv` by `tools/shim-corpus.py`, and `tests/corpus.sh` fails when the
+document and the data disagree. Adding an API is a
 source file plus lines in [`lib/msoa/shim/registry.tsv`](lib/msoa/shim/registry.tsv);
 the generator reads the registry, not the framework name.
 

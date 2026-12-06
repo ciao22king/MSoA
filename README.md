@@ -349,14 +349,20 @@ the rest are open. PRs welcome — see the [Development](#development) section.
   with a central registry
   ([`lib/msoa/shim/registry.tsv`](lib/msoa/shim/registry.tsv)) and typed data
   symbols. Shipped: the UniformTypeIdentifiers C API (10 functions, 57 `UTType*`
-  constants), for the 2 apps that trip over it, and ScreenCaptureKit's
+  constants), for the 2 apps that trip over it; ScreenCaptureKit's
   `SCShareableContent` (1 class, 3 documented queries answering with an empty
-  content set), so the surveyed app degrades instead of dying on an
-  unrecognized selector. The rest of the catalogue is
-  ranked from real undefined symbols in 8 open-source apps and carded in
-  [`docs/shim-api-priority.md`](docs/shim-api-priority.md); Swift-only
-  frameworks (SwiftUI, Combine, AppIntents, SwiftData, CryptoKit) stay NULL stubs
-  because their symbols are Swift ABI, not C. Tests:
+  content set); and UserNotifications' request surface (6 classes, 2 constants,
+  12 methods, refusing permission and delivery the way the API documents a
+  refusal), so an app that asks at launch degrades instead of dying on an
+  unrecognized selector. The rest of the catalogue is ranked from real undefined
+  symbols in 11 open-source apps, measured by
+  [`tools/shim-corpus.py`](tools/shim-corpus.py) and carded in
+  [`docs/shim-api-priority.md`](docs/shim-api-priority.md) — the tables there
+  are that tool's output, and [`tests/corpus.sh`](tests/corpus.sh) fails when the
+  document and the data disagree. Swift-only frameworks (SwiftUI, Combine,
+  AppIntents, SwiftData, CryptoKit, Translation) stay NULL stubs because their
+  symbols are Swift ABI, not C; `Network.framework` stays a stub because the
+  measured corpus has no `nw_*` references to rank it. Tests:
   [`tests/shim-api.sh`](tests/shim-api.sh) and the shim block in
   [`tests/smoke.sh`](tests/smoke.sh).
 - [x] **Cross-OS convert round-trip test in CI.**
