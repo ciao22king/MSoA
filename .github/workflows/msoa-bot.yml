@@ -17,6 +17,10 @@ jobs:
   check:
     name: Check the pull request and merge it
     runs-on: ubuntu-latest
+    # A pull request from a fork gets a read-only GITHUB_TOKEN, so the bot could
+    # neither comment nor merge there. The job is skipped instead of failing, and
+    # a maintainer looks at those pull requests by hand.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
