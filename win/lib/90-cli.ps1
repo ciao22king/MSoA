@@ -365,6 +365,44 @@ Exit codes: 0 when the input was read, 1 when it was not.
 '@
       return 0
     }
+    '^(sysupdate|sys-update)$' {
+      Write-MsoaLine @'
+  msoa sysupdate [--dry-run] [--source <url|file>] [--force]
+
+Refreshes the table that turns a Windows build number into a release name and
+whether it is Windows 10 or 11 — data/win-builds.tsv, next to the installed
+MSoA.
+
+That table is the whole of what this command updates on Windows. On macOS the
+same command also adapts framework packs; here there are no packs to repatch,
+because the DLLs MSoA replaces are copied next to the app that needs them.
+Nothing else on the PC is touched: no registry, no installed app, no DLL.
+
+What it does:
+
+  1. download (or read) the new table and validate every line: three TAB
+     separated columns, a positive build number and a family of 10 or 11
+  2. compare it with the table on disk and print the added, removed and
+     changed rows
+  3. keep the old file as win-builds.tsv.msoa-orig, once: a later run does not
+     overwrite the backup with an already updated table
+  4. write the new table
+
+A table that does not parse, an empty one, a failed download or one with fewer
+rows than the local table are all errors: the file on disk is left alone.
+
+Options:
+  --dry-run, -n           Download, validate and print the changes, write nothing
+  --source <url|file>     Read the table from somewhere else (a mirror, a file)
+  --force                 Accept a table with fewer rows than the one on disk
+
+  MSOA_OFFLINE=1          Report that nothing can be downloaded, exit 1, change
+                          nothing
+
+Exit codes: 0 when the table is current or was updated, 1 when it was not.
+'@
+      return 0
+    }
     '^(libraries|library)$' {
       Write-MsoaLine @'
   msoa libraries
@@ -478,6 +516,8 @@ Commands:
   online                    Check the network MSoA uses: GitHub, the table,
                             the mirror
   self-update               Install the latest GitHub release
+  sysupdate                 Refresh the build table Windows is named by
+                            (the table only: there are no packs here)
   version                   Print the MSoA version
   uninstall [--purge]       Remove MSoA from this user
   help [command]            This text
@@ -885,6 +925,8 @@ function Invoke-MsoaMain {
     'history'   = 'history'
     'plugins'   = 'plugins'
     'libraries' = 'libraries'
+    'sysupdate'  = 'sysupdate'
+    'sys-update' = 'sysupdate'
     'online'    = 'online'
     'net'       = 'online'
     'status'    = 'online'
@@ -960,6 +1002,7 @@ function Invoke-MsoaMain {
     'history' { return (Invoke-MsoaHistory -Arguments $rest) }
     'plugins' { return (Invoke-MsoaPlugins -Arguments $rest) }
     'libraries' { return (Invoke-MsoaLibraries -Arguments $rest) }
+    'sysupdate' { return (Invoke-MsoaSysUpdate -Arguments $rest) }
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }

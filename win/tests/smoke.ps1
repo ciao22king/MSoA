@@ -886,7 +886,7 @@ CheckEqual 'msoa inspect exits 0' '0' $inspectExe.Code
 CheckMatch 'and lists the imports' 'KERNEL32\.dll' $inspectExe.Output
 CheckMatch 'and the manifest' 'asInvoker' $inspectExe.Output
 
-foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries')) {
+foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries', 'sysupdate')) {
   $help = Invoke-MsoaChild -CliArguments @('help', $topic)
   CheckEqual ("help {0} exits 0" -f $topic) '0' $help.Code
   Check ("help {0} says something" -f $topic) ($help.Output.Trim().Length -gt 40)
@@ -1373,6 +1373,94 @@ Remove-Item Env:MSOA_PLUGIN_TIMEOUT
 
 if ($previousPluginFile) { $env:MSOA_PLUGIN_FILE = $previousPluginFile }
 else { Remove-Item Env:MSOA_PLUGIN_FILE -ErrorAction SilentlyContinue }
+
+# ---------------------------------------------------------------------------
+# sysupdate
+# ---------------------------------------------------------------------------
+
+Write-Section 'sysupdate'
+
+# The command writes the table it finds through MSOA_DATA, so the suite updates
+# a copy in the work folder and leaves data/win-builds.tsv in the checkout alone.
+$repoDataDir = Join-Path (Split-Path -Parent $script:PortRoot) 'data'
+$tableDir = Join-Path $work 'table'
+New-Item -ItemType Directory -Path $tableDir -Force | Out-Null
+$tableFile = Join-Path $tableDir 'win-builds.tsv'
+$backupFile = $tableFile + '.msoa-orig'
+Copy-MsoaFile -From (Join-Path $repoDataDir 'win-builds.tsv') -To $tableFile
+$originalTable = Read-MsoaTextFile -Path $tableFile
+$previousDataDir = $env:MSOA_DATA
+$env:MSOA_DATA = $tableDir
+Initialize-MsoaContext
+
+$remoteMore = Join-Path $work 'remote-more.tsv'
+Write-MsoaTextFile -Path $remoteMore -Text (($originalTable.TrimEnd() + "`r`n" + '27000' + "`t" + '26H1' + "`t" + '11' + "`r`n"))
+$update = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteMore)
+CheckEqual 'sysupdate exits 0' '0' $update.Code $update.Output
+CheckMatch 'it reports the added row' '\+ 27000 26H1 11' $update.Output
+CheckMatch 'and says what became the backup' 'msoa-orig' $update.Output
+Check 'the table was updated' ([bool]((Read-MsoaTextFile -Path $tableFile) -match '27000'))
+$backupText = ''
+if (Test-Path -LiteralPath $backupFile) { $backupText = Read-MsoaTextFile -Path $backupFile }
+CheckEqual 'the backup holds the table as it was' $originalTable.TrimEnd() $backupText.TrimEnd()
+
+$backupStamp = (Get-Item -LiteralPath $backupFile).LastWriteTime
+$again = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteMore)
+CheckEqual 'a second run exits 0' '0' $again.Code $again.Output
+CheckMatch 'and says there are no changes' 'no changes' $again.Output
+Check 'the backup is not rewritten' ((Get-Item -LiteralPath $backupFile).LastWriteTime -eq $backupStamp)
+
+$currentTable = Read-MsoaTextFile -Path $tableFile
+$remoteDry = Join-Path $work 'remote-dry.tsv'
+Write-MsoaTextFile -Path $remoteDry -Text (($currentTable.TrimEnd() + "`r`n" + '26101' + "`t" + '26H1' + "`t" + '11' + "`r`n"))
+$dry = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteDry, '--dry-run')
+CheckEqual 'sysupdate --dry-run exits 0' '0' $dry.Code $dry.Output
+CheckMatch 'the dry run still shows the change' '\+ 26101 26H1 11' $dry.Output
+CheckEqual 'the dry run leaves the table alone' $currentTable (Read-MsoaTextFile -Path $tableFile)
+
+$remoteTwo = Join-Path $work 'remote-two.tsv'
+Write-MsoaTextFile -Path $remoteTwo -Text ('19045' + "`t" + '22H2' + "`r`n")
+$two = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteTwo)
+CheckEqual 'two columns exit 1' '1' $two.Code
+CheckMatch 'and name the line' 'line 1:' $two.Output
+CheckEqual 'and leave the table alone' $currentTable (Read-MsoaTextFile -Path $tableFile)
+
+$remoteFamily = Join-Path $work 'remote-family.tsv'
+Write-MsoaTextFile -Path $remoteFamily -Text ('26100' + "`t" + '25H2' + "`t" + '12' + "`r`n")
+$family = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteFamily)
+CheckEqual 'a family other than 10 or 11 exits 1' '1' $family.Code
+CheckMatch 'and says what it found' 'family is 12' $family.Output
+CheckEqual 'and leaves the table alone' $currentTable (Read-MsoaTextFile -Path $tableFile)
+
+$remoteEmpty = Join-Path $work 'remote-empty.tsv'
+Write-MsoaTextFile -Path $remoteEmpty -Text ("# only a comment`r`n`r`n")
+$empty = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteEmpty)
+CheckEqual 'a table with no row exits 1' '1' $empty.Code
+CheckMatch 'and says it has none' 'no build row' $empty.Output
+CheckEqual 'and leaves the table alone' $currentTable (Read-MsoaTextFile -Path $tableFile)
+
+$remoteShort = Join-Path $work 'remote-short.tsv'
+Write-MsoaTextFile -Path $remoteShort -Text ('19045' + "`t" + '22H2' + "`t" + '10' + "`r`n")
+$shrink = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteShort)
+CheckEqual 'a shorter table is refused' '1' $shrink.Code
+CheckMatch 'and says why' 'refusing to shrink the table' $shrink.Output
+CheckEqual 'and leaves the table alone' $currentTable (Read-MsoaTextFile -Path $tableFile)
+$forced = Invoke-MsoaChild -CliArguments @('sysupdate', '--source', $remoteShort, '--force')
+CheckEqual '--force accepts a shorter table' '0' $forced.Code $forced.Output
+CheckEqual 'and the table is the short one now' ('19045' + "`t" + '22H2' + "`t" + '10') ((Read-MsoaTextFile -Path $tableFile).Trim())
+
+$beforeOffline = Read-MsoaTextFile -Path $tableFile
+$env:MSOA_OFFLINE = '1'
+$offline = Invoke-MsoaChild -CliArguments @('sysupdate')
+CheckEqual 'MSOA_OFFLINE=1 exits 1' '1' $offline.Code
+CheckMatch 'and says it cannot download' 'offline' $offline.Output
+CheckEqual 'and leaves the table alone' $beforeOffline (Read-MsoaTextFile -Path $tableFile)
+Remove-Item Env:MSOA_OFFLINE -ErrorAction SilentlyContinue
+
+if ($previousDataDir) { $env:MSOA_DATA = $previousDataDir }
+else { Remove-Item Env:MSOA_DATA -ErrorAction SilentlyContinue }
+$script:MsoaBuildTable = $null
+Initialize-MsoaContext
 
 # ---------------------------------------------------------------------------
 # installer

@@ -205,6 +205,7 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa plugins` | The third-party steps a translation runs; `msoa plugins check` validates the file |
 | `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
 | `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
+| `msoa sysupdate` | Refresh the Windows build table (`--dry-run`, `--source`, `--force`) |
 | `msoa version`, `msoa help [command]`, `msoa uninstall [--purge]` | The usual |
 
 Options are written `--`-style even on PowerShell, because the command names
@@ -630,8 +631,34 @@ version a layer reports, `Windows XP (5.1.2600)` through
 `--target 7600` is therefore a real request: it lowers the PE header of an
 `.exe` to 6.1, which is what an app from the Windows 7 era expects to see.
 
-`msoa sysupdate` does not exist on this side: the table ships with the install,
-so `msoa self-update` is the way to refresh it.
+### Keeping it current (`msoa sysupdate`)
+
+The table ships with the install, and `msoa sysupdate` refreshes it from the
+repository, saying exactly what changed:
+
+```
+msoa sysupdate                       # refresh from main
+msoa sysupdate --dry-run             # what would change, write nothing
+msoa sysupdate --source <url|file>   # a mirror, or a copy on disk
+msoa sysupdate --force               # accept a table shorter than this one
+```
+
+Every line of the new table is validated before anything is written: three
+TAB-separated columns, a positive build number, and a family of `10` or `11`. A
+table that does not parse, an empty one, a failed download, and one with fewer
+rows than the local table are all errors — in each case the file on disk is left
+alone (the last one only needs `--force`). The rows are compared with the local
+table and printed as `+ build release family`, `- …` or `~ build: old -> new`.
+
+The old file is kept as `win-builds.tsv.msoa-orig` beside the table, and written
+once: a later run does not overwrite the backup with an already updated table.
+`--dry-run` downloads, validates and prints, and writes nothing at all.
+`MSOA_OFFLINE=1` says it cannot download and exits 1, with the table untouched.
+
+This is not the macOS command. There, `msoa sysupdate` also adapts framework
+packs; Windows has no pack to adapt, because the DLLs MSoA replaces are copied
+next to the app that imports them. So this refreshes the build table only, and
+nothing else on the PC changes: no registry, no installed app, no DLL.
 
 ## Environment
 
@@ -679,7 +706,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-429 checks, and they run on Windows, Linux and macOS. The suite builds its own
+459 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -742,6 +769,7 @@ win/lib/70-net.ps1       the one network layer, online, self-update
 win/lib/85-ai.ps1        MSoA-0.5B: profile, score, pack, verify, --pull
 win/lib/86-bench.ps1     MSoA-bench: the twelve payloads, measured
 win/lib/76-libraries.ps1 where a replacement DLL is looked for (libraries)
+win/lib/79-sysupdate.ps1 refresh the Windows build table (sysupdate)
 win/lib/88-plugins.ps1   third-party steps: the file, the stage, the runner
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite
