@@ -53,6 +53,7 @@ foreach ($library in (Get-ChildItem -LiteralPath (Join-Path $script:PortRoot 'li
   . $library.FullName
 }
 . (Join-Path $PSScriptRoot 'fixtures.ps1')
+. (Join-Path $PSScriptRoot 'schema-validator.ps1')
 
 Initialize-MsoaContext
 [void](New-TestSystemDirectory -Path $env:MSOA_SYSTEM32)
@@ -348,6 +349,88 @@ if ($exeJson) {
   CheckEqual 'its PE machine is reported' 'x64' $exeJson.pe.machine
   Check 'the compatibility layers are listed' (@($exeJson.compatibility.layers).Count -ge 5)
 }
+
+# ---------------------------------------------------------------------------
+# the shape of compat --json
+# ---------------------------------------------------------------------------
+#
+# `msoa compat --json` says schema 1, and data/schemas/msoa-compat-windows.
+# schema.json is what that number means on Windows. Without it a field could
+# change shape and no test would notice, so the document the command prints is
+# validated against the schema here.
+#
+# The other record these commands write — the metadata beside a translated copy
+# (`<app>.msoa.json`: kind 'exe', header, layers, shim, changes) — is not
+# described by data/schemas/msoa-shim-windows.schema.json, which documents the
+# separate `msoa shim` manifest (`<app>.msoa-shim.json`). It is left unchecked
+# rather than forced through a schema written for another file.
+
+Write-Section 'compat --json schema'
+
+$schemaPath = Join-Path (Split-Path -Parent $script:PortRoot) (Join-Path 'data' (Join-Path 'schemas' 'msoa-compat-windows.schema.json'))
+$compatSchema = $null
+if (Test-Path -LiteralPath $schemaPath) {
+  try { $compatSchema = ConvertFrom-MsoaJson -Text ([System.IO.File]::ReadAllText($schemaPath)) } catch { $compatSchema = $null }
+}
+Check 'the compat schema is a document the suite can read' ([bool]$compatSchema) $schemaPath
+
+if ($compatSchema) {
+  CheckEqual 'the compat schema declares its $id' 'https://raw.githubusercontent.com/ciao22King/MSoA/main/data/schemas/msoa-compat-windows.schema.json' (Get-MsoaJsonProperty -Data $compatSchema -Name '$id')
+
+  $schemaFields = New-Object System.Collections.ArrayList
+  foreach ($name in @(Get-MsoaJsonKeys -Data (Get-MsoaJsonProperty -Data $compatSchema -Name 'properties'))) { [void]$schemaFields.Add([string]$name) }
+  $schemaRequired = New-Object System.Collections.ArrayList
+  foreach ($name in @(Get-MsoaJsonProperty -Data $compatSchema -Name 'required')) { [void]$schemaRequired.Add([string]$name) }
+  $optional = @()
+  foreach ($name in $schemaFields) {
+    if ($schemaRequired -notcontains $name) { $optional += $name }
+  }
+  Check 'every field the compat schema describes is required' ($optional.Count -eq 0) ('not required: ' + ($optional -join ', '))
+}
+
+# Three documents that must not pass: the validator is only worth running if it
+# fails on a missing field, a field of the wrong type, and an extra one.
+$strictSchema = ConvertFrom-MsoaJson -Text '{"type":"object","required":["name","libraries"],"properties":{"name":{"type":"string"},"libraries":{"type":"array","items":{"type":"object","required":["name","state"],"properties":{"name":{"type":"string"},"state":{"type":"string"}},"additionalProperties":false}}},"additionalProperties":false}'
+
+$missingField = ConvertFrom-MsoaJson -Text '{"name":"SomeApp"}'
+$problems = Test-MsoaJsonAgainstSchema -Value $missingField -Schema $strictSchema
+Check 'the validator rejects a document missing a required field' ((@($problems).Count -eq 1) -and ($problems[0] -eq '$.libraries: required property is missing.')) (@($problems) -join '; ')
+
+$wrongType = ConvertFrom-MsoaJson -Text '{"name":"SomeApp","libraries":[{"name":"KERNEL32.dll","state":"present"},{"name":"USER32.dll","state":1}]}'
+$problems = Test-MsoaJsonAgainstSchema -Value $wrongType -Schema $strictSchema
+Check 'the validator rejects a field of the wrong type' ((@($problems).Count -eq 1) -and ($problems[0] -eq '$.libraries[1].state: expected string, got integer.')) (@($problems) -join '; ')
+
+$extraField = ConvertFrom-MsoaJson -Text '{"name":"SomeApp","libraries":[],"extra":true}'
+$problems = Test-MsoaJsonAgainstSchema -Value $extraField -Schema $strictSchema
+Check 'the validator rejects a field the schema does not describe' ((@($problems).Count -eq 1) -and ($problems[0] -eq '$.extra: unexpected property (additionalProperties is false).')) (@($problems) -join '; ')
+
+# What the command prints, against the schema it names: the whole output has to
+# be one document (no prose around it), and the document has to be valid.
+$exeOnly = $false
+try {
+  [void](ConvertFrom-MsoaJson -Text $compatExe.Output.Trim())
+  $exeOnly = $true
+}
+catch {
+  $exeOnly = $false
+}
+Check 'compat --json on an .exe prints JSON and nothing else' $exeOnly $compatExe.Output
+CheckEqual 'and exits 0' '0' $compatExe.Code
+$problems = Test-MsoaJsonAgainstSchema -Value $exeJson -Schema $compatSchema
+Check 'the .exe plan matches the schema' (@($problems).Count -eq 0) (@($problems) -join '; ')
+
+$problems = Test-MsoaJsonAgainstSchema -Value $json -Schema $compatSchema
+Check 'the .msix plan matches the schema' (@($problems).Count -eq 0) (@($problems) -join '; ')
+
+$unreadablePath = Join-Path $work 'NotAnApp.exe'
+Set-Content -LiteralPath $unreadablePath -Value 'no MZ header here' -Encoding ASCII
+$unreadableCompat = Invoke-MsoaChild -CliArguments @('compat', $unreadablePath, '--json')
+$unreadableJson = $null
+try { $unreadableJson = ConvertFrom-MsoaJson -Text $unreadableCompat.Output.Trim() } catch { $unreadableJson = $null }
+Check 'compat --json on an unreadable file is still one document' ([bool]$unreadableJson) $unreadableCompat.Output
+CheckEqual 'and says the file could not be read' 'unreadable' (Get-MsoaJsonProperty -Data $unreadableJson -Name 'verdict')
+$problems = Test-MsoaJsonAgainstSchema -Value $unreadableJson -Schema $compatSchema
+Check 'the unreadable plan matches the schema' (@($problems).Count -eq 0) (@($problems) -join '; ')
 
 # ---------------------------------------------------------------------------
 # translate and revert (exe)

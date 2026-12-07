@@ -773,6 +773,17 @@ function New-MsoaCompatJson {
   $plan = New-Object System.Collections.ArrayList
   foreach ($step in (Get-MsoaPlanSteps)) { [void]$plan.Add($step) }
 
+  # A manifest's claim is a list even when it holds one name. Written into the
+  # document inside $( ), the subexpression unrolled it: one claim came out as a
+  # string and none came out as null, while the schema and every reader expect
+  # an array. It is collected here and handed over whole.
+  $supportedOs = New-Object System.Collections.ArrayList
+  if ($an.Manifest) {
+    foreach ($label in @($an.Manifest.SupportedOsNames)) {
+      if ($label) { [void]$supportedOs.Add([string]$label) }
+    }
+  }
+
   $document = @{
     schema       = 1
     generator    = ('msoa {0}' -f $script:MsoaVersion)
@@ -807,7 +818,7 @@ function New-MsoaCompatJson {
       source           = $an.ManifestSource
       executionLevel   = $(if ($an.Manifest) { $an.Manifest.ExecutionLevel } else { '' })
       maxVersionTested = $(if ($an.Manifest) { $an.Manifest.MaxVersionTested } else { '' })
-      supportedOs      = $(if ($an.Manifest) { @($an.Manifest.SupportedOsNames) } else { @() })
+      supportedOs      = @($supportedOs)
     }
     pe           = @{
       machine          = $(if ($an.Pe) { $an.Pe.MachineName } else { '' })

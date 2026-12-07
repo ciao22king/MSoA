@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ciao22king/MSoA/main/data/schemas/msoa-compat-windows.schema.json",
+  "title": "MSoA compat plan (Windows)",
+  "description": "Machine-readable plan printed by `msoa compat --json` on Windows (schema 1): the app, the host, the launch gate, the .exe manifest and PE header, the frameworks and libraries it links, the compatibility layers, the verdict and the command that carries the plan out.",
+  "type": "object",
+  "required": [
+    "schema",
+    "generator",
+    "app",
+    "name",
+    "version",
+    "kind",
+    "host",
+    "requires",
+    "architectures",
+    "architecture",
+    "gate",
+    "manifest",
+    "pe",
+    "frameworks",
+    "libraries",
+    "compatibility",
+    "advisory",
+    "verdict",
+    "plan",
+    "command"
+  ],
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "const": 1
+    },
+    "generator": {
+      "type": "string",
+      "description": "The MSoA version that wrote the plan, e.g. \"msoa 1.0.0\"."
+    },
+    "app": {
+      "type": "string",
+      "description": "Absolute path of the file that was analyzed."
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "description": "Empty when the file declares no version resource."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["exe", "msix", "unknown"],
+      "description": "What the file is: an unpackaged .exe, an .msix/.appx package, or unknown when MSoA could not read it at all."
+    },
+    "host": {
+      "type": "object",
+      "required": ["os", "version", "build", "arch"],
+      "properties": {
+        "os": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "build": {
+          "type": "integer"
+        },
+        "arch": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "requires": {
+      "type": "object",
+      "required": ["build", "version", "source", "label"],
+      "properties": {
+        "build": {
+          "type": "integer",
+          "description": "The Windows build the file declares, or 0 when it declares none (an unpackaged .exe decides at run time)."
+        },
+        "version": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "description": "Where the declared minimum was read from, e.g. \"AppxManifest TargetDeviceFamily MinVersion\"; empty when there is none."
+        },
+        "label": {
+          "type": "string",
+          "description": "The release name of that build, e.g. \"24H2\"; empty when there is none."
+        }
+      },
+      "additionalProperties": false
+    },
+    "architectures": {
+      "type": "string",
+      "description": "The architecture the app is built for, as MSoA names it: x86, x64, arm64, or unknown."
+    },
+    "architecture": {
+      "type": "object",
+      "required": ["ok", "emulated", "reason"],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "emulated": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "gate": {
+      "type": "object",
+      "required": ["needsPatch", "requiredBuild", "hostBuild"],
+      "properties": {
+        "needsPatch": {
+          "type": "boolean"
+        },
+        "requiredBuild": {
+          "type": "integer"
+        },
+        "hostBuild": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "manifest": {
+      "type": "object",
+      "required": ["source", "executionLevel", "maxVersionTested", "supportedOs"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Where the manifest came from: resource, sidecar, package, or none."
+        },
+        "executionLevel": {
+          "type": "string"
+        },
+        "maxVersionTested": {
+          "type": "string"
+        },
+        "supportedOs": {
+          "type": "array",
+          "description": "The Windows versions the manifest claims to support. Always an array, empty when it claims none.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "pe": {
+      "type": "object",
+      "required": ["machine", "subsystem", "osVersion", "subsystemVersion", "dotnet", "signed"],
+      "properties": {
+        "machine": {
+          "type": "string"
+        },
+        "subsystem": {
+          "type": "string"
+        },
+        "osVersion": {
+          "type": "string"
+        },
+        "subsystemVersion": {
+          "type": "string"
+        },
+        "dotnet": {
+          "type": "boolean"
+        },
+        "signed": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "frameworks": {
+      "type": "array",
+      "description": "The framework dependencies a package declares; empty for an .exe.",
+      "items": {
+        "type": "object",
+        "required": ["name", "minimum", "present"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "minimum": {
+            "type": "string"
+          },
+          "present": {
+            "type": ["boolean", "null"],
+            "description": "Whether the framework is installed. null when this host cannot answer, which is what msoa inspect prints as \"not checked\"."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "libraries": {
+      "type": "array",
+      "description": "The DLLs the loader has to resolve before the app runs; empty for a package or when no import table could be read.",
+      "items": {
+        "type": "object",
+        "required": ["name", "state", "functions", "shim"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["present", "missing", "api-set"]
+          },
+          "functions": {
+            "type": "integer",
+            "description": "How many functions the app imports from that DLL; 0 when MSoA could not read further, which is what decides whether a stub can be built."
+          },
+          "shim": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "required": ["layers"],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "description": "The compatibility layers a Windows that still has them reports; empty for a package.",
+          "items": {
+            "type": "object",
+            "required": ["name", "reports", "note", "recommended"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "reports": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "recommended": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "advisory": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["unreadable", "blocked", "missing-dependencies", "translatable", "ready", "no-declared-gate"]
+    },
+    "plan": {
+      "type": "array",
+      "description": "The steps that carry the verdict out, in order: translate, install, layer, dependencies, shim.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "command": {
+      "type": "string",
+      "description": "The copy-pasteable next step; empty when there is nothing to run."
+    }
+  },
+  "additionalProperties": false
+}

@@ -104,8 +104,8 @@ function Read-MsoaPeInfo {
     ImageVersion      = ''
     SubsystemVersion  = ''
     Checksum          = 0
-    IsDotNet          = false
-    IsSigned          = false
+    IsDotNet          = $false
+    IsSigned          = $false
     Imports           = @()
     ImportDetails     = @()
     DataDirectories   = @()

@@ -566,14 +566,15 @@ Three limits, stated rather than hidden:
 ## `msoa compat --json`
 
 `--json` prints schema 1 and nothing else, so a wrapper or a support script does
-not have to parse prose. The shape matches the macOS side:
+not have to parse prose. It follows the macOS plan, with the fields Windows can
+fill in:
 
 ```json
 { "schema": 1, "generator": "msoa 1.0.0", "kind": "msix",
   "name": "SomeApp", "version": "1.2.3.0",
   "host": { "os": "Microsoft Windows 11 Pro", "version": "10.0.22631", "build": 22631, "arch": "x64" },
   "requires": { "build": 26100, "version": "10.0.26100.0", "source": "msix", "label": "24H2" },
-  "architectures": ["x64"], "architecture": { "ok": true, "emulated": false, "reason": "" },
+  "architectures": "x64", "architecture": { "ok": true, "emulated": false, "reason": "" },
   "gate": { "needsPatch": true, "requiredBuild": 26100, "hostBuild": 22631 },
   "manifest": { "source": "package", "executionLevel": "asInvoker",
                 "maxVersionTested": "10.0.26100.0", "supportedOs": [] },
@@ -592,6 +593,11 @@ The fields are the ones the analysis actually produces; `kind` is `exe` or
 `msix`, `libraries[].state` is `present`, `api-set` or `missing`, and
 `compatibility.layers` is filled for an `.exe` with the layer table, the version
 each one reports and which one MSoA would suggest.
+
+The shape is written down in `data/schemas/msoa-compat-windows.schema.json`
+(Draft 2020-12), and the test suite validates the document the command prints
+against it — a field that changes shape fails a test instead of a script
+somewhere down the line.
 
 ## The network
 
@@ -810,7 +816,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-558 checks, and they run on Windows, Linux and macOS. The suite builds its own
+571 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -885,7 +891,9 @@ win/lib/88-plugins.ps1   third-party steps: the file, the stage, the runner
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite
 win/tests/fixtures.ps1   PE and MSIX fixtures the tests build
+win/tests/schema-validator.ps1   the JSON Schema keywords the suite checks with
 data/win-builds.tsv      build number -> release name
+data/schemas/msoa-compat-windows.schema.json   the shape of `compat --json`
 ```
 
 ## Limits
