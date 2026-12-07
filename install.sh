@@ -31,6 +31,7 @@ Environment:
   MSOA_REF     branch or tag (default: main)
   MSOA_TARBALL local tarball to install instead of downloading
   MSOA_TRAIN   ask | yes | no  train MSoA-0.5B here after install (default: ask)
+  MSOA_NO_MODEL 1 keeps the bundled MSoA-0.5B and downloads nothing
 
 The download is retried three times with a timeout, so a slow network does not
 leave a half-installed MSoA behind.
@@ -52,6 +53,7 @@ while [ $# -gt 0 ]; do
     --ref=*) MSOA_REF="${1#*=}" ;;
     --train) MSOA_TRAIN=yes ;;
     --no-train) MSOA_TRAIN=no ;;
+    --no-model) MSOA_NO_MODEL=1 ;;
     -h | --help)
       usage
       exit 0
@@ -196,6 +198,12 @@ if [ "$choice" = "yes" ]; then
     err "training failed; using the pre-trained model instead"
     "$MSOA_PREFIX/bin/msoa" ai --pull || say "  (offline: keeping the bundled model)"
   fi
+elif [ "${MSOA_NO_MODEL:-0}" = "1" ]; then
+  # A package manager install has no business reaching the network: the trained
+  # model that ships with MSoA is already there and `msoa ai --pull` can refresh
+  # it whenever the user asks.
+  say ""
+  say "MSoA-0.5B: using the trained model that ships with MSoA"
 else
   say ""
   say "MSoA-0.5B: downloading the trained model from Hugging Face"
