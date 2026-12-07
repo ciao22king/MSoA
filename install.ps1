@@ -8,7 +8,8 @@
 #
 # It installs into the user's own folder, needs no administrator, and puts a
 # msoa.cmd on the user PATH. Nothing outside the prefix is written except that
-# one PATH entry, which -NoPath skips.
+# one PATH entry, which -NoPath skips. -NoModel keeps the trained MSoA-0.5B that
+# ships with MSoA and downloads nothing, which is what a package manager wants.
 #
 # It runs on Windows PowerShell 2.0 and newer, so Windows XP SP3 can install from
 # a checkout. Downloading needs TLS 1.2, which the .NET an XP machine can carry
@@ -27,6 +28,7 @@ param(
   [string]$Ref = '',
   [switch]$Force,
   [switch]$NoPath,
+  [switch]$NoModel,
   [switch]$DryRun
 )
 
@@ -249,10 +251,12 @@ try {
   # MSoA-0.5B ships trained, so the optimiser works the moment the install ends.
   # This refreshes the weights from Hugging Face when there is a network and
   # says so plainly when there is not: either way the bundled model is there.
+  # -NoModel skips the refresh entirely, for installs that must not touch the
+  # network and are happy with the weights that ship in data/.
   $modelShell = $null
   if (Get-Command 'pwsh' -ErrorAction SilentlyContinue) { $modelShell = 'pwsh' }
   elseif (Get-Command 'powershell' -ErrorAction SilentlyContinue) { $modelShell = 'powershell' }
-  if ($modelShell) {
+  if ($modelShell -and -not $NoModel) {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -268,6 +272,9 @@ try {
     else {
       Write-InstallerLine 'MSoA-0.5B: offline, using the bundled trained model'
     }
+  }
+  elseif ($NoModel) {
+    Write-InstallerLine 'MSoA-0.5B: using the trained model that ships with MSoA'
   }
 
   if (-not $NoPath) {
