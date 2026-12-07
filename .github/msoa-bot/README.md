@@ -10,30 +10,60 @@ as `github-actions[bot]`.
 
 | Check | What it refuses |
 | --- | --- |
-| `size` | more than 400 changed lines in total, more than 40 files |
+| `size` | more than 200 changed lines and 20 files from a `BASE` author, more than 400 and 40 from anyone else |
+| `description` | a `BASE` author whose pull request body says nothing (under 20 characters) |
 | `paths` | a file outside `docs/`, `lib/`, `bin/`, `data/`, `win/`, `tests/`, `tools/`, `packaging/`, `.github/`, or outside `README*`, `LICENSE`, the `setup.*` scripts, `install.*`, `uninstall.sh` |
 | `workflow` | a change under `.github/workflows/` from anyone but `ciao22king` |
 | `binaries` | a binary file, or a file added over 1 MB |
 | `secrets` | private keys, GitHub, Slack, AWS and OpenAI tokens in the added lines (the value is never printed, only file and line) |
 | `syntax` | `bash -n` for every changed `.sh`, `sh -n` and `bash -n` for `bin/msoa`, `py_compile` for `.py`, `json.load` for `.json`, `yaml.safe_load` for `.yml`/`.yaml`; `.c` is skipped, there is no Windows compiler on the runner |
-| `shellcheck` | `shellcheck -S error` on the changed `.sh` files, when shellcheck is installed |
+| `shellcheck` | `shellcheck -S warning` for `BASE`, `-S error` for `KNOWN`, on the changed `.sh` files, when shellcheck is installed |
+
+## Reputation
+
+The bot remembers nothing except `.github/msoa-bot/state.json`, and it counts
+what an author has already landed. The level comes from the pull requests that
+were merged in this repository (`gh search prs --author <login> --merged`), and
+is printed on every comment:
+
+    autore @someone — livello KNOWN (3 PR mergiate)
+
+| Level | Merged pull requests | Checks | Auto-merge |
+| --- | --- | --- | --- |
+| `BASE` | 0 | `size` (200 lines, 20 files), `description`, `paths`, `workflow`, `binaries`, `secrets`, `syntax`, `shellcheck -S warning` | only if the author is `ciao22king` |
+| `KNOWN` | 1 to 9 | `size` (400 lines, 40 files), `paths`, `workflow`, `binaries`, `secrets`, `syntax`, `shellcheck -S error` | yes |
+| `TRUSTED` | 10 or more | `size`, `paths`, `secrets`, `syntax`; `workflow`, `binaries` and `shellcheck` are reported as `SKIP` | yes |
+
+If the search for merged pull requests fails the author counts as `BASE`: a
+broken API must never look like a good reputation.
+
+The label `msoa-bot:trusted` forces `TRUSTED` whatever the count says. That is
+the manual override, for the occasional contributor whose number has not caught
+up yet.
+
+**Reset.** A `TRUSTED` author who fails a check loses the reputation: the bot
+stamps the current UTC time under `resets["<login>"]` in `state.json`, commits
+it to `main` through the contents API with the message `MSoA-Bot: azzera la
+reputazione di <login>`, and says so in the comment. From then on only pull
+requests created after that stamp count, so the next one starts again from
+`BASE`. A `BASE` or `KNOWN` author who fails changes nothing in the file.
 
 ## When it merges
 
-Only when every check passes **and** the author is `ciao22king` **or** the pull
-request carries the label `msoa-bot:trusted`. It then squash-merges, with the
-pull request's own title as the commit subject, deletes the branch, and comments
-that the pull request was merged by MSoA-Bot.
+Only when every check passes **and** the author is `ciao22king`, **or** the
+level is `KNOWN`/`TRUSTED` (the label forces `TRUSTED`). It then squash-merges,
+with the pull request's own title as the commit subject, deletes the branch, and
+comments that the pull request was merged by MSoA-Bot.
 
-Every check passing but no trust means no merge: the comment says everything is
-green and asks for a maintainer or the label.
+A `BASE` author outside `ciao22king` passing every check gets no merge: the
+comment says everything is green and asks for a maintainer or the label.
 
 ## When it rejects
 
 Label `msoa-bot:rejected` plus a comment with the table and one line per failed
 check. Rejecting never closes the pull request, never deletes anything and never
 merges: the author corrects and pushes, and the label stays until someone removes
-it.
+it. If the author was `TRUSTED`, the reputation is reset as described above.
 
 ## Adding the label
 

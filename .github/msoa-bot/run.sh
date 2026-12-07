@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # MSoA-Bot: check a pull request, comment the verdict and, when every check
-# passes and the author is trusted, squash-merge it. The rules are written down
-# in README.md next to this script; .github/workflows/msoa-bot.yml calls it.
+# passes and the author has earned it, squash-merge it. The rules are written
+# down in README.md next to this script; .github/workflows/msoa-bot.yml calls it.
 set -euo pipefail
 
 TRUSTED_AUTHOR="ciao22king"
 TRUSTED_LABEL="msoa-bot:trusted"
 REJECT_LABEL="msoa-bot:rejected"
-MAX_LINES=400
-MAX_FILES=40
 MAX_BYTES=$((1024 * 1024))
+STATE_FILE=".github/msoa-bot/state.json"
 
 die() { printf 'msoa-bot: %s\n' "$*" >&2; exit 78; }
 note() { printf 'msoa-bot: %s\n' "$*"; }
@@ -48,6 +47,7 @@ BASE_BRANCH=$(event_field pull_request.base.ref)
 
 [ -n "$PR" ] || die "questo evento non è una pull request"
 [ -n "$REPO" ] || die "il repository non è nell'evento"
+SEARCH_REPO="${GITHUB_REPOSITORY:-$REPO}"
 
 TMP=$(mktemp -d)
 WORKTREE="$TMP/tree"
@@ -60,6 +60,7 @@ trap cleanup EXIT
 # --- The table every comment carries -----------------------------------------
 ROWS=()
 FAILS=()
+LEVEL_LINE=""
 
 row() {
   local status=$1 name=$2 detail=$3
@@ -72,10 +73,19 @@ skip() { row SKIP "$1" "$2"; }
 
 comment() {
   local conclusion=$1
+  local extra=${2:-}
   {
     echo "### MSoA-Bot"
     echo
+    if [ -n "$LEVEL_LINE" ]; then
+      echo "$LEVEL_LINE"
+      echo
+    fi
     echo "$conclusion"
+    if [ -n "$extra" ]; then
+      echo
+      echo "$extra"
+    fi
     echo
     echo "| Check | Result | Detail |"
     echo "| --- | --- | --- |"
@@ -94,6 +104,86 @@ comment() {
   } > "$TMP/comment.md"
   gh pr comment "$PR" --repo "$REPO" --body-file "$TMP/comment.md"
 }
+
+# --- Reputation: what this author has already earned in this repository ------
+# The only memory is state.json. A reset stamps the moment a trusted author
+# broke a check: only pull requests created after that stamp count again.
+LEVEL="BASE"
+MERGED=0
+FORCED="no"
+
+read_reset() {
+  python3 - "$STATE_FILE" "$1" <<'PY'
+import json
+import sys
+
+path, login = sys.argv[1], sys.argv[2]
+stamp = ''
+try:
+    state = json.load(open(path, encoding='utf-8'))
+    resets = state.get('resets') if isinstance(state, dict) else None
+    stamp = resets.get(login, '') if isinstance(resets, dict) else ''
+except Exception:
+    stamp = ''
+print(stamp if isinstance(stamp, str) else '')
+PY
+}
+
+count_merged() {
+  python3 - "$1" "${2:-}" <<'PY'
+import json
+import sys
+
+items = json.loads(sys.argv[1])
+since = sys.argv[2].strip()
+total = 0
+for item in items:
+    created = item.get('createdAt') or ''
+    if since and created and created <= since:
+        continue
+    total += 1
+print(total)
+PY
+}
+
+if search_json=$(gh search prs --repo "$SEARCH_REPO" --author "$AUTHOR" --merged \
+                  --json number,createdAt --limit 100 2>/dev/null); then
+  MERGED=$(count_merged "$search_json" "$(read_reset "$AUTHOR")" 2>/dev/null) \
+    || MERGED=0
+  case "$MERGED" in
+    ''|*[!0-9]*) MERGED=0 ;;
+  esac
+else
+  # Fail safe: no answer from the search means this author counts as new.
+  MERGED=0
+  note "non riesco a contare le PR mergiate: livello BASE"
+fi
+
+if [ "$MERGED" -ge 10 ]; then
+  LEVEL="TRUSTED"
+elif [ "$MERGED" -ge 1 ]; then
+  LEVEL="KNOWN"
+else
+  LEVEL="BASE"
+fi
+
+# The label is the manual override, for anyone whose count has not caught up.
+LABELS=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name' 2>/dev/null || true)
+if printf '%s\n' "$LABELS" | grep -Fxq -- "$TRUSTED_LABEL"; then
+  LEVEL="TRUSTED"
+  FORCED="yes"
+fi
+
+if [ "$MERGED" = "1" ]; then
+  COUNT_TEXT="1 PR mergiata"
+else
+  COUNT_TEXT="$MERGED PR mergiate"
+fi
+LEVEL_LINE="autore @$AUTHOR — livello $LEVEL ($COUNT_TEXT"
+if [ "$FORCED" = "yes" ]; then
+  LEVEL_LINE="$LEVEL_LINE, label $TRUSTED_LABEL"
+fi
+LEVEL_LINE="$LEVEL_LINE)"
 
 # A draft and a dependency bot get a note and nothing else: no checks, no
 # merge, no label, so nobody is told a draft was reviewed.
@@ -129,6 +219,15 @@ git worktree add --detach --quiet "$WORKTREE" "$HEAD" >/dev/null \
   || die "non riesco a estrarre la testa della PR"
 
 TITLE=$(gh pr view "$PR" --repo "$REPO" --json title --jq .title)
+
+# A new author gets the tighter budget; the others already know the rules.
+if [ "$LEVEL" = "BASE" ]; then
+  MAX_LINES=200
+  MAX_FILES=20
+else
+  MAX_LINES=400
+  MAX_FILES=40
+fi
 
 # --- Which files changed, and how much ---------------------------------------
 declare -a PATHS=()
@@ -169,7 +268,7 @@ done < <(git diff --no-renames --numstat "$BASE...$HEAD" || true)
 
 FILE_COUNT=${#PATHS[@]}
 TOTAL_LINES=$((ADDED + DELETED))
-note "$FILE_COUNT file, $TOTAL_LINES righe cambiate, autore $AUTHOR"
+note "$FILE_COUNT file, $TOTAL_LINES righe cambiate, autore $AUTHOR ($LEVEL)"
 
 # 1. size
 if [ "$TOTAL_LINES" -gt "$MAX_LINES" ]; then
@@ -177,10 +276,21 @@ if [ "$TOTAL_LINES" -gt "$MAX_LINES" ]; then
 elif [ "$FILE_COUNT" -gt "$MAX_FILES" ]; then
   fail "size" "$FILE_COUNT file, il massimo è $MAX_FILES"
 else
-  pass "size" "$TOTAL_LINES righe cambiate in $FILE_COUNT file"
+  pass "size" "$TOTAL_LINES righe cambiate in $FILE_COUNT file (massimo $MAX_LINES/$MAX_FILES)"
 fi
 
-# 2. paths
+# 2. description, which a new author has to give and the others have shown
+if [ "$LEVEL" = "BASE" ]; then
+  BODY=$(gh pr view "$PR" --repo "$REPO" --json body --jq .body 2>/dev/null || true)
+  BODY_CHARS=$(printf '%s' "$BODY" | tr -d '[:space:]' | wc -c | tr -d ' ')
+  if [ "${BODY_CHARS:-0}" -lt 20 ]; then
+    fail "description" "descrizione: la PR non spiega cosa cambia"
+  else
+    pass "description" "$BODY_CHARS caratteri di descrizione"
+  fi
+fi
+
+# 3. paths
 allowed_path() {
   case "$1" in
     docs/*|lib/*|bin/*|data/*|win/*|tests/*|tools/*|packaging/*|.github/*) return 0 ;;
@@ -199,49 +309,58 @@ else
   pass "paths" "$FILE_COUNT file, tutti in cartelle ammesse"
 fi
 
-# 3. workflows, which is how a pull request would otherwise grant itself power
+# 4. workflows, which is how a pull request would otherwise grant itself power.
+# TRUSTED skips it: that author has had ten merges reviewed already.
 WORKFLOW_FILES=()
-for p in "${PATHS[@]}"; do
-  case "$p" in
-    .github/workflows/*) WORKFLOW_FILES+=("$p") ;;
-  esac
-done
-if [ ${#WORKFLOW_FILES[@]} -gt 0 ] && [ "$AUTHOR" != "$TRUSTED_AUTHOR" ]; then
-  fail "workflow" "tocca ${WORKFLOW_FILES[*]} e l'autore non è $TRUSTED_AUTHOR"
-elif [ ${#WORKFLOW_FILES[@]} -gt 0 ]; then
-  pass "workflow" "tocca ${WORKFLOW_FILES[*]}, consentito a $AUTHOR"
+if [ "$LEVEL" = "TRUSTED" ]; then
+  skip "workflow" "livello TRUSTED"
 else
-  pass "workflow" "nessun file in .github/workflows/"
+  for p in "${PATHS[@]}"; do
+    case "$p" in
+      .github/workflows/*) WORKFLOW_FILES+=("$p") ;;
+    esac
+  done
+  if [ ${#WORKFLOW_FILES[@]} -gt 0 ] && [ "$AUTHOR" != "$TRUSTED_AUTHOR" ]; then
+    fail "workflow" "tocca ${WORKFLOW_FILES[*]} e l'autore non è $TRUSTED_AUTHOR"
+  elif [ ${#WORKFLOW_FILES[@]} -gt 0 ]; then
+    pass "workflow" "tocca ${WORKFLOW_FILES[*]}, consentito a $AUTHOR"
+  else
+    pass "workflow" "nessun file in .github/workflows/"
+  fi
 fi
 
-# 4. binaries: nothing added over 1 MB, nothing binary
+# 5. binaries: nothing added over 1 MB, nothing binary
 BIG=()
 BIN=()
-for p in "${PATHS[@]}"; do
-  file="$WORKTREE/$p"
-  [ -f "$file" ] || continue
-  if [ -n "${BINARY[$p]:-}" ]; then
-    BIN+=("$p")
-    continue
-  fi
-  mime=$(file --mime -b "$file" 2>/dev/null || true)
-  case "$mime" in
-    *charset=binary*) BIN+=("$p") ;;
-  esac
-  if [ "${STATUS[$p]:-}" = "A" ]; then
-    size=$(stat -c%s "$file" 2>/dev/null || echo 0)
-    [ "$size" -gt "$MAX_BYTES" ] && BIG+=("$p ($size byte)")
-  fi
-done
-if [ ${#BIN[@]} -gt 0 ]; then
-  fail "binaries" "file binari: ${BIN[*]}"
-elif [ ${#BIG[@]} -gt 0 ]; then
-  fail "binaries" "file aggiunti oltre 1 MB: ${BIG[*]}"
+if [ "$LEVEL" = "TRUSTED" ]; then
+  skip "binaries" "livello TRUSTED"
 else
-  pass "binaries" "nessun file binario, niente oltre 1 MB"
+  for p in "${PATHS[@]}"; do
+    file="$WORKTREE/$p"
+    [ -f "$file" ] || continue
+    if [ -n "${BINARY[$p]:-}" ]; then
+      BIN+=("$p")
+      continue
+    fi
+    mime=$(file --mime -b "$file" 2>/dev/null || true)
+    case "$mime" in
+      *charset=binary*) BIN+=("$p") ;;
+    esac
+    if [ "${STATUS[$p]:-}" = "A" ]; then
+      size=$(stat -c%s "$file" 2>/dev/null || echo 0)
+      [ "$size" -gt "$MAX_BYTES" ] && BIG+=("$p ($size byte)")
+    fi
+  done
+  if [ ${#BIN[@]} -gt 0 ]; then
+    fail "binaries" "file binari: ${BIN[*]}"
+  elif [ ${#BIG[@]} -gt 0 ]; then
+    fail "binaries" "file aggiunti oltre 1 MB: ${BIG[*]}"
+  else
+    pass "binaries" "nessun file binario, niente oltre 1 MB"
+  fi
 fi
 
-# 5. secrets in the added lines. The fragments are split on purpose: a single
+# 6. secrets in the added lines. The fragments are split on purpose: a single
 # literal would make the bot reject any change to this very file.
 SECRET_LABELS=(private-key github-token fine-grained-pat slack-token aws-key openai-key)
 SECRET_PATTERNS=(
@@ -284,7 +403,7 @@ else
   pass "secrets" "nessun pattern di segreto nelle righe aggiunte"
 fi
 
-# 6. syntax of everything that has one. pyyaml is installed up front when the
+# 7. syntax of everything that has one. pyyaml is installed up front when the
 # pull request touches a YAML file, so the check below is the only one that runs.
 YAML_SEEN=0
 for p in "${PATHS[@]}"; do
@@ -341,52 +460,110 @@ else
   pass "syntax" "$detail"
 fi
 
-# 7. shellcheck, when the runner has it. bin/msoa is a shell script too, just
-# one without the extension.
+# 8. shellcheck, with the strictness the level deserves. bin/msoa is a shell
+# script too, just one without the extension.
 SHELL_FILES=()
-for p in "${PATHS[@]}"; do
-  case "$p" in
-    *.sh|bin/msoa)
-      [ -f "$WORKTREE/$p" ] && SHELL_FILES+=("$p")
-      ;;
-  esac
-done
-
-if ! command -v shellcheck >/dev/null 2>&1; then
-  skip "shellcheck" "shellcheck non è installato su questo runner"
-elif [ ${#SHELL_FILES[@]} -eq 0 ]; then
-  pass "shellcheck" "nessuno script shell cambiato"
+if [ "$LEVEL" = "TRUSTED" ]; then
+  skip "shellcheck" "livello TRUSTED"
 else
-  SC_BAD=()
-  for p in "${SHELL_FILES[@]}"; do
-    shellcheck -S error "$WORKTREE/$p" || SC_BAD+=("$p")
+  for p in "${PATHS[@]}"; do
+    case "$p" in
+      *.sh|bin/msoa)
+        [ -f "$WORKTREE/$p" ] && SHELL_FILES+=("$p")
+        ;;
+    esac
   done
-  if [ ${#SC_BAD[@]} -gt 0 ]; then
-    fail "shellcheck" "errori in: ${SC_BAD[*]}"
+
+  if [ "$LEVEL" = "BASE" ]; then
+    SC_SEVERITY="warning"
   else
-    pass "shellcheck" "${SHELL_FILES[*]}"
+    SC_SEVERITY="error"
+  fi
+
+  if ! command -v shellcheck >/dev/null 2>&1; then
+    skip "shellcheck" "shellcheck non è installato su questo runner"
+  elif [ ${#SHELL_FILES[@]} -eq 0 ]; then
+    pass "shellcheck" "nessuno script shell cambiato"
+  else
+    SC_BAD=()
+    for p in "${SHELL_FILES[@]}"; do
+      shellcheck -S "$SC_SEVERITY" "$WORKTREE/$p" || SC_BAD+=("$p")
+    done
+    if [ ${#SC_BAD[@]} -gt 0 ]; then
+      fail "shellcheck" "errori (-S $SC_SEVERITY) in: ${SC_BAD[*]}"
+    else
+      pass "shellcheck" "${SHELL_FILES[*]} (-S $SC_SEVERITY)"
+    fi
   fi
 fi
 
 # --- The verdict --------------------------------------------------------------
-trusted=0
-[ "$AUTHOR" = "$TRUSTED_AUTHOR" ] && trusted=1
-LABELS=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name' 2>/dev/null || true)
-if printf '%s\n' "$LABELS" | grep -Fxq -- "$TRUSTED_LABEL"; then
-  trusted=1
-fi
+# A trusted author who broke a check loses the reputation: their next pull
+# request starts again from BASE. state.json is written through the API, so the
+# commit lands on main and not on the pull request's own branch.
+reset_reputation() {
+  local stamp sha
+  stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  python3 - "$STATE_FILE" "$AUTHOR" "$stamp" <<'PY'
+import json
+import sys
+
+path, login, stamp = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    state = json.load(open(path, encoding='utf-8'))
+except Exception:
+    state = {}
+resets = state.get('resets') if isinstance(state, dict) else None
+if not isinstance(resets, dict):
+    resets = {}
+resets[login] = stamp
+out = {'version': int(state.get('version', 1)) if isinstance(state, dict) else 1,
+       'resets': resets}
+with open(path, 'w', encoding='utf-8') as handle:
+    handle.write(json.dumps(out, separators=(', ', ': ')) + '\n')
+PY
+  sha=$(gh api "repos/$REPO/contents/.github/msoa-bot/state.json" --jq .sha 2>/dev/null || true)
+  if [ -n "$sha" ]; then
+    gh api -X PUT "repos/$REPO/contents/.github/msoa-bot/state.json" \
+      -f message="MSoA-Bot: azzera la reputazione di $AUTHOR" \
+      -f content="$(base64 -w0 "$STATE_FILE")" -f sha="$sha" -f branch=main >/dev/null
+  else
+    gh api -X PUT "repos/$REPO/contents/.github/msoa-bot/state.json" \
+      -f message="MSoA-Bot: azzera la reputazione di $AUTHOR" \
+      -f content="$(base64 -w0 "$STATE_FILE")" -f branch=main >/dev/null
+  fi
+}
 
 if [ ${#FAILS[@]} -gt 0 ]; then
   gh pr edit "$PR" --repo "$REPO" --add-label "$REJECT_LABEL" >/dev/null 2>&1 \
     || note "label $REJECT_LABEL non aggiunta (forse non esiste ancora)"
-  comment "Controlli non superati: la PR resta aperta, correggi e aggiorna il branch."
+  RESET_NOTE=""
+  if [ "$LEVEL" = "TRUSTED" ]; then
+    if reset_reputation; then
+      RESET_NOTE="reputazione azzerata: la prossima PR di @$AUTHOR riparte da BASE"
+      note "reputazione di $AUTHOR azzerata"
+    else
+      RESET_NOTE="reputazione non azzerata: non sono riuscito a scrivere state.json"
+      note "state.json non aggiornato"
+    fi
+  fi
+  comment "Controlli non superati: la PR resta aperta, correggi e aggiorna il branch." "$RESET_NOTE"
   note "respinata con la label $REJECT_LABEL"
   exit 0
 fi
 
-if [ "$trusted" != 1 ]; then
-  comment "tutto verde, aspetto un maintainer o la label $TRUSTED_LABEL"
-  note "verde ma non fidata: nessun merge"
+# Who may be merged without a human: the maintainer always, a known or trusted
+# author yes, a first-time author only with the label (which reads as TRUSTED).
+CAN_MERGE=0
+if [ "$AUTHOR" = "$TRUSTED_AUTHOR" ]; then
+  CAN_MERGE=1
+elif [ "$LEVEL" = "KNOWN" ] || [ "$LEVEL" = "TRUSTED" ]; then
+  CAN_MERGE=1
+fi
+
+if [ "$CAN_MERGE" != 1 ]; then
+  comment "tutto verde, aspetta un maintainer o la label $TRUSTED_LABEL"
+  note "verde ma livello BASE: nessun merge"
   exit 0
 fi
 
