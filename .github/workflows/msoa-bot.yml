@@ -1,0 +1,30 @@
+name: MSoA-Bot
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: msoa-bot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the pull request and merge it
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run MSoA-Bot
+        run: bash .github/msoa-bot/run.sh
