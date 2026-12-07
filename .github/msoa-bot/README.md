@@ -50,6 +50,14 @@ from the sidebar or:
 The label is read on the next event (`synchronize`, `reopened`,
 `ready_for_review`), so push or reopen after adding it.
 
+## Pull requests from forks
+
+The job runs only on pull requests whose branch is in this repository. Actions
+hands a fork a read-only `GITHUB_TOKEN`, so the bot could neither comment nor
+merge there; on those pull requests the check is skipped instead of failing, and
+a maintainer looks at them by hand. A pull request becomes bot-checked once its
+branch is pushed into this repository.
+
 ## What it never does
 
 No releases, no tags, no `git push --force`, no `gh pr close`, and no merge of a
