@@ -206,6 +206,7 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
 | `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
 | `msoa sysupdate` | Refresh the Windows build table (`--dry-run`, `--source`, `--force`) |
+| `msoa update <app|name>` | Translate a newer build of an app you translated: the source is `--repo`/`--url` or the one its report records (`--check`, `--asset`, `--dry-run`) |
 | `msoa version`, `msoa help [command]`, `msoa uninstall [--purge]` | The usual |
 
 Options are written `--`-style even on PowerShell, because the command names
@@ -256,6 +257,11 @@ Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 --no-fetch                Do not look for a missing DLL at all; just report it
                           (default: use a copy already on this PC, else fetch an
                           open-source build and put it next to the copy)
+--repo owner/name         Record where this package came from, so a later
+--url <url>               `msoa update` can find a newer one. Nothing is
+                          downloaded or looked up: it is one `origin:` line in
+                          the report, and `msoa history` reads that report as
+                          before
 --shim                    When a DLL is still missing after the lookup, write
                           a stub for it beside the copy so the app starts (.exe)
 --no-pack                 MSIX: leave the unpacked folder, do not call makeappx
@@ -660,6 +666,73 @@ packs; Windows has no pack to adapt, because the DLLs MSoA replaces are copied
 next to the app that imports them. So this refreshes the build table only, and
 nothing else on the PC changes: no registry, no installed app, no DLL.
 
+### Updating an app (`msoa update`)
+
+On macOS `msoa update` reads the app's own Sparkle feed. Windows apps do not
+publish one, and MSoA does not guess where a download lives: the source is
+either given to the command or recorded when the package was translated.
+
+```
+msoa update MyApp                                   # the source its report names
+msoa update MyApp --check                            # compare, download nothing
+msoa update MyApp --repo Ciao22/MyApp --asset x64    # the newest GitHub release
+msoa update MyApp --url https://example.com/MyApp-2.0.exe
+msoa update C:\Apps\MyApp\MyApp.exe --repo Ciao22/MyApp --dry-run
+```
+
+The app is a path (`.exe`, `.msix`, `.appx`, or a folder holding one) or the name
+of an app `msoa history` already lists. A name is matched against the `input`
+line of the reports; when two translations share it, the candidates are listed
+and nothing is touched.
+
+**Where the new package comes from**, in this order:
+
+1. `--repo owner/name` — `releases/latest` of that repository, through the same
+   network layer as everything else (`MSOA_OFFLINE`, the mirror, retries,
+   `MSOA_GITHUB_TOKEN`).
+2. The origin the translation recorded: `msoa translate App.exe --repo
+   owner/name` (or `--url <url>`) writes one `origin: repo owner/name` or
+   `origin: url <url>` line into the report `msoa history` reads. It downloads
+   nothing — it is a note, and history reads that report as it always did.
+3. `--url <url>` — one file you point at.
+
+With none of the three the command says so and exits 1: download the new build
+yourself and run `msoa install <file>`.
+
+**What it compares.** `FileVersion` (or `ProductVersion`) from the version
+resource of an `.exe`, `Identity Version` from an MSIX. If the version cannot be
+read, the command says so and stops rather than guessing. Equal or older says
+`up to date: <version>` and exits 0. `--check` prints the copy in place, the
+release, the asset URL, and downloads nothing.
+
+**Choosing the asset.** Only names ending in `.exe`, `.msix`, `.msixbundle`,
+`.appx` or `.zip`; a `.pdb` never counts; `--asset <text>` keeps only the names
+containing that text. Preference: the kind of package the app itself is, this
+machine's architecture when a name says one, then an `.msix`/`.appx` over a
+`.zip`, then the first. A `.zip` is unpacked and the package inside it is used.
+When nothing fits, the assets are listed and the command exits 1.
+
+**When there is a newer one:**
+
+- `.exe` — downloaded, checked against the size the release publishes, translated
+  into a scratch folder, and only then put in place of the old copy. A release
+  usually names its file `MyApp-2.0.0.exe` while the copy in use is `MyApp.exe`,
+  so the new one goes in under the name already there. The old file stays beside
+  it as `<name>.msoa-old`. If the translation fails, the old copy is untouched
+  and the command exits 1.
+- `.msix` / `.appx` — translated into a folder and handed back. Nothing is
+  registered: a modified package has to be signed again or installed in
+  developer mode, which is a decision the user makes, not a side effect. The
+  command prints the path and the exact `msoa install "<path>" --force` to run.
+
+The destination is the folder of the previous translation when its report says
+so, otherwise translate's default output. `--dry-run` prints the asset, the
+destination and the commands it would run, and writes nothing.
+
+What it does not do: there is no feed to poll, so nothing checks for updates on
+its own, and there is no `update-all` yet. A release that publishes no asset
+MSoA can translate is reported, not guessed around.
+
 ## Environment
 
 The names match the macOS side, so a script can drive both:
@@ -706,12 +779,16 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-459 checks, and they run on Windows, Linux and macOS. The suite builds its own
+515 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
 layer store, the network layer, the JSON shapes, the installer and every command
-through the installed shim. The optimiser is checked against the macOS numbers
+through the installed shim. The update path is checked against the same fake
+HTTP queue the network layer uses, with one more stand-in: the version resource
+of an `.exe` is read through .NET, which only Windows does, so the suite supplies
+that one value and tests the honest "cannot read it" answer with a file the
+stand-in does not cover. The optimiser is checked against the macOS numbers
 on a known profile, from a sentence, on incompressible bytes, through a `--pull`
 that is served from a folder so the test needs no network, and on the archive
 layout — the same entry names `tests/ai.sh` pins on the macOS side, for a tree
@@ -766,6 +843,7 @@ win/lib/50-translate.ps1 translate, install, run, revert, history, reports
 win/lib/65-convert.ps1  transport wrappers between containers (convert)
 win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
+win/lib/71-update.ps1    newer builds: the origin, the version, the swap (update)
 win/lib/85-ai.ps1        MSoA-0.5B: profile, score, pack, verify, --pull
 win/lib/86-bench.ps1     MSoA-bench: the twelve payloads, measured
 win/lib/76-libraries.ps1 where a replacement DLL is looked for (libraries)

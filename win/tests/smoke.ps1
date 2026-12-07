@@ -756,8 +756,8 @@ $script:HttpLastHeaders = $null
 $script:HttpLastUserAgent = ''
 
 function Add-FakeHttp {
-  param([int]$Status = 200, [string]$Body = '', [string]$ETag = '')
-  [void]$script:HttpQueue.Add([pscustomobject]@{ Status = $Status; Body = $Body; ETag = $ETag })
+  param([int]$Status = 200, [string]$Body = '', [string]$ETag = '', [string]$CopyFrom = '')
+  [void]$script:HttpQueue.Add([pscustomobject]@{ Status = $Status; Body = $Body; ETag = $ETag; CopyFrom = $CopyFrom })
 }
 
 function Invoke-MsoaWebRequest {
@@ -777,7 +777,11 @@ function Invoke-MsoaWebRequest {
   }
   $next = $script:HttpQueue[0]
   if ($script:HttpQueue.Count -gt 1) { $script:HttpQueue.RemoveAt(0) }
-  if ($OutFile -and $next.Body) { Set-Content -LiteralPath $OutFile -Value $next.Body -Encoding UTF8 }
+  # A body is text; a real file (a package, an .exe) is served by copying bytes.
+  if ($OutFile) {
+    if ($next.CopyFrom) { Copy-Item -LiteralPath $next.CopyFrom -Destination $OutFile -Force }
+    elseif ($next.Body) { Set-Content -LiteralPath $OutFile -Value $next.Body -Encoding UTF8 }
+  }
   return [pscustomobject]@{ StatusCode = $next.Status; Body = $next.Body; ETag = $next.ETag; Seconds = 0.01; Error = $null }
 }
 
@@ -886,7 +890,7 @@ CheckEqual 'msoa inspect exits 0' '0' $inspectExe.Code
 CheckMatch 'and lists the imports' 'KERNEL32\.dll' $inspectExe.Output
 CheckMatch 'and the manifest' 'asInvoker' $inspectExe.Output
 
-foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries', 'sysupdate')) {
+foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries', 'sysupdate', 'update')) {
   $help = Invoke-MsoaChild -CliArguments @('help', $topic)
   CheckEqual ("help {0} exits 0" -f $topic) '0' $help.Code
   Check ("help {0} says something" -f $topic) ($help.Output.Trim().Length -gt 40)
@@ -1461,6 +1465,201 @@ if ($previousDataDir) { $env:MSOA_DATA = $previousDataDir }
 else { Remove-Item Env:MSOA_DATA -ErrorAction SilentlyContinue }
 $script:MsoaBuildTable = $null
 Initialize-MsoaContext
+
+# ---------------------------------------------------------------------------
+# update
+# ---------------------------------------------------------------------------
+
+Write-Section 'update'
+
+# Two host capabilities are stood in for, the way the network layer stands in for
+# Invoke-MsoaWebRequest: HTTP does not leave the machine (the fake queue answers),
+# and the version resource of an .exe — which only Windows reads — comes from a
+# table. The path where the version cannot be read is checked with a file the
+# table does not cover, so that answer is real.
+$script:VersionedFiles = @{}
+function Get-MsoaPeFileVersion {
+  param([string]$Path = '')
+  if (-not $Path) { return '' }
+  if ($script:VersionedFiles.ContainsKey($Path)) { return [string]$script:VersionedFiles[$Path] }
+  $leaf = [System.IO.Path]::GetFileName($Path)
+  if ($leaf -and $script:VersionedFiles.ContainsKey($leaf)) { return [string]$script:VersionedFiles[$leaf] }
+  return ''
+}
+
+function New-FakeReleaseJson {
+  param([string]$Tag = 'v2.0.0', [object[]]$Assets = @())
+  $items = @()
+  foreach ($asset in $Assets) {
+    $items += ('{{"name":"{0}","browser_download_url":"{1}","size":{2}}}' -f $asset.Name, $asset.Url, $asset.Size)
+  }
+  return ('{{"tag_name":"{0}","name":"MyApp {0}","assets":[{1}]}}' -f $Tag, ($items -join ','))
+}
+
+function Get-UpdReportText {
+  $reports = @(Get-ChildItem -LiteralPath (Join-Path $script:MsoaStateDir 'reports') -Filter '*.log' |
+      Sort-Object -Property LastWriteTime -Descending)
+  if ($reports.Count -eq 0) { return '' }
+  return (Read-MsoaTextFile -Path $reports[0].FullName)
+}
+
+$updRoot = Join-Path $work 'update'
+$updSource = Join-Path $updRoot 'old'
+$updApps = Join-Path $updRoot 'apps'
+$updDownloads = Join-Path $updRoot 'downloads'
+New-Item -ItemType Directory -Path $updSource -Force | Out-Null
+New-Item -ItemType Directory -Path $updApps -Force | Out-Null
+New-Item -ItemType Directory -Path $updDownloads -Force | Out-Null
+
+$updOldExe = Join-Path $updSource 'MyApp.exe'
+[void](New-TestPeFile -Path $updOldExe -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll'))
+
+# The origin a translation records is what `msoa update <name>` reads back.
+$originTranslate = Invoke-MsoaChild -CliArguments @('translate', $updOldExe, '--output', $updApps, '--repo', 'Ciao22/MyApp', '--no-fetch')
+CheckEqual 'translate --repo exits 0' '0' $originTranslate.Code $originTranslate.Output
+$updApp = Join-Path (Join-Path $updApps 'MyApp') 'MyApp.exe'
+$updAppDir = Join-Path $updApps 'MyApp'
+Check 'the translation is in place' (Test-Path -LiteralPath $updApp)
+$originReport = Get-UpdReportText
+CheckMatch 'translate --repo writes an origin line' '(?m)^origin: repo Ciao22/MyApp' $originReport
+CheckMatch 'and the result line is still there' '(?m)^result\s*:\s*translated' $originReport
+CheckMatch 'and the input line' '(?m)^input\s*:\s*/.*MyApp\.exe' $originReport
+
+$historyWithOrigin = Invoke-MsoaChild -CliArguments @('history')
+CheckEqual 'history still exits 0 with an origin line' '0' $historyWithOrigin.Code $historyWithOrigin.Output
+CheckMatch 'history still lists the translation' 'MyApp\.exe' $historyWithOrigin.Output
+CheckMatch 'and still reads the result' 'translated' $historyWithOrigin.Output
+
+$urlSourceExe = Join-Path $updSource 'UrlApp.exe'
+[void](New-TestPeFile -Path $urlSourceExe -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll'))
+$urlTranslate = Invoke-MsoaChild -CliArguments @('translate', $urlSourceExe, '--output', $updApps, '--url', 'https://example.invalid/UrlApp.exe', '--no-fetch')
+CheckEqual 'translate --url exits 0' '0' $urlTranslate.Code $urlTranslate.Output
+CheckMatch 'translate --url records the URL' '(?m)^origin: url https://example\.invalid/UrlApp\.exe' (Get-UpdReportText)
+
+$script:VersionedFiles['MyApp.exe'] = '1.0.0'
+
+$updNewExe = Join-Path $updDownloads 'MyApp-2.0.0.exe'
+[void](New-TestPeFile -Path $updNewExe -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll', 'USER32.dll'))
+$updNewSize = (Get-Item -LiteralPath $updNewExe).Length
+$updAssetUrl = 'https://example.invalid/MyApp-2.0.0.exe'
+
+$script:HttpCalls.Clear()
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'MyApp-2.0.0.exe'; Url = $updAssetUrl; Size = $updNewSize }))
+$script:UpdCode = -1
+$updCheck = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp', '--check') }
+CheckEqual 'update --check exits 0 when there is a newer release' '0' $script:UpdCode $updCheck
+CheckMatch 'it names the copy in place' '1\.0\.0' $updCheck
+CheckMatch 'it names the release' '2\.0\.0' $updCheck
+CheckMatch 'it names the asset' 'MyApp-2\.0\.0\.exe' $updCheck
+Check 'the package was not downloaded' (-not ($script:HttpCalls.Contains($updAssetUrl)))
+Check 'nothing was written beside the app' (-not (Test-Path -LiteralPath (Join-Path $updAppDir 'MyApp.msoa-old')))
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v1.0.0' -Assets @(@{ Name = 'MyApp-2.0.0.exe'; Url = $updAssetUrl; Size = $updNewSize }))
+$updSame = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp', '--check') }
+CheckEqual 'update --check exits 0 on an equal version' '0' $script:UpdCode $updSame
+CheckMatch 'and says it is up to date' 'up to date: 1\.0\.0' $updSame
+Check 'and downloads nothing' (-not ($script:HttpCalls.Contains($updAssetUrl)))
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(
+    @{ Name = 'MyApp-2.0.0.pdb'; Url = 'https://example.invalid/MyApp.pdb'; Size = 10 },
+    @{ Name = 'notes.txt'; Url = 'https://example.invalid/notes.txt'; Size = 10 }))
+$updNone = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp', '--check') }
+CheckEqual 'a release with nothing usable exits 1' '1' $script:UpdCode
+CheckMatch 'it lists what the release has' 'MyApp-2\.0\.0\.pdb' $updNone
+CheckMatch 'and says what a usable asset looks like' 'end in \.exe' $updNone
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(
+    @{ Name = 'MyApp-2.0.0-x86.exe'; Url = 'https://example.invalid/a-x86.exe'; Size = 1 },
+    @{ Name = 'MyApp-2.0.0-arm64.exe'; Url = 'https://example.invalid/a-arm64.exe'; Size = 1 }))
+$updPicked = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp', '--check', '--asset', 'x86') }
+CheckEqual '--asset narrows the choice' '0' $script:UpdCode
+CheckMatch 'and picks the named asset' 'asset url\s+https://example\.invalid/a-x86\.exe' $updPicked
+Check 'the other one is not chosen' (-not ($updPicked -match 'arm64'))
+
+# An app whose translation recorded no origin: the command must not invent one.
+$bareExe = Join-Path $updSource 'Bare.exe'
+[void](New-TestPeFile -Path $bareExe -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll'))
+$bareTranslate = Invoke-MsoaChild -CliArguments @('translate', $bareExe, '--output', $updApps, '--no-fetch')
+CheckEqual 'a translation without --repo exits 0' '0' $bareTranslate.Code $bareTranslate.Output
+Check 'no origin line is written when none is given' (-not ((Get-UpdReportText) -match '(?m)^origin:'))
+$updBare = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('Bare') }
+CheckEqual 'an app with no recorded origin exits 1' '1' $script:UpdCode
+CheckMatch 'it says Windows apps publish no update feed' 'do not publish an update feed' $updBare
+CheckMatch 'and points at --repo' '\-\-repo owner/name' $updBare
+CheckMatch 'and at --url' '\-\-url <url>' $updBare
+CheckMatch 'and at installing by hand' 'msoa install' $updBare
+
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'MyApp-2.0.0.exe'; Url = $updAssetUrl; Size = $updNewSize }))
+$beforeDry = [System.IO.File]::ReadAllBytes($updApp)
+$updDry = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp', '--dry-run') }
+CheckEqual 'update --dry-run exits 0' '0' $script:UpdCode $updDry
+CheckMatch 'it prints the destination' 'destination' $updDry
+CheckMatch 'and the translate it would run' 'msoa translate' $updDry
+Check 'it downloads nothing' (-not ($script:HttpCalls.Contains($updAssetUrl)))
+Check 'it writes no .msoa-old' (-not (Test-Path -LiteralPath (Join-Path $updAppDir 'MyApp.msoa-old')))
+Check 'and leaves the app alone' (([System.IO.File]::ReadAllBytes($updApp)).Length -eq $beforeDry.Length)
+
+# The real thing: download, translate, and only then replace the copy in place.
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'MyApp-2.0.0.exe'; Url = $updAssetUrl; Size = $updNewSize }))
+Add-FakeHttp -Status 200 -Body '' -CopyFrom $updNewExe
+$updRun = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp') }
+CheckEqual 'a full update exits 0' '0' $script:UpdCode $updRun
+$updOldCopy = Join-Path $updAppDir 'MyApp.msoa-old'
+Check 'the previous copy is kept as .msoa-old' (Test-Path -LiteralPath $updOldCopy)
+if (Test-Path -LiteralPath $updOldCopy) {
+  Check 'and holds the bytes it had' (([System.IO.File]::ReadAllBytes($updOldCopy)).Length -eq $beforeDry.Length)
+}
+$afterUpdate = [System.IO.File]::ReadAllBytes($updApp)
+Check 'the app is now the new translation' (($afterUpdate.Length -ne $beforeDry.Length) -or ([System.Text.Encoding]::ASCII.GetString($afterUpdate) -ne [System.Text.Encoding]::ASCII.GetString($beforeDry)))
+CheckMatch 'it says where the new copy is' 'the new copy is in' $updRun
+
+# A package that does not translate leaves the copy in place.
+$badAsset = Join-Path $updDownloads 'MyApp-3.0.0.exe'
+Set-Content -LiteralPath $badAsset -Value 'this is not a Windows program' -Encoding UTF8
+$script:VersionedFiles['MyApp.exe'] = '2.0.0'
+$beforeFailure = [System.IO.File]::ReadAllBytes($updApp)
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v3.0.0' -Assets @(@{ Name = 'MyApp-3.0.0.exe'; Url = 'https://example.invalid/MyApp-3.0.0.exe'; Size = (Get-Item -LiteralPath $badAsset).Length }))
+Add-FakeHttp -Status 200 -Body '' -CopyFrom $badAsset
+$updFailed = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('MyApp') }
+CheckEqual 'a translation that fails exits 1' '1' $script:UpdCode
+CheckMatch 'and says the copy is still there' 'is still in place' $updFailed
+Check 'the copy in production is untouched' (([System.IO.File]::ReadAllBytes($updApp)).Length -eq $beforeFailure.Length)
+Check 'and the old backup still holds the older bytes' (([System.IO.File]::ReadAllBytes($updOldCopy)).Length -eq $beforeDry.Length)
+
+# A package is translated and handed back, never registered.
+$installedPkg = Join-Path $updRoot 'Installed.msix'
+Copy-MsoaFile -From $msixPath -To $installedPkg
+$newPkg = Join-Path $updDownloads 'MyApp-2.0.0.msix'
+[void](New-TestMsix -Path $newPkg -MinVersion '10.0.22000.0' -Version '2.0.0.0')
+$script:HttpQueue.Clear()
+Add-FakeHttp -Status 200 -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'MyApp-2.0.0.msix'; Url = 'https://example.invalid/MyApp-2.0.0.msix'; Size = (Get-Item -LiteralPath $newPkg).Length }))
+Add-FakeHttp -Status 200 -Body '' -CopyFrom $newPkg
+$updMsix = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @($installedPkg, '--repo', 'Ciao22/MyApp') }
+CheckEqual 'an .msix update exits 0' '0' $script:UpdCode $updMsix
+CheckMatch 'it prints the command to install' 'msoa install "[^"]*MSoA\.TestPackage_2\.0\.0\.0_msoa' $updMsix
+CheckMatch 'and says it registered nothing' 'nothing was registered' $updMsix
+Check 'no .msoa-old is made for a package' (-not (Test-Path -LiteralPath ($installedPkg + '.msoa-old')))
+
+# A name that matches two translations is not a guess.
+$dupA = Join-Path $updRoot 'a'
+$dupB = Join-Path $updRoot 'b'
+New-Item -ItemType Directory -Path $dupA -Force | Out-Null
+New-Item -ItemType Directory -Path $dupB -Force | Out-Null
+[void](New-TestPeFile -Path (Join-Path $dupA 'Dup.exe') -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll'))
+[void](New-TestPeFile -Path (Join-Path $dupB 'Dup.exe') -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll'))
+[void](Invoke-MsoaChild -CliArguments @('translate', (Join-Path $dupA 'Dup.exe'), '--output', (Join-Path $updRoot 'dupa'), '--no-fetch'))
+[void](Invoke-MsoaChild -CliArguments @('translate', (Join-Path $dupB 'Dup.exe'), '--output', (Join-Path $updRoot 'dupb'), '--no-fetch'))
+$updDup = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('Dup') }
+CheckEqual 'a name matching two translations exits 1' '1' $script:UpdCode
+CheckMatch 'it says how many matched' 'matches 2 translations' $updDup
+Check 'and lists both candidates' (($updDup -match 'a[/\\]Dup\.exe') -and ($updDup -match 'b[/\\]Dup\.exe'))
 
 # ---------------------------------------------------------------------------
 # installer

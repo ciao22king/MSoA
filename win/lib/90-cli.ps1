@@ -115,6 +115,11 @@ Options:
   --no-fetch                Do not look for a missing DLL at all; report it
                             (default: use a copy already on this PC, or fetch
                             an open-source build and put it next to the copy)
+  --repo owner/name         Record where this package came from, so a later
+  --url <url>               msoa update can find a newer one. Nothing is
+                            downloaded or looked up: it is a note in the
+                            report, and msoa history reads that report as
+                            before
 
 A translated .exe lands in its own folder with four files:
 
@@ -365,6 +370,72 @@ Exit codes: 0 when the input was read, 1 when it was not.
 '@
       return 0
     }
+    '^(update|upgrade)$' {
+      Write-MsoaLine @'
+  msoa update <app|name> [--check] [--repo owner/name] [--url <url>]
+              [--asset <text>] [--dry-run]
+
+Gets a newer build of an app you already translated, and translates it for this
+PC the same way as before.
+
+On macOS MSoA reads the app's own Sparkle feed. Windows apps do not publish a
+feed, and MSoA does not guess where a download lives: the source is either given
+to this command or recorded when the package was translated.
+
+Where the new package comes from, in this order:
+
+  1. --repo owner/name   the newest GitHub release of that repository, through
+                         releases/latest
+  2. the origin a previous translation recorded in its report: msoa translate
+     <package> --repo owner/name (or --url <url>) writes one origin line, and
+     msoa history still reads that report as it always did
+  3. --url <url>         one file you point at
+
+With none of the three the command says so and stops: download it yourself, then
+msoa install <file>.
+
+<app|name> is a path (.exe, .msix, .appx, or a folder holding one) or the name of
+an app already translated, looked up among the inputs msoa history lists. An
+ambiguous name lists the candidates and changes nothing.
+
+Options:
+  --check                 Compare and report only: no download, nothing written
+  --repo owner/name       Take the newest GitHub release of that repository
+  --url <url>             Download this file
+  --asset <text>          Choose among the release's assets by name substring
+  --dry-run, -n           Print the plan, the destination and the command that
+                          would run; download and write nothing
+
+The version it compares is the one Windows reads: FileVersion (or
+ProductVersion) from an .exe, Identity Version from an MSIX. The asset is the
+first whose name ends in .exe, .msix, .msixbundle, .appx or .zip, preferring the
+kind of package the app itself is, this machine's architecture when a name says
+one, and an .msix/.appx over a .zip; a .pdb never counts. A .zip is unpacked and
+the package inside it is used. When nothing fits, the assets are listed and
+nothing is downloaded.
+
+What happens when there is a newer one:
+
+  .exe    downloaded, checked against the size the release publishes, translated
+          into a scratch folder, and only then put in place of the old copy. The
+          old file is kept beside it as <name>.msoa-old. If the translation
+          fails, the old copy stays exactly where it was and the command exits 1.
+
+  .msix   translated into a folder and handed back: nothing is registered.
+  .appx   Registering a modified package needs developer mode or a certificate
+          you own, so the command prints the path and the exact
+          msoa install "<path>" --force to run.
+
+The destination is the folder of the previous translation when its report says
+so, otherwise translate's default output.
+
+  msoa update MyApp                           # uses the recorded origin
+  msoa update MyApp --check
+  msoa update MyApp --repo Ciao22/MyApp --asset x64
+  msoa update MyApp --url https://example.com/MyApp-2.0.exe
+'@
+      return 0
+    }
     '^(sysupdate|sys-update)$' {
       Write-MsoaLine @'
   msoa sysupdate [--dry-run] [--source <url|file>] [--force]
@@ -518,6 +589,9 @@ Commands:
   self-update               Install the latest GitHub release
   sysupdate                 Refresh the build table Windows is named by
                             (the table only: there are no packs here)
+  update <app|name>         Translate a newer build of an app you translated;
+                            the source is --repo/--url or the origin that
+                            translation recorded
   version                   Print the MSoA version
   uninstall [--purge]       Remove MSoA from this user
   help [command]            This text
@@ -538,6 +612,8 @@ translate options:
                             to the copy (--no-fetch keeps the whole run offline)
   --shim                    When a DLL is still missing after that, write a
                             stub for it beside the copy so the app starts
+  --repo owner/name         Record where this package came from (nothing is
+  --url <url>               downloaded), so msoa update can find a newer one
   --desktop / --no-desktop  Put a shortcut named "<App> (MSoA).lnk" on the
                             Desktop, using the app's own icon (install only)
 
@@ -927,6 +1003,8 @@ function Invoke-MsoaMain {
     'libraries' = 'libraries'
     'sysupdate'  = 'sysupdate'
     'sys-update' = 'sysupdate'
+    'update'     = 'update'
+    'upgrade'    = 'update'
     'online'    = 'online'
     'net'       = 'online'
     'status'    = 'online'
@@ -1003,6 +1081,7 @@ function Invoke-MsoaMain {
     'plugins' { return (Invoke-MsoaPlugins -Arguments $rest) }
     'libraries' { return (Invoke-MsoaLibraries -Arguments $rest) }
     'sysupdate' { return (Invoke-MsoaSysUpdate -Arguments $rest) }
+    'update' { return (Invoke-MsoaUpdate -Arguments $rest) }
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }

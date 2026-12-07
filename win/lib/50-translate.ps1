@@ -48,6 +48,20 @@ function Start-MsoaReport {
   }
 }
 
+# Set-MsoaReportOrigin — the one line `msoa update` looks for: where this
+# package came from. Written at the start of the line, so it can be read back
+# without disturbing the `input` and `result` lines history parses.
+function Set-MsoaReportOrigin {
+  param([string]$Value = '')
+  if (-not $script:MsoaReport -or -not $Value) { return }
+  try {
+    Add-Content -LiteralPath $script:MsoaReport -Value ('origin: ' + $Value) -Encoding UTF8
+  }
+  catch {
+    # The report is a convenience, never a reason to fail.
+  }
+}
+
 function Complete-MsoaReport {
   param([string]$Result = 'unknown')
   if (-not $script:MsoaReport) { return }
@@ -193,7 +207,7 @@ function Invoke-MsoaTranslate {
   param([string[]]$Arguments = @())
 
   $parsed = Get-MsoaParseOptions -Arguments $Arguments -ValueOptions @(
-    '--target', '-t', '--output', '-o', '--layer', '--manifest-os'
+    '--target', '-t', '--output', '-o', '--layer', '--manifest-os', '--repo', '--url'
   ) -FlagOptions @(
     '--as-invoker', '--no-pe', '--replace', '--force', '-f', '--dry-run', '-n',
     '--strict', '--no-pack', '--fetch', '--no-fetch', '--shim'
@@ -230,6 +244,18 @@ function Invoke-MsoaTranslate {
 
   if (-not $dryRun) {
     Start-MsoaReport $input
+  }
+
+  # Where this package came from, if the user said. Nothing is downloaded or
+  # looked up: it is a note in the report, so a later `msoa update` can find it.
+  $originValue = ''
+  $originRepo = Get-MsoaOption $options '--repo'
+  $originUrl = Get-MsoaOption $options '--url'
+  if ($originRepo) { $originValue = 'repo ' + $originRepo }
+  elseif ($originUrl) { $originValue = 'url ' + $originUrl }
+  if ($originValue) {
+    Write-MsoaPaint -Text ('  {0,-16} {1}' -f 'origin', $originValue)
+    if (-not $dryRun) { Set-MsoaReportOrigin -Value $originValue }
   }
 
   [void](Invoke-MsoaAnalyze $input)
@@ -685,7 +711,7 @@ function Invoke-MsoaInstall {
   param([string[]]$Arguments = @())
 
     $parsed = Get-MsoaParseOptions -Arguments $Arguments -ValueOptions @(
-    '--target', '-t', '--output', '-o', '--layer', '--manifest-os'
+    '--target', '-t', '--output', '-o', '--layer', '--manifest-os', '--repo', '--url'
   ) -FlagOptions @(
     '--as-invoker', '--no-pe', '--replace', '--force', '-f', '--dry-run', '-n',
     '--strict', '--no-pack', '--desktop', '--no-desktop', '--fetch', '--no-fetch', '--shim'
