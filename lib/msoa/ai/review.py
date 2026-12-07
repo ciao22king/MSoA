@@ -64,6 +64,39 @@ TEST_DIRS = ("tests/",)
 BIG_ADD = 300
 MANY_FILES = 20
 
+# Where the three verdicts start. The floor below uses the same two numbers, so
+# "at least warn" and "warn" cannot drift apart.
+VERDICT_HIGH = 0.80
+VERDICT_WARN = 0.55
+
+# Risk is not style. The score is a sum, and ``docs_only`` (-0.90) is the
+# heaviest weight in the file, so a pull request that touched nothing but a
+# README could not come out dangerous: a ``curl | sh`` written down for the
+# reader scored 0.46, lower than the same line inside a script -- and the reader
+# of a README is exactly who copies it. The signals below say a machine can be
+# broken, not that the code is untidy, and they are split by how bad that is.
+#
+# A risk adds no weight (that would only be another number to tune): it puts a
+# floor under the verdict, applied after the weighted sum, so the score still
+# says what the diff looks like and the verdict still says what it can do. The
+# names are keys of data/ai/review-weights.tsv; tests/review.sh fails when one
+# of them is not, because a typo here would quietly switch a floor off.
+HIGH_RISK = ("curl_pipe_shell", "rm_rf")
+MEDIUM_RISK = ("sudo", "eval", "chmod_777", "launchctl", "defaults_write", "osascript")
+
+# What each risk does, for the sentence printed when the floor is what decided
+# the verdict: "docs only, but it pipes a download into a shell: risk, not style".
+RISK_WORDS = {
+    "curl_pipe_shell": "pipes a download into a shell",
+    "rm_rf": "deletes a tree with rm -rf",
+    "sudo": "asks for sudo",
+    "eval": "evaluates text with eval",
+    "chmod_777": "makes a path world-writable",
+    "launchctl": "registers a launchd job",
+    "defaults_write": "writes a preference with defaults write",
+    "osascript": "runs AppleScript",
+}
+
 
 def git(args):
     result = subprocess.run(["git"] + args, capture_output=True, text=True)
@@ -206,11 +239,42 @@ def signals_for(files, states, added):
 
 
 def verdict_for(score):
-    if score >= 0.80:
+    if score >= VERDICT_HIGH:
         return "high"
-    if score >= 0.55:
+    if score >= VERDICT_WARN:
         return "warn"
     return "low"
+
+
+def risk_level(signals):
+    """How bad the risk in this diff is: 2 for a high one, 1 for a medium, 0 none."""
+    if any(signals.get(name) for name in HIGH_RISK):
+        return 2
+    if any(signals.get(name) for name in MEDIUM_RISK):
+        return 1
+    return 0
+
+
+def apply_risk_floor(score, level):
+    """The bound a risk puts under the score, applied after the weighted sum."""
+    if level >= 2 and score < VERDICT_HIGH:
+        return VERDICT_HIGH
+    if level == 1 and score < VERDICT_WARN:
+        return VERDICT_WARN
+    return score
+
+
+def risk_reason(signals, docs_only):
+    """Why the floor decided the verdict, and '' when the score decided it."""
+    names = [name for name in HIGH_RISK + MEDIUM_RISK if signals.get(name)]
+    if not names:
+        return ""
+    words = [RISK_WORDS[name] for name in names]
+    phrase = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+    return "%s, but it %s: risk, not style" % (
+        "docs only" if docs_only else "code",
+        phrase,
+    )
 
 
 def main(argv=None):
@@ -247,6 +311,11 @@ def main(argv=None):
         score = round(1.0 / (1.0 + math.exp(-total)), 2)
     else:
         score = 0.0
+    # The weighted sum above says what the diff looks like; a risk bounds the
+    # verdict from below, so documentation cannot talk a dangerous line down.
+    floored = apply_risk_floor(score, risk_level(signals))
+    reason = risk_reason(signals, signals.get("docs_only")) if floored > score else ""
+    score = floored
     verdict = verdict_for(score)
 
     strongest = sorted(active, key=lambda item: abs(item[1]), reverse=True)[:6]
@@ -256,6 +325,7 @@ def main(argv=None):
         "files": len(files),
         "lines": lines,
         "signals": [{"name": name, "weight": weight} for name, weight in strongest],
+        "reason": reason,
     }
 
     if args.json:
@@ -264,10 +334,16 @@ def main(argv=None):
         names = ", ".join(
             "%s %+.2f" % (name, weight) for name, weight in strongest
         ) or "nessun segnale"
-        print(
-            "review: %s risk %.2f over %d files, %d lines - %s"
-            % (verdict, score, len(files), lines, names)
+        line = "review: %s risk %.2f over %d files, %d lines - %s" % (
+            verdict,
+            score,
+            len(files),
+            lines,
+            names,
         )
+        if reason:
+            line += " - " + reason
+        print(line)
     return 0
 
 
