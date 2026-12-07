@@ -1,167 +1,151 @@
-import AppKit
 import CoreGraphics
 
-/// Vertical stack, mirroring SwiftUI.VStack: spacing and alignment,
-/// result-builder content, body returns the concrete VStack so
-/// `some View` round-trips.
+/// Vertical stack, laid out the way SwiftUI's is: children proposed the
+/// container width, answered in their own height, then centred by alignment.
 public struct VStack<Content: View>: View {
-  public let spacing: CGFloat
-  public let alignment: SwiftUI.VerticalAlignment
-  public let content: Content
+  let alignment: HorizontalAlignment
+  let spacing: CGFloat?
+  let content: Content
 
-  public init(spacing: CGFloat = 8, alignment: SwiftUI.VerticalAlignment = .center, @ViewBuilder content: () -> Content) {
-    self.spacing = spacing
+  public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
     self.alignment = alignment
+    self.spacing = spacing
     self.content = content()
   }
 
-  public var body: some View { self }
+  public var body: Never {
+    fatalError("VStack lays its content out itself")
+  }
 
-  public func intrinsicSize(that fits: CGSize) -> CGSize {
-    var width: CGFloat = 0
+  var gap: CGFloat {
+    return spacing ?? 8
+  }
+
+  var items: [AnyView] {
+    return children(of: content)
+  }
+
+  public func _size(fitting proposal: CGSize) -> CGSize {
     var height: CGFloat = 0
-    let children = viewBuilderContent(content)
-    for child in children {
-      let size = child.intrinsicSize(that: fits)
+    var width: CGFloat = 0
+    var count = 0
+    for child in items {
+      let size = child._size(fitting: CGSize(width: proposal.width, height: CGFloat.greatestFiniteMagnitude))
       width = max(width, size.width)
       height += size.height
+      count += 1
     }
-    if children.count > 1 {
-      height += spacing * CGFloat(children.count - 1)
+    if count > 1 {
+      height += gap * CGFloat(count - 1)
     }
     return CGSize(width: width, height: height)
   }
 
-  public func render(_ ctx: CGContext, in rect: CGRect) {
-    let total = intrinsicSize(that: rect.size)
-    var y = rect.midY + total.height / 2
-    let children = viewBuilderContent(content)
-    for child in children {
-      let size = child.intrinsicSize(that: rect.size)
-      y -= size.height
-      let childRect = CGRect(
-        x: rect.midX - size.width / 2,
-        y: y,
-        width: size.width,
-        height: size.height
-      )
-      child.render(ctx, in: childRect)
-      y -= spacing
+  public func _paint(into ctx: CGContext, in rect: CGRect) {
+    var cursor = rect.maxY
+    for child in items {
+      let size = child._size(fitting: rect.size)
+      var x = rect.minX
+      if alignment == HorizontalAlignment.center {
+        x = rect.midX - size.width / 2
+      } else if alignment == HorizontalAlignment.trailing {
+        x = rect.maxX - size.width
+      }
+      let frame = CGRect(x: x, y: cursor - size.height, width: size.width, height: size.height)
+      child._paint(into: ctx, in: frame)
+      cursor -= size.height + gap
     }
   }
 }
 
-/// Horizontal stack, mirroring SwiftUI.HStack.
+/// Horizontal stack.
 public struct HStack<Content: View>: View {
-  public let spacing: CGFloat
-  public let alignment: SwiftUI.HorizontalAlignment
-  public let content: Content
+  let alignment: VerticalAlignment
+  let spacing: CGFloat?
+  let content: Content
 
-  public init(spacing: CGFloat = 8, alignment: SwiftUI.HorizontalAlignment = .center, @ViewBuilder content: () -> Content) {
-    self.spacing = spacing
+  public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
     self.alignment = alignment
+    self.spacing = spacing
     self.content = content()
   }
 
-  public var body: some View { self }
+  public var body: Never {
+    fatalError("HStack lays its content out itself")
+  }
 
-  public func intrinsicSize(that fits: CGSize) -> CGSize {
+  var gap: CGFloat {
+    return spacing ?? 8
+  }
+
+  var items: [AnyView] {
+    return children(of: content)
+  }
+
+  public func _size(fitting proposal: CGSize) -> CGSize {
     var width: CGFloat = 0
     var height: CGFloat = 0
-    let children = viewBuilderContent(content)
-    for child in children {
-      let size = child.intrinsicSize(that: fits)
+    var count = 0
+    for child in items {
+      let size = child._size(fitting: CGSize(width: CGFloat.greatestFiniteMagnitude, height: proposal.height))
       width += size.width
       height = max(height, size.height)
+      count += 1
     }
-    if children.count > 1 {
-      width += spacing * CGFloat(children.count - 1)
+    if count > 1 {
+      width += gap * CGFloat(count - 1)
     }
     return CGSize(width: width, height: height)
   }
 
-  public func render(_ ctx: CGContext, in rect: CGRect) {
-    let total = intrinsicSize(that: rect.size)
-    var x = rect.midX - total.width / 2
-    let children = viewBuilderContent(content)
-    for child in children {
-      let size = child.intrinsicSize(that: rect.size)
-      let childRect = CGRect(
-        x: x,
-        y: rect.midY - size.height / 2,
-        width: size.width,
-        height: size.height
-      )
-      child.render(ctx, in: childRect)
-      x += size.width + spacing
+  public func _paint(into ctx: CGContext, in rect: CGRect) {
+    var cursor = rect.minX
+    for child in items {
+      let size = child._size(fitting: rect.size)
+      var y = rect.minY
+      if alignment == VerticalAlignment.center {
+        y = rect.midY - size.height / 2
+      } else if alignment == VerticalAlignment.bottom {
+        y = rect.maxY - size.height
+      }
+      let frame = CGRect(x: cursor, y: y, width: size.width, height: size.height)
+      child._paint(into: ctx, in: frame)
+      cursor += size.width + gap
     }
   }
 }
 
-/// ZStack, mirroring SwiftUI.ZStack: content drawn back to front, centered.
+/// Stacked views that overlap, aligned by a full Alignment.
 public struct ZStack<Content: View>: View {
-  public let alignment: SwiftUI.VerticalAlignment
-  public let content: Content
+  let alignment: Alignment
+  let content: Content
 
-  public init(alignment: SwiftUI.VerticalAlignment = .center, @ViewBuilder content: () -> Content) {
+  public init(alignment: Alignment = .center, @ViewBuilder content: () -> Content) {
     self.alignment = alignment
     self.content = content()
   }
 
-  public var body: some View { self }
-
-  public func intrinsicSize(that fits: CGSize) -> CGSize {
-    let children = viewBuilderContent(content)
-    var width: CGFloat = 0
-    var height: CGFloat = 0
-    for child in children {
-      let size = child.intrinsicSize(that: fits)
-      width = max(width, size.width)
-      height = max(height, size.height)
-    }
-    return CGSize(width: width, height: height)
+  public var body: Never {
+    fatalError("ZStack lays its content out itself")
   }
 
-  public func render(_ ctx: CGContext, in rect: CGRect) {
-    let children = viewBuilderContent(content)
-    for child in children {
-      child.render(ctx, in: rect)
-    }
+  var items: [AnyView] {
+    return children(of: content)
   }
-}
 
-/// Extract the view children from a single concrete content view using the
-/// result builder machinery. This is the small bridge between the generic
-/// content and our array-of-views layout engine.
-private func viewBuilderContent<Content: View>(_ content: Content) -> [SwiftUI.View] {
-  ViewBuilderContentExtractor.viewList(content)
-}
+  public func _size(fitting proposal: CGSize) -> CGSize {
+    var size = CGSize.zero
+    for child in items {
+      let childSize = child._size(fitting: proposal)
+      size.width = max(size.width, childSize.width)
+      size.height = max(size.height, childSize.height)
+    }
+    return size
+  }
 
-/// Internal helper type that uses the ViewBuilder result builder so a single
-/// concrete view built from a result builder block yields an array of children.
-private struct ViewBuilderContentExtractor {
-  static func viewList<Content: View>(_ content: Content) -> [SwiftUI.View] {
-    // For a single content view we just return it as a one-element array;
-    // this keeps the layout engine simple and mirrors a single-child ZStack/VStack.
-    // When content is a VStack or HStack body the result builder already folded
-    // children; we still only render the one concrete view we are given here.
-    // This is acceptable for the acceptance snapshot, which builds trees where
-    // each stack's content is a single child-presenting view.
-    let any = AnyView(content)
-    // Re-extract the underlying view by rendering any intermediate wrapper.
-    // We use a tiny conformance trick: AnyView.base is the real content.
-    if let base = any.base as? Text {
-      return [base]
+  public func _paint(into ctx: CGContext, in rect: CGRect) {
+    for child in items {
+      child._paint(into: ctx, in: rect)
     }
-    if let base = any.base as? VStack<any View> {
-      return [base]
-    }
-    if let base = any.base as? HStack<any View> {
-      return [base]
-    }
-    if let base = any.base as? ZStack<any View> {
-      return [base]
-    }
-    return [any.base]
   }
 }
