@@ -36,6 +36,11 @@ $env:MSOA_OS_BUILD = '19045'
 $env:MSOA_ARCH = 'x64'
 $env:MSOA_REPO = 'ciao22king/MSoA'
 $env:MSOA_REF = 'main'
+# The suite asserts English output. The language is pinned here, before the
+# first child process, so a developer's LANG (or LC_ALL) cannot translate the
+# strings these checks compare; the localization section sets MSOA_LANG itself
+# and puts it back.
+$env:MSOA_LANG = 'en'
 $env:MSOA_STATE_DIR = Join-Path $work 'state'
 $env:MSOA_DEFAULT_OUTPUT = Join-Path $work 'apps'
 $env:MSOA_LAYER_STORE = Join-Path $work 'layers.json'
@@ -431,6 +436,158 @@ Check 'compat --json on an unreadable file is still one document' ([bool]$unread
 CheckEqual 'and says the file could not be read' 'unreadable' (Get-MsoaJsonProperty -Data $unreadableJson -Name 'verdict')
 $problems = Test-MsoaJsonAgainstSchema -Value $unreadableJson -Schema $compatSchema
 Check 'the unreadable plan matches the schema' (@($problems).Count -eq 0) (@($problems) -join '; ')
+
+# ---------------------------------------------------------------------------
+# localization
+# ---------------------------------------------------------------------------
+#
+# The catalogues are the macOS ones (data/i18n/<lang>.tsv, made by
+# tools/i18n-build.sh), read here with the same contract: the key is the whole
+# English line, and a line the file does not hold stays English.
+
+Write-Section 'localization'
+
+# Read-CatalogueLine <path> <key> — the translation of that exact key, or ''.
+# The tests read the expected text from the catalogue instead of typing it here,
+# so a regenerated catalogue does not fail its own suite.
+function Read-CatalogueLine {
+  param([string]$Path, [string]$Key)
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+  foreach ($line in [System.IO.File]::ReadAllLines($Path, [System.Text.Encoding]::UTF8)) {
+    if (-not $line) { continue }
+    if ($line.StartsWith('#')) { continue }
+    $tab = $line.IndexOf([char]9)
+    if ($tab -lt 1) { continue }
+    if ($line.Substring(0, $tab) -ceq $Key) { return $line.Substring($tab + 1) }
+  }
+  return ''
+}
+
+$i18nDir = Join-Path (Split-Path -Parent $script:PortRoot) (Join-Path 'data' 'i18n')
+$itCatalogue = Join-Path $i18nDir 'it.tsv'
+$jaCatalogue = Join-Path $i18nDir 'ja.tsv'
+$itScan = Read-CatalogueLine -Path $itCatalogue -Key 'MSoA scan'
+$jaScan = Read-CatalogueLine -Path $jaCatalogue -Key 'MSoA scan'
+Check 'the Italian catalogue holds the scan heading' ([bool]$itScan -and $itScan -ne 'MSoA scan') $itCatalogue
+Check 'the Japanese catalogue holds the scan heading' ([bool]$jaScan -and $jaScan -ne 'MSoA scan') $jaCatalogue
+
+$savedLang = $env:MSOA_LANG
+$env:MSOA_LANG = 'it'
+CheckEqual 'MSOA_LANG=it reads the Italian line' $itScan (ConvertTo-MsoaMessage 'MSoA scan')
+$env:MSOA_LANG = 'ja'
+CheckEqual 'MSOA_LANG=ja reads the Japanese line' $jaScan (ConvertTo-MsoaMessage 'MSoA scan')
+$env:MSOA_LANG = 'en'
+CheckEqual 'MSOA_LANG=en leaves the line alone' 'MSoA scan' (ConvertTo-MsoaMessage 'MSoA scan')
+
+$env:MSOA_LANG = 'it'
+CheckEqual 'a line the catalogue does not hold stays English' 'no line in the catalogue says this' (ConvertTo-MsoaMessage 'no line in the catalogue says this')
+
+# The indented lines are their own keys: the spaces are part of the English
+# line, so the same sentence without them is a different (missing) key.
+$itNothing = Read-CatalogueLine -Path $itCatalogue -Key '  Nothing to do: the app can open as it is.'
+Check 'the catalogue holds the indented sentence' ([bool]$itNothing) $itCatalogue
+CheckEqual 'the indented line is translated with its spaces' $itNothing (ConvertTo-MsoaMessage '  Nothing to do: the app can open as it is.')
+CheckEqual 'without the spaces the sentence is not a key' 'Nothing to do: the app can open as it is.' (ConvertTo-MsoaMessage 'Nothing to do: the app can open as it is.')
+
+# The language tag: the case and the territory do not matter, the language does.
+$env:MSOA_LANG = 'it_IT'
+CheckEqual 'MSOA_LANG=it_IT is Italian' 'it' (Get-MsoaLang)
+$env:MSOA_LANG = 'IT_IT'
+CheckEqual 'MSOA_LANG=IT_IT is Italian' 'it' (Get-MsoaLang)
+$env:MSOA_LANG = 'ja_JP.UTF-8'
+CheckEqual 'MSOA_LANG=ja_JP.UTF-8 is Japanese' 'ja' (Get-MsoaLang)
+$env:MSOA_LANG = 'de_DE'
+CheckEqual 'an unsupported language is English' 'en' (Get-MsoaLang)
+$env:MSOA_LANG = ''
+$env:LC_ALL = 'it_IT.UTF-8'
+CheckEqual 'with MSOA_LANG empty the locale variables decide' 'it' (Get-MsoaLang)
+Remove-Item Env:LC_ALL -ErrorAction SilentlyContinue
+if (-not $script:MsoaIsWindows) {
+  # Only off Windows: a real Windows answers with its own UI language, which is
+  # not a thing this suite can dictate.
+  $savedLangTag = $env:LANG
+  $savedMessagesTag = $env:LC_MESSAGES
+  $env:LANG = ''
+  $env:LC_MESSAGES = ''
+  CheckEqual 'with every tag unset the language is English' 'en' (Get-MsoaLang)
+  $env:LANG = $savedLangTag
+  $env:LC_MESSAGES = $savedMessagesTag
+}
+$env:MSOA_LANG = $savedLang
+
+# A catalogue that is not there is not an error, and a malformed row is ignored:
+# both end the same way, with the English line.
+$savedData = $env:MSOA_DATA
+$emptyData = Join-Path $work 'empty-data'
+if (-not (Test-Path -LiteralPath $emptyData)) { New-Item -ItemType Directory -Path $emptyData -Force | Out-Null }
+$env:MSOA_DATA = $emptyData
+$env:MSOA_LANG = 'it'
+Initialize-MsoaContext
+$missing = ''
+try { $missing = ConvertTo-MsoaMessage 'MSoA scan' } catch { $missing = 'threw: ' + $_.Exception.Message }
+CheckEqual 'a missing catalogue leaves the line English' 'MSoA scan' $missing
+
+$oddData = Join-Path $work 'odd-data'
+New-Item -ItemType Directory -Path (Join-Path $oddData 'i18n') -Force | Out-Null
+$oddLines = @(
+  '# a comment row',
+  '',
+  "MSoA scan`tMSoA analisi finta",
+  'a row without a tab',
+  "`tan orphan translation"
+)
+[System.IO.File]::WriteAllLines((Join-Path (Join-Path $oddData 'i18n') 'it.tsv'), [string[]]$oddLines, (New-Object System.Text.UTF8Encoding $false))
+$env:MSOA_DATA = $oddData
+Initialize-MsoaContext
+CheckEqual 'a well-formed row in a catalogue read from another folder' 'MSoA analisi finta' (ConvertTo-MsoaMessage 'MSoA scan')
+CheckEqual 'a row without a tab is ignored' 'a row without a tab' (ConvertTo-MsoaMessage 'a row without a tab')
+$env:MSOA_LANG = $savedLang
+$env:MSOA_DATA = $savedData
+if (-not $savedData) { Remove-Item Env:MSOA_DATA -ErrorAction SilentlyContinue }
+Initialize-MsoaContext
+
+# The two catalogues translate the same English lines: a key that exists in one
+# and not in the other is a key somebody forgot to add to tools/i18n-build.sh.
+$itKeys = @()
+foreach ($line in [System.IO.File]::ReadAllLines($itCatalogue, [System.Text.Encoding]::UTF8)) {
+  if (-not $line -or $line.StartsWith('#')) { continue }
+  $tab = $line.IndexOf([char]9)
+  if ($tab -lt 1) { continue }
+  $itKeys += $line.Substring(0, $tab)
+}
+$jaKeys = @()
+foreach ($line in [System.IO.File]::ReadAllLines($jaCatalogue, [System.Text.Encoding]::UTF8)) {
+  if (-not $line -or $line.StartsWith('#')) { continue }
+  $tab = $line.IndexOf([char]9)
+  if ($tab -lt 1) { continue }
+  $jaKeys += $line.Substring(0, $tab)
+}
+$onlyItalian = @($itKeys | Where-Object { $jaKeys -notcontains $_ })
+$onlyJapanese = @($jaKeys | Where-Object { $itKeys -notcontains $_ })
+Check 'it.tsv and ja.tsv translate the same English lines' (($onlyItalian.Count -eq 0) -and ($onlyJapanese.Count -eq 0)) ('it only: ' + ($onlyItalian -join ' | ') + ' / ja only: ' + ($onlyJapanese -join ' | '))
+
+# The prefix belongs to the writer, not to the catalogue: "  [ok] " stays, the
+# sentence after it is the Italian one.
+$env:MSOA_LANG = 'it'
+$okLine = Get-HostOutput { Write-MsoaOk 'MSoA scan' }
+CheckMatch 'the [ok] prefix stays in front of the translation' ('  \[ok\] ' + [regex]::Escape($itScan)) $okLine
+
+# The report gets the translated line, the way msoa_log does on the macOS side.
+$reportPath = Join-Path $work 'localized-report.txt'
+$savedReport = $script:MsoaReport
+$script:MsoaReport = $reportPath
+[void](Write-MsoaHeading 'MSoA scan')
+$script:MsoaReport = $savedReport
+$reportText = ''
+if (Test-Path -LiteralPath $reportPath) { $reportText = [System.IO.File]::ReadAllText($reportPath) }
+CheckMatch 'the report gets the translated heading' ('== ' + [regex]::Escape($itScan) + ' ==') $reportText
+
+# End to end: a real command prints the Italian heading and not the English one.
+$localizedScan = Invoke-MsoaChild -CliArguments @('scan', $exePath)
+CheckEqual 'a scan in Italian exits 0' '0' $localizedScan.Code
+CheckMatch 'the run prints the Italian heading' ([regex]::Escape($itScan)) $localizedScan.Output
+Check 'and not the English one' (-not ($localizedScan.Output -match 'MSoA scan')) $localizedScan.Output
+$env:MSOA_LANG = $savedLang
 
 # ---------------------------------------------------------------------------
 # translate and revert (exe)

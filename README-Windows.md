@@ -788,10 +788,9 @@ The names match the macOS side, so a script can drive both:
 | `MSOA_PREFIX` | where `install.ps1` installs, when it cannot be told with `-Prefix` |
 | `MSOA_PLUGIN_FILE` | the plugin file, instead of `%APPDATA%\MSoA\plugins.tsv` |
 | `MSOA_PLUGIN_TIMEOUT` | seconds a plugin gets before it is stopped (default: 60) |
+| `MSOA_LANG` | the language of the messages — see *Localization* below |
 
-The Windows port has no translated message catalogues: that belongs to the bash
-CLI, so `MSOA_LANG` does not exist here and the Windows messages are always
-English. Third-party steps do exist — `msoa plugins` reads
+Third-party steps exist — `msoa plugins` reads
 `%APPDATA%\MSoA\plugins.tsv` the way the macOS side reads `~/.msoa/plugins.tsv`,
 with the same `post-translate` stage and the same `MSOA_PLUGIN_*` variables, and
 the runner is `win/lib/88-plugins.ps1`.
@@ -810,13 +809,36 @@ development:
 | `MSOA_ARCH` | pretend to be another CPU architecture |
 | `MSOA_ALLOW_UNSUPPORTED=1` | run on a host that is not Windows (development only) |
 
+## Localization
+
+The catalogues are the macOS ones — `data/i18n/it.tsv` and `data/i18n/ja.tsv`,
+two columns, the English line and its translation, regenerated with
+`tools/i18n-build.sh`. Nothing is copied into `win/`, so the two ports cannot
+drift apart.
+
+The language comes from `MSOA_LANG` first, then from the locale the shell
+exports (`LC_ALL`, `LC_MESSAGES`, `LANG`), and on Windows, when none of them is
+set, from the language Windows itself is in. `it`, `it_IT`, `it-IT` — in any
+case — pick Italian, `ja` and its territories pick Japanese, and anything else,
+`en` included, prints the messages as they are written in the code.
+
+The key is the whole English line, spaces and all: `  Nothing to do: the app can
+open as it is.` is a key of its own, and the same sentence without the leading
+spaces is not. A line the catalogue does not hold stays English — that is the
+contract, not a gap: the rows are the messages the two ports share, and the
+ones that exist only on Windows have no translation to show.
+
+With a language other than English the console is switched to UTF-8 when MSoA
+starts, because a Windows PowerShell 2.0 console is not, and the Japanese would
+arrive as `?`.
+
 ## Tests
 
 ```powershell
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-571 checks, and they run on Windows, Linux and macOS. The suite builds its own
+595 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -894,6 +916,7 @@ win/tests/fixtures.ps1   PE and MSIX fixtures the tests build
 win/tests/schema-validator.ps1   the JSON Schema keywords the suite checks with
 data/win-builds.tsv      build number -> release name
 data/schemas/msoa-compat-windows.schema.json   the shape of `compat --json`
+data/i18n/it.tsv, ja.tsv the message catalogues, the same files macOS reads
 ```
 
 ## Limits
