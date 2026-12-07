@@ -1,0 +1,120 @@
+name: MSoA Windows package
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: version to name the zip after when the run is not from a tag
+        required: true
+        default: '0.1.1'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: msoa.exe and the portable zip
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:REF_TYPE -eq 'tag') {
+            $version = $env:REF_NAME.TrimStart('v')
+          } else {
+            $version = $env:INPUT_VERSION
+          }
+          $version = "$version".Trim()
+          if (-not $version) { throw "no version: the run is neither from a v* tag nor given an input version" }
+          Write-Host "version: $version"
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # winget installs a portable package by pointing at an executable, and a
+      # .cmd is not one, so msoa.exe is built from the launcher source with the
+      # MSVC already on the runner: vswhere finds the installation, vcvarsall
+      # x64 gives the environment, cl does the compile.
+      - name: Build msoa.exe with MSVC
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%v in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%v"
+          if not defined VSDIR ( echo ::error::no Visual Studio with the C++ toolset on this runner & exit /b 1 )
+          call "%VSDIR%\VC\Auxiliary\Build\vcvarsall.bat" x64
+          if errorlevel 1 exit /b 1
+          if not exist win\bin mkdir win\bin
+          cl /nologo /O2 /W4 /DUNICODE /D_UNICODE /Fe:win\bin\msoa.exe /Fo:"%TEMP%\msoa.obj" win\launcher\msoa.c
+          if errorlevel 1 exit /b 1
+          dir win\bin\msoa.exe
+
+      # The launcher is the deliverable, so it is exercised here rather than
+      # shipped untested: it must find msoa.ps1 next to itself and pass the
+      # command through.
+      - name: Check the exe runs the script beside it
+        shell: cmd
+        run: |
+          win\bin\msoa.exe version
+          if errorlevel 1 ( echo ::error::win\bin\msoa.exe version failed & exit /b 1 )
+
+      - name: Assemble MSoA-<version> and zip it
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $version = $env:VERSION
+          $stage = "MSoA-$version"
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          # The whole tree, minus the checkout's own .git and whatever a previous
+          # run of this job left in the working directory.
+          Get-ChildItem -LiteralPath . -Force |
+            Where-Object { $_.Name -ne '.git' -and $_.Name -ne $stage -and $_.Name -notlike 'msoa-*.zip' } |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $stage -Recurse -Force }
+          if (-not (Test-Path "$stage\win\bin\msoa.exe")) { throw "the package has no win\bin\msoa.exe" }
+          if (-not (Test-Path "$stage\win\bin\msoa.ps1")) { throw "the package has no win\bin\msoa.ps1" }
+          Compress-Archive -LiteralPath $stage -DestinationPath "msoa-$version.zip" -CompressionLevel Optimal -Force
+          $entries = & tar -tf "msoa-$version.zip"
+          if ($entries -notcontains "MSoA-$version/win/bin/msoa.exe") { throw "the zip has no MSoA-$version/win/bin/msoa.exe" }
+          $zip = Get-Item "msoa-$version.zip"
+          Write-Host "zip: $($zip.Name), $($zip.Length) bytes"
+
+      - name: Print the SHA256 of the zip
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: certutil -hashfile "msoa-$env:VERSION.zip" SHA256
+
+      - name: Upload the zip as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: msoa-${{ steps.version.outputs.version }}
+          path: msoa-${{ steps.version.outputs.version }}.zip
+          if-no-files-found: error
+
+      # Attaching only: this workflow never creates the release. If the tag has
+      # none, the step fails and says so, instead of inventing a release for it.
+      - name: Attach the zip to the tag's release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $lookup = gh release view $env:TAG 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host $lookup
+            throw "there is no release for tag $env:TAG: create it first, this workflow only attaches msoa-$env:VERSION.zip to it"
+          }
+          gh release upload $env:TAG "msoa-$env:VERSION.zip" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed for tag $env:TAG" }
