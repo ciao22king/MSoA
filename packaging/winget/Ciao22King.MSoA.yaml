@@ -1,6 +1,5 @@
-# winget version manifest — see README.md in this directory.
 PackageIdentifier: Ciao22King.MSoA
-PackageVersion: 0.1.0
+PackageVersion: 0.1.1
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.6.0

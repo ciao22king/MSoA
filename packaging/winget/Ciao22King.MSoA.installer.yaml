@@ -1,31 +1,25 @@
 # winget installer manifest — see README.md in this directory.
 #
-# The payload is the tag's own source archive, so the release needs no attached
-# asset: GitHub serves https://github.com/ciao22king/MSoA/archive/refs/tags/v0.1.0.zip
-# with a stable digest, which is recorded below. The archive unpacks to
-# MSoA-0.1.0/, and win\bin\msoa.cmd is the command.
-#
-# There is a second, equally valid route: InstallerType: script with
-# InstallerUrl pointing at setup.ps1 (see README.md).
+# The payload is the portable zip the windows-package workflow builds and
+# attaches to the release: it carries win/bin/msoa.exe, which winget links as
+# the command. A .cmd would not do, because winget installs a portable package
+# by pointing at an executable.
 PackageIdentifier: Ciao22King.MSoA
-PackageVersion: 0.1.0
+PackageVersion: 0.1.1
 Platform:
   - Windows.Desktop
 MinimumOSVersion: 6.1.7600.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-  - RelativeFilePath: MSoA-0.1.0/win/bin/msoa.cmd
+  - RelativeFilePath: MSoA-0.1.1\win\bin\msoa.exe
     PortableCommandAlias: msoa
-InstallModes:
-  - interactive
-  - silent
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ciao22king/MSoA/archive/refs/tags/v0.1.0.zip
-    # sha256 of the v0.1.0 source archive, taken on 2026-12-07.
-    InstallerSha256: 317D222113083086D2A659ED8983421E603A1FA83833D637C1CC5847C9B2338E
+    InstallerUrl: https://github.com/ciao22king/MSoA/releases/download/v0.1.1/msoa-0.1.1.zip
+    # sha256 of msoa-0.1.1.zip, taken on 2026-12-07.
+    InstallerSha256: 95CC851AAFA942CCF6AE87ADD920CA7F71614352910FC1108468B1484960BC02
     ReleaseDate: 2026-12-07
 ManifestType: installer
 ManifestVersion: 1.6.0
