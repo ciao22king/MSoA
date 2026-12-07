@@ -51,6 +51,14 @@ SECRET_PATTERNS = (
     ("openai key", "sk-" + "[A-Za-z0-9]{20,}"),
 )
 
+# The reviewer's own definitions name the patterns they look for, so scanning
+# them would make every change to the reviewer itself a high-risk diff.
+REVIEWER_FILES = (
+    "data/ai/review-weights.tsv",
+    "lib/msoa/ai/review.py",
+    "tests/review.sh",
+)
+
 DOC_DIRS = ("docs/",)
 TEST_DIRS = ("tests/",)
 BIG_ADD = 300
@@ -152,7 +160,10 @@ def load_weights(path):
 
 def signals_for(files, states, added):
     paths = [item["path"] for item in files]
-    text = [line[2] for line in added]
+    # The words are looked for everywhere except in the reviewer's own files:
+    # those name the patterns, they do not run them. The paths still count as
+    # touched files, so `data` and `lib` fire as they always did.
+    text = [line[2] for line in added if line[0] not in REVIEWER_FILES]
     joined = "\n".join(text)
 
     def any_file(predicate):
