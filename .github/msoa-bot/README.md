@@ -18,6 +18,39 @@ as `github-actions[bot]`.
 | `secrets` | private keys, GitHub, Slack, AWS and OpenAI tokens in the added lines (the value is never printed, only file and line) |
 | `syntax` | `bash -n` for every changed `.sh`, `sh -n` and `bash -n` for `bin/msoa`, `py_compile` for `.py`, `json.load` for `.json`, `yaml.safe_load` for `.yml`/`.yaml`; `.c` is skipped, there is no Windows compiler on the runner |
 | `shellcheck` | `shellcheck -S warning` for `BASE`, `-S error` for `KNOWN`, on the changed `.sh` files, when shellcheck is installed |
+| `ai` | a risk of 0.80 or more from the reviewer: `WARN` between 0.55 and 0.79 is reported but does not block |
+
+## The AI reviewer
+
+`lib/msoa/ai/review.py` reads the **whole** diff of the pull request (every
+file, not the first page) and puts a risk on it, the same way MSoA-0.5B puts a
+score on a compression plan: a fixed vector of features, the weights in a data
+file, one number in 0..1 and the signals that moved it.
+
+The two files that define it:
+
+- `lib/msoa/ai/review.py` — the features and the scoring, standard library only.
+- `data/ai/review-weights.tsv` — one `name<TAB>weight<TAB>comment` per signal,
+  so tuning the reviewer is a data change and not a code change.
+
+The features are what a diff can show: which paths it touches (`docs`, `tests`,
+`lib/msoa`, `bin`, `win`, `data`, `packaging`, `.github/workflows`), whether it
+adds binaries or deletes files, its size, and the shapes of shell that break a
+machine (`sudo`, `rm -rf`, `curl | sh`, `eval`, `chmod 777`, `launchctl`,
+`defaults write`, `osascript`) plus the same secret patterns the `secrets` check
+scans. The score is `sigmoid(sum of the active weights)`, and the three
+verdicts are:
+
+| Verdict | Score | In the table | Merge |
+| --- | --- | --- | --- |
+| `low` | below 0.55 | `ai | PASS` | unaffected |
+| `warn` | 0.55 to 0.79 | `ai | WARN` | allowed; the comment ends with `attenzione: il revisore segnala <signals>` |
+| `high` | 0.80 and above | `ai | FAIL` | blocked like any other failure, and a `TRUSTED` author is reset |
+
+If the reviewer or its weights are missing, or the diff cannot be read, the row
+is `ai | SKIP | revisore non disponibile` and nothing else changes: the bot
+never breaks because of the reviewer. `tests/review.sh` checks the two ends of
+the scale on throwaway repositories.
 
 ## Reputation
 

@@ -1,0 +1,23 @@
+docs_only	-0.90	only documentation changed
+tests_only	-0.50	only tests changed
+touches_tests	-0.20	a test file changed
+touches_docs	-0.15	a doc changed
+lib	0.20	lib/msoa changed
+bin	0.45	bin/msoa changed
+win	0.30	win/ changed
+data	0.10	data/ changed
+packaging	0.25	packaging/ changed
+workflows	1.20	.github/workflows/ changed
+binary	0.80	a binary file changed
+deleted_file	0.40	a file deleted
+big_add	0.30	more than 300 lines added in one file
+many_files	0.25	more than 20 files
+sudo	0.50	"sudo" in added lines
+rm_rf	0.70	"rm -rf" in added lines
+curl_pipe_shell	0.90	"curl" or "wget" piped into sh/bash, or "| sh"
+eval	0.40	"eval " in added lines
+chmod_777	0.60	"chmod 777" or "chmod -R 777"
+launchctl	0.30	"launchctl" in added lines
+defaults_write	0.20	"defaults write" in added lines
+osascript	0.20	"osascript" in added lines
+ici_secret	0.90	a secret-looking string (same patterns the bot already scans)

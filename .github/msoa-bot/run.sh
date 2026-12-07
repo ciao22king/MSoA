@@ -61,6 +61,7 @@ trap cleanup EXIT
 ROWS=()
 FAILS=()
 LEVEL_LINE=""
+COMMENT_FOOTER=""
 
 row() {
   local status=$1 name=$2 detail=$3
@@ -69,6 +70,7 @@ row() {
 }
 pass() { row PASS "$1" "$2"; }
 fail() { row FAIL "$1" "$2"; FAILS+=("**$1**: $2"); }
+warn() { row WARN "$1" "$2"; }
 skip() { row SKIP "$1" "$2"; }
 
 comment() {
@@ -100,6 +102,10 @@ comment() {
       for r in "${FAILS[@]}"; do
         echo "- $r"
       done
+    fi
+    if [ -n "$COMMENT_FOOTER" ]; then
+      echo
+      echo "$COMMENT_FOOTER"
     fi
   } > "$TMP/comment.md"
   gh pr comment "$PR" --repo "$REPO" --body-file "$TMP/comment.md"
@@ -495,6 +501,45 @@ else
       pass "shellcheck" "${SHELL_FILES[*]} (-S $SC_SEVERITY)"
     fi
   fi
+fi
+
+# 9. the AI reviewer: one score over the whole diff, from the weights in
+# data/ai/review-weights.tsv. A missing or broken reviewer is a skip, never a
+# failure: the bot works exactly as before without it.
+if [ ! -f lib/msoa/ai/review.py ] || [ ! -f data/ai/review-weights.tsv ]; then
+  skip "ai" "revisore non disponibile"
+elif REVIEW_JSON=$(python3 lib/msoa/ai/review.py --base "$BASE" --head "$HEAD" \
+       --weights data/ai/review-weights.tsv --json 2>/dev/null) \
+     && AI_FIELDS=$(printf '%s' "$REVIEW_JSON" | python3 -c '
+import json
+import sys
+
+data = json.load(sys.stdin)
+signals = ", ".join(s["name"] for s in data.get("signals") or [])
+print(data["verdict"])
+print("%.2f" % float(data["score"]))
+print(signals)' 2>/dev/null); then
+  AI_VERDICT=$(printf '%s\n' "$AI_FIELDS" | sed -n 1p)
+  AI_SCORE=$(printf '%s\n' "$AI_FIELDS" | sed -n 2p)
+  AI_SIGNALS=$(printf '%s\n' "$AI_FIELDS" | sed -n 3p)
+  [ -n "$AI_SIGNALS" ] || AI_SIGNALS="nessun segnale"
+  case "$AI_VERDICT" in
+    low)
+      pass "ai" "rischio $AI_SCORE ($AI_SIGNALS)"
+      ;;
+    warn)
+      warn "ai" "rischio $AI_SCORE ($AI_SIGNALS)"
+      COMMENT_FOOTER="attenzione: il revisore segnala $AI_SIGNALS"
+      ;;
+    high)
+      fail "ai" "rischio $AI_SCORE ($AI_SIGNALS)"
+      ;;
+    *)
+      skip "ai" "revisore non disponibile"
+      ;;
+  esac
+else
+  skip "ai" "revisore non disponibile"
 fi
 
 # --- The verdict --------------------------------------------------------------
