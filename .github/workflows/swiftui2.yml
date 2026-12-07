@@ -17,6 +17,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 10.13 is Intel-only: an arm64 macOS binary can never target less than
+      # 11.0, so the deployment target is proved on an x86_64 build, made in
+      # its own scratch directory so the arm64 build and the runtime bundled
+      # next to it are left alone. It runs first so its output is never lost.
+      - name: Build the Intel slice
+        run: |
+          cd swiftui2
+          swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel
+          INTEL_DIR=$(swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel --show-bin-path)
+          echo "intel bin path: $INTEL_DIR"
+          test -f "$INTEL_DIR/SwiftUI2Demo" || { echo "the Intel slice produced no binary"; exit 1; }
+          file "$INTEL_DIR/SwiftUI2Demo"
+
+      - name: Check the Intel slice targets 10.13
+        run: |
+          cd swiftui2
+          INTEL_DIR=$(swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel --show-bin-path)
+          INTEL="$INTEL_DIR/SwiftUI2Demo"
+          echo "--- deployment target load commands ---"
+          otool -l "$INTEL" | grep -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX|minos|version' -A1 | head -14
+          # LC_BUILD_VERSION prints "minos 10.13"; LC_VERSION_MIN_MACOSX prints
+          # a "cmdsize" line and then "version 10.13". Read the right field,
+          # never "cmdsize".
+          MIN=$(otool -l "$INTEL" | awk '
+            $1 == "minos" { print $2; exit }
+            $1 == "LC_VERSION_MIN_MACOSX" { old = 1; next }
+            old && $1 == "version" { print $2; exit }
+          ')
+          echo "minos: '$MIN'"
+          case "$MIN" in
+            10.13|10.13.*) echo "ok: the Intel slice targets 10.13" ;;
+            *) echo "expected minos 10.13 on the Intel slice, got '$MIN'"; exit 1 ;;
+          esac
+
       - name: Build the demo
         run: |
           cd swiftui2
@@ -63,40 +97,6 @@ jobs:
           echo "png: ${W}x${H}, ${BYTES} bytes"
           [ "$W" = "400" ] && [ "$H" = "300" ] || { echo "wrong size: ${W}x${H}"; exit 1; }
           [ "$BYTES" -gt 1000 ] || { echo "png is too small to hold a drawing"; exit 1; }
-
-      - name: Build the Intel slice
-        run: |
-          cd swiftui2
-          # 10.13 is Intel-only: an arm64 macOS binary can never target less
-          # than 11.0, so the deployment target is proved on an x86_64 build,
-          # made in its own scratch directory so the arm64 build and the
-          # runtime bundled next to it are left alone.
-          swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel
-          INTEL_DIR=$(swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel --show-bin-path)
-          echo "intel bin path: $INTEL_DIR"
-          test -f "$INTEL_DIR/SwiftUI2Demo" || { echo "the Intel slice produced no binary"; exit 1; }
-          file "$INTEL_DIR/SwiftUI2Demo"
-
-      - name: Check the Intel slice targets 10.13
-        run: |
-          cd swiftui2
-          INTEL_DIR=$(swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel --show-bin-path)
-          INTEL="$INTEL_DIR/SwiftUI2Demo"
-          echo "--- deployment target load commands ---"
-          otool -l "$INTEL" | grep -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX|minos|version' -A1 | head -14
-          # LC_BUILD_VERSION prints "minos 10.13"; LC_VERSION_MIN_MACOSX prints
-          # a "cmdsize" line and then "version 10.13". Read the right field,
-          # never "cmdsize".
-          MIN=$(otool -l "$INTEL" | awk '
-            $1 == "minos" { print $2; exit }
-            $1 == "LC_VERSION_MIN_MACOSX" { old = 1; next }
-            old && $1 == "version" { print $2; exit }
-          ')
-          echo "minos: '$MIN'"
-          case "$MIN" in
-            10.13|10.13.*) echo "ok: the Intel slice targets 10.13" ;;
-            *) echo "expected minos 10.13 on the Intel slice, got '$MIN'"; exit 1 ;;
-          esac
 
       - name: Check the bundled runtime and no /usr/lib/swift
         run: |
