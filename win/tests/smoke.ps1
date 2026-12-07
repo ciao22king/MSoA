@@ -886,7 +886,7 @@ CheckEqual 'msoa inspect exits 0' '0' $inspectExe.Code
 CheckMatch 'and lists the imports' 'KERNEL32\.dll' $inspectExe.Output
 CheckMatch 'and the manifest' 'asInvoker' $inspectExe.Output
 
-foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins')) {
+foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries')) {
   $help = Invoke-MsoaChild -CliArguments @('help', $topic)
   CheckEqual ("help {0} exits 0" -f $topic) '0' $help.Code
   Check ("help {0} says something" -f $topic) ($help.Output.Trim().Length -gt 40)
@@ -1166,6 +1166,109 @@ Check 'both records are gone' ((-not (Test-Path -LiteralPath $recordPath)) -and 
 $revertAgain = Invoke-MsoaChild -CliArguments @('revert-shim', $shimExe)
 Check 'revert-shim without a record exits 1' ($revertAgain.Code -eq 1) $revertAgain.Output
 CheckMatch 'and says there is nothing to undo' 'no .msoa-shim record' $revertAgain.Output
+
+# ---------------------------------------------------------------------------
+# shim --emit-source
+# ---------------------------------------------------------------------------
+
+Write-Section 'shim --emit-source'
+
+$emitAppDir = Join-Path $work 'shim-emit'
+New-Item -ItemType Directory -Path $emitAppDir -Force | Out-Null
+$emitExe = Join-Path $emitAppDir 'EmitApp.exe'
+[void](New-TestPeFile -Path $emitExe -Imports @('KERNEL32.dll', 'MSOA_MISSING_47.dll') -ImportFunctions $shimFunctions)
+$emitDir = Join-Path $work 'shim-source'
+
+$emitDry = Invoke-MsoaChild -CliArguments @('shim', $emitExe, '--dry-run', '--emit-source', $emitDir)
+Check 'shim --emit-source --dry-run exits 0' ($emitDry.Code -eq 0) $emitDry.Output
+Check 'the dry run creates no source folder' (-not (Test-Path -LiteralPath $emitDir)) $emitDry.Output
+CheckMatch 'and says what it would write' 'dry run' $emitDry.Output
+
+$emit = Invoke-MsoaChild -CliArguments @('shim', $emitExe, '--emit-source', $emitDir)
+Check 'shim --emit-source exits 0' ($emit.Code -eq 0) $emit.Output
+Check 'index.tsv is written' (Test-Path -LiteralPath (Join-Path $emitDir 'index.tsv')) $emit.Output
+Check 'a module definition file is written' (Test-Path -LiteralPath (Join-Path $emitDir 'MSOA_MISSING_47.def')) $emit.Output
+Check 'README.txt is written' (Test-Path -LiteralPath (Join-Path $emitDir 'README.txt')) $emit.Output
+Check 'the stub is still built next to the app' (Test-Path -LiteralPath (Join-Path $emitAppDir 'MSOA_MISSING_47.dll')) $emit.Output
+
+$emitIndex = @(((Read-MsoaTextFile -Path (Join-Path $emitDir 'index.tsv')).Trim() -split "`r?`n"))
+CheckEqual 'index.tsv has one line per stubbed DLL' '1' $emitIndex.Count
+$emitFields = @($emitIndex[0] -split "`t")
+CheckEqual 'index.tsv has three columns' '3' $emitFields.Count
+CheckEqual 'the first column is the library' 'MSOA_MISSING_47.dll' $emitFields[0]
+CheckEqual 'the second column is the definition file' 'MSOA_MISSING_47.def' $emitFields[1]
+
+$emitRecord = $null
+$emitRecordPath = Join-Path $emitAppDir 'EmitApp.msoa-shim.json'
+if (Test-Path -LiteralPath $emitRecordPath) {
+  try { $emitRecord = ConvertFrom-MsoaJson -Text (Read-MsoaTextFile -Path $emitRecordPath) } catch { $emitRecord = $null }
+}
+Check 'the record is still written beside the app' ([bool]$emitRecord)
+$recordSymbols = 0
+if ($emitRecord) {
+  foreach ($library in @($emitRecord.libraries)) {
+    $recordSymbols = $recordSymbols + @($library.functions).Count + @($library.ordinals).Count
+  }
+}
+Check 'index.tsv counts the symbols the record counts' ([int]$emitFields[2] -eq $recordSymbols) ("index {0}, record {1}" -f $emitFields[2], $recordSymbols)
+
+$definitionText = Read-MsoaTextFile -Path (Join-Path $emitDir 'MSOA_MISSING_47.def')
+CheckMatch 'the definition names the library' 'LIBRARY MSOA_MISSING_47\.dll' $definitionText
+CheckMatch 'and has an EXPORTS section' 'EXPORTS' $definitionText
+CheckMatch 'and the first exported name with its ordinal' 'D3DCompile @1' $definitionText
+CheckMatch 'and the second one' 'D3DCompile2 @2' $definitionText
+
+$emitNoValue = Invoke-MsoaChild -CliArguments @('shim', $emitExe, '--emit-source')
+CheckEqual '--emit-source without a directory exits 1' '1' $emitNoValue.Code
+CheckMatch 'and says what it needs' 'emit-source needs a directory' $emitNoValue.Output
+
+$emitHelp = Invoke-MsoaChild -CliArguments @('help', 'shim')
+CheckMatch 'help shim documents --emit-source' '--emit-source' $emitHelp.Output
+
+# revert-shim removes the stubs, never the folder --emit-source wrote.
+$emitRevert = Invoke-MsoaChild -CliArguments @('revert-shim', $emitExe)
+Check 'revert-shim exits 0 after an emit' ($emitRevert.Code -eq 0) $emitRevert.Output
+Check 'revert-shim leaves the emitted folder alone' (Test-Path -LiteralPath (Join-Path $emitDir 'index.tsv'))
+Check 'and still removes the stub' (-not (Test-Path -LiteralPath (Join-Path $emitAppDir 'MSOA_MISSING_47.dll')))
+
+# ---------------------------------------------------------------------------
+# libraries
+# ---------------------------------------------------------------------------
+
+Write-Section 'libraries'
+
+$previousLibraryPath = $env:MSOA_LIBRARY_PATH
+Remove-Item Env:MSOA_LIBRARY_PATH -ErrorAction SilentlyContinue
+$noPath = Invoke-MsoaChild -CliArguments @('libraries')
+CheckEqual 'msoa libraries exits 0 with nothing set' '0' $noPath.Code $noPath.Output
+CheckMatch 'and says the path is not set' 'not set' $noPath.Output
+CheckMatch 'and still names the pack folder' 'frameworks' $noPath.Output
+
+$firstDlls = Join-Path $work 'dlls-one'
+$secondDlls = Join-Path $work 'dlls-two'
+New-Item -ItemType Directory -Path (Join-Path $firstDlls 'nested\deeper') -Force | Out-Null
+Write-MsoaTextFile -Path (Join-Path $firstDlls 'a.dll') -Text 'not a real DLL'
+Write-MsoaTextFile -Path (Join-Path (Join-Path $firstDlls 'nested\deeper') 'b.dll') -Text 'not a real DLL'
+$env:MSOA_LIBRARY_PATH = ($firstDlls + ';' + $secondDlls)
+$both = Invoke-MsoaChild -CliArguments @('libraries')
+CheckEqual 'msoa libraries exits 0 when a folder is missing' '0' $both.Code $both.Output
+CheckMatch 'the first folder is listed' ([regex]::Escape($firstDlls)) $both.Output
+CheckMatch 'the second folder is listed' ([regex]::Escape($secondDlls)) $both.Output
+Check 'the first folder comes first' ($both.Output.IndexOf($firstDlls) -lt $both.Output.IndexOf($secondDlls))
+CheckMatch 'it counts the .dll files two levels down' '2 \.dll' $both.Output
+CheckMatch 'a missing folder says how to create it' 'mkdir' $both.Output
+CheckMatch 'and the rule that a copy wins' 'wins' $both.Output
+CheckMatch 'and --no-fetch' '--no-fetch' $both.Output
+
+$deepDlls = Join-Path $work 'dlls-deep'
+New-Item -ItemType Directory -Path (Join-Path $deepDlls 'a\b\c') -Force | Out-Null
+Write-MsoaTextFile -Path (Join-Path $deepDlls 'a\b\c\deep.dll') -Text 'not a real DLL'
+$env:MSOA_LIBRARY_PATH = $deepDlls
+$deep = Invoke-MsoaChild -CliArguments @('libraries')
+CheckMatch 'a DLL three levels down is not counted' '0 \.dll' $deep.Output
+
+if ($previousLibraryPath) { $env:MSOA_LIBRARY_PATH = $previousLibraryPath }
+else { Remove-Item Env:MSOA_LIBRARY_PATH -ErrorAction SilentlyContinue }
 
 # ---------------------------------------------------------------------------
 # plugins

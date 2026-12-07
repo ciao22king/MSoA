@@ -428,6 +428,79 @@ function Write-MsoaShimRecord {
 }
 
 # ---------------------------------------------------------------------------
+# emitting the source form
+# ---------------------------------------------------------------------------
+
+# Write-MsoaShimSource — what a toolchain needs to build the stub for real.
+#
+# MSoA writes the stub PE byte by byte and needs no compiler, so this is not the
+# source MSoA used: it is the form that is useful to a real toolchain — one
+# module definition file per library, naming the exports and the ordinals the
+# stub actually answers on, plus an index and a note saying what the folder is.
+function Write-MsoaShimSource {
+  param(
+    [Parameter(Mandatory = $true)][string]$Directory,
+    $Targets = @()
+  )
+
+  $index = New-Object System.Collections.ArrayList
+  $written = 0
+  foreach ($target in $Targets) {
+    if (-not $target) { continue }
+    $dllName = [string]$target.Name
+    if (-not $dllName) { continue }
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($dllName)
+    if (-not $stem) { $stem = $dllName }
+    $definition = $stem + '.def'
+
+    # The stub numbers its named exports from 1, in the order it writes them,
+    # so the module definition file has to number them the same way or a
+    # rebuilt DLL would answer on different ordinals than the stub did.
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add('LIBRARY ' + $dllName)
+    [void]$lines.Add('EXPORTS')
+    $ordinal = 0
+    $seen = @()
+    foreach ($function in @($target.Functions)) {
+      if (-not $function) { continue }
+      if ($seen -contains $function) { continue }
+      $seen += $function
+      $ordinal = $ordinal + 1
+      [void]$lines.Add(('  {0} @{1}' -f $function, $ordinal))
+    }
+    if ($ordinal -eq 0) {
+      [void]$lines.Add('  ; the app imports ordinal numbers only: there is no name to export')
+    }
+    Write-MsoaTextFile -Path (Join-Path $Directory $definition) -Text (($lines -join "`r`n") + "`r`n")
+    [void]$index.Add(($dllName + "`t" + $definition + "`t" + $target.Total))
+    $written = $written + 1
+  }
+
+  Write-MsoaTextFile -Path (Join-Path $Directory 'index.tsv') -Text (($index -join "`r`n") + "`r`n")
+
+  $note = @'
+MSoA shim --emit-source
+
+This folder holds what a toolchain needs to rebuild the DLLs MSoA stubbed. It
+is not the source MSoA used: MSoA writes the stub PE byte by byte, so no
+compiler is involved in anything it does.
+
+  <library>.def   a module definition file: LIBRARY <name>, then EXPORTS with one
+                  "name @ordinal" line per export, numbered the way the stub
+                  answers
+  index.tsv       library, definition file, symbol count - three TAB separated
+                  columns, no header
+
+Build one with a toolchain that reads .def files and drop the result next to
+the app. The stubs MSoA wrote are beside the executable too, and the
+.msoa-shim record there lists them: "msoa revert-shim" removes those stubs and
+leaves this folder alone.
+'@
+  Write-MsoaTextFile -Path (Join-Path $Directory 'README.txt') -Text ($note + "`r`n")
+  return $written
+}
+
+# ---------------------------------------------------------------------------
 # applying
 # ---------------------------------------------------------------------------
 
@@ -608,10 +681,22 @@ function Invoke-MsoaRevertShimFor {
 function Invoke-MsoaShim {
   param([string[]]$Arguments = @())
 
-  $parsed = Get-MsoaParseOptions -Arguments $Arguments -FlagOptions @('--dry-run', '-n')
-  if ($parsed.Positional.Count -eq 0) {
-    Stop-Msoa 'usage: msoa shim <app.exe> [--dry-run]'
+  # --emit-source takes a directory, and saying so is clearer than letting the
+  # flat parser pick up the next word as if it were a path.
+  $emitSource = ''
+  for ($i = 0; $i -lt $Arguments.Count; $i++) {
+    if ($Arguments[$i] -ine '--emit-source') { continue }
+    if ($i + 1 -ge $Arguments.Count -or $Arguments[$i + 1].StartsWith('-')) {
+      Stop-Msoa '--emit-source needs a directory: msoa shim <app.exe> [--dry-run] [--emit-source DIR]'
+    }
+    $emitSource = $Arguments[$i + 1]
   }
+
+  $parsed = Get-MsoaParseOptions -Arguments $Arguments -ValueOptions @('--emit-source') -FlagOptions @('--dry-run', '-n')
+  if ($parsed.Positional.Count -eq 0) {
+    Stop-Msoa 'usage: msoa shim <app.exe> [--dry-run] [--emit-source DIR]'
+  }
+  if (-not $emitSource) { $emitSource = Get-MsoaOption $parsed.Options '--emit-source' }
   if ($parsed.Positional.Count -gt 1) { Stop-Msoa 'shim takes one app' }
   Assert-MsoaWindows 'msoa shim'
 
@@ -638,7 +723,34 @@ function Invoke-MsoaShim {
 
   if ($result.Everything) {
     Write-MsoaOk 'every DLL this app imports exists on this PC'
+    if ($emitSource) { Write-MsoaNote 'there is no stub to describe, so nothing was emitted' }
     return 0
+  }
+
+  # --emit-source is output on top of the stubs, never instead of them: the
+  # record, the stub DLLs and revert-shim do not change.
+  if ($emitSource) {
+    $emitDirectory = Resolve-MsoaPath $emitSource
+    if ($dryRun) {
+      Write-MsoaNote ('dry run: a .def per stub, index.tsv and README.txt would be written to {0}' -f $emitDirectory)
+      Write-MsoaNote 'dry run: nothing was written, and that folder was not created'
+    }
+    elseif ($result.Built -eq 0) {
+      Write-MsoaNote ('no stub was written, so nothing was emitted to {0}' -f $emitDirectory)
+    }
+    else {
+      $described = @()
+      foreach ($item in @($result.Targets)) {
+        if (-not $item) { continue }
+        if (@($result.Skipped) -contains $item.Name) { continue }
+        $described += $item
+      }
+      if ($described.Count -gt 0) {
+        [void](Write-MsoaShimSource -Directory $emitDirectory -Targets $described)
+        Write-MsoaOk ('source for {0} library step(s) written to {1}' -f $described.Count, $emitDirectory)
+        Write-MsoaNote 'module definition files, index.tsv and README.txt: the shape a toolchain needs, not what MSoA did'
+      }
+    }
   }
 
   if ($dryRun -or $result.Built -eq 0) { return 0 }

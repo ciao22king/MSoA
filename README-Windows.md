@@ -185,6 +185,7 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa detect` | This PC's Windows version, build, release name, architecture, elevation |
 | `msoa hardware` | CPU, memory, and how translation is tuned for this PC |
 | `msoa doctor` | Check everything MSoA needs, including the layer store and the network |
+| `msoa libraries` | Where a replacement DLL is looked for before it is downloaded |
 | `msoa scan <app>` | Read-only report: gate, architecture, DLLs, manifest, verdict |
 | `msoa inspect <app>` | Full report: PE header, imports, manifest, package identity |
 | `msoa compat <app>` | The plan, item by item, and the command that does it (`--json` for scripts) |
@@ -197,7 +198,7 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa layer <app> --layer NAME` | Record a per-user layer; `--list` shows them |
 | `msoa unlayer <app>` | Remove one again (`--all` clears every entry) |
 | `msoa layers` | The layers Windows offers and what version each one reports |
-| `msoa shim <app>` | Stand in for the DLLs this PC does not have, so the app starts (`--dry-run`) |
+| `msoa shim <app>` | Stand in for the DLLs this PC does not have, so the app starts (`--dry-run`, `--emit-source DIR`) |
 | `msoa revert-shim <app>` | Delete the stubs and their records again |
 | `msoa revert <folder>` | Undo a translation from its `.msoa-orig` backup |
 | `msoa history` | Past translations, their result and what they changed |
@@ -457,6 +458,39 @@ layer string, so deleting the value in `regedit` undoes it just as completely.
 No administrator and no system setting is involved, and the result is visible
 under the app's Properties → Compatibility tab.
 
+## Where a replacement DLL comes from (`msoa libraries`)
+
+When an import is missing, `translate` looks for a copy that is already on this
+machine before it downloads anything. `msoa libraries` prints that order, with
+what each folder actually holds:
+
+```
+MSoA libraries
+  MSOA_LIBRARY_PATH  C:\Tools\dlls;D:\packs
+
+  looked in, in this order, before anything is downloaded:
+  [ok] C:\Tools\dlls  (4 .dll)
+  [ ]  D:\packs  (missing)
+  create it with: mkdir "D:\packs"
+```
+
+The order is every folder in `MSOA_LIBRARY_PATH` (`;` between them, in the order
+written) and then the pack folder, `MSOA_LIBRARY_PACK` (default
+`<state>\frameworks`), where a fetched build is kept. The count is recursive but
+stops two folder levels down, so pointing it at a huge tree costs nothing.
+
+A copy found in one of them wins over a download: it is copied next to the
+translated `.exe`, where the loader looks first, and no request is made at all.
+`--no-fetch` turns the download off entirely. The command exits 0 even when
+every folder is missing, and it runs on a host that is not Windows, reading the
+same variables.
+
+```powershell
+set MSOA_LIBRARY_PATH=C:\Tools\dlls
+set MSOA_LIBRARY_PATH=C:\one;D:\two
+msoa translate .\SomeApp.exe --no-fetch
+```
+
 ## Standing in for a DLL this PC does not have (`msoa shim`)
 
 Windows stops an app before `main()` when a DLL in its import table is not on the
@@ -473,6 +507,7 @@ the app changes, so undoing it is a file delete.
 ```powershell
 msoa shim .\SomeApp.exe --dry-run      # what would be stubbed
 msoa shim .\SomeApp.exe                # write the stubs, verify them
+msoa shim .\SomeApp.exe --emit-source .\stubs   # plus .def files for a toolchain
 msoa revert-shim .\SomeApp.exe         # delete them again
 msoa translate .\SomeApp.exe --shim    # the same step inside a translation
 ```
@@ -493,6 +528,16 @@ body, a `.reloc` page, a recomputed checksum — so this works on Windows XP SP3
 and a stock Windows 7 as well. After writing, shim reads every stub back, checks
 that the export table answers each imported name and each imported ordinal, and
 prints `verified` only when it does.
+
+`--emit-source DIR` is for a toolchain that wants to build the DLL for real. For
+every stub it also writes a `<library>.def` module definition file (`LIBRARY`,
+then an `EXPORTS` section with one `name @ordinal` line per export, numbered the
+way the stub answers), an `index.tsv` whose three TAB-separated columns are
+library, definition file and symbol count, and a short `README.txt` saying what
+the folder is. MSoA needs none of it — it writes the stub PE itself and uses no
+compiler — the stubs and the record are unchanged, and `revert-shim` removes the
+stubs while leaving that folder alone. With `--dry-run` the folder is not even
+created: the run says what it would write and stops there.
 
 Every stubbed DLL and function is printed and recorded in `<app>.msoa-shim` and
 `<app>.msoa-shim.json`; the shape of the JSON is published in
@@ -634,7 +679,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-391 checks, and they run on Windows, Linux and macOS. The suite builds its own
+429 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -696,6 +741,7 @@ win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
 win/lib/85-ai.ps1        MSoA-0.5B: profile, score, pack, verify, --pull
 win/lib/86-bench.ps1     MSoA-bench: the twelve payloads, measured
+win/lib/76-libraries.ps1 where a replacement DLL is looked for (libraries)
 win/lib/88-plugins.ps1   third-party steps: the file, the stage, the runner
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite

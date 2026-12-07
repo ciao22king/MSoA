@@ -186,7 +186,7 @@ Layers MSoA knows (msoa layers prints the table):
     }
     '^(shim|revert-shim)$' {
       Write-MsoaLine @'
-msoa shim <app.exe> [--dry-run]
+msoa shim <app.exe> [--dry-run] [--emit-source DIR]
 msoa revert-shim <app.exe|folder>
 
 When an app imports a DLL this PC does not have, Windows stops it before
@@ -209,6 +209,12 @@ so a feature that needs it stays broken.
 
 Options:
   --dry-run, -n          List what would be stubbed, write nothing
+  --emit-source DIR      Also write what a toolchain needs to rebuild each stub:
+                         <library>.def (LIBRARY, then EXPORTS with one
+                         "name @ordinal" line per export), index.tsv (library,
+                         definition file, symbol count) and a README.txt. MSoA
+                         needs none of it - it writes the stub PE itself and
+                         uses no compiler - and revert-shim leaves DIR alone
 
 Limits worth knowing:
   * a stub answers zero, not an implementation
@@ -359,6 +365,32 @@ Exit codes: 0 when the input was read, 1 when it was not.
 '@
       return 0
     }
+    '^(libraries|library)$' {
+      Write-MsoaLine @'
+  msoa libraries
+
+Where `msoa translate` looks for a DLL this PC does not have, in the order it
+looks, before it downloads anything:
+
+  1. every folder in MSOA_LIBRARY_PATH, separated by ;
+  2. the pack folder, MSOA_LIBRARY_PACK (default: <state>\frameworks)
+
+For each one the command prints the path, whether it is there and how many .dll
+files it holds (two folder levels deep, so a big tree cannot stall it). A folder
+that is not there comes with the line that creates it.
+
+A copy found in one of them wins over a download: the file is copied next to the
+translated .exe, where the Windows loader looks first, and nothing is fetched.
+Only when no folder has it does `translate` look at open-source releases.
+
+  set MSOA_LIBRARY_PATH=C:\path             one folder, for this session
+  set MSOA_LIBRARY_PATH=C:\one;D:\two        several, in that order
+  msoa translate <app> --no-fetch            download nothing at all
+
+Exit code: always 0, missing folders included.
+'@
+      return 0
+    }
     '^(plugins|plugin)$' {
       Write-MsoaLine @'
   msoa plugins [check]
@@ -421,6 +453,8 @@ Commands:
   detect                    This PC's Windows version, build, release and CPU
   hardware                  CPU, memory and what MSoA detected
   doctor                    Check that everything MSoA needs is present
+  libraries                 Where a replacement DLL is looked for before it
+                            is downloaded
   scan <app>                Report whether an app can run here, change nothing
   inspect <app>             Full report: header, imports, manifest, package
   compat <app>              What it would take to run here, and the command
@@ -850,6 +884,7 @@ function Invoke-MsoaMain {
     'revert'    = 'revert'
     'history'   = 'history'
     'plugins'   = 'plugins'
+    'libraries' = 'libraries'
     'online'    = 'online'
     'net'       = 'online'
     'status'    = 'online'
@@ -924,6 +959,7 @@ function Invoke-MsoaMain {
     'revert' { return (Invoke-MsoaRevert -Arguments $rest) }
     'history' { return (Invoke-MsoaHistory -Arguments $rest) }
     'plugins' { return (Invoke-MsoaPlugins -Arguments $rest) }
+    'libraries' { return (Invoke-MsoaLibraries -Arguments $rest) }
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }
