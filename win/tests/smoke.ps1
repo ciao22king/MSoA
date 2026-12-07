@@ -890,7 +890,7 @@ CheckEqual 'msoa inspect exits 0' '0' $inspectExe.Code
 CheckMatch 'and lists the imports' 'KERNEL32\.dll' $inspectExe.Output
 CheckMatch 'and the manifest' 'asInvoker' $inspectExe.Output
 
-foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries', 'sysupdate', 'update')) {
+foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins', 'libraries', 'sysupdate', 'update', 'update-all')) {
   $help = Invoke-MsoaChild -CliArguments @('help', $topic)
   CheckEqual ("help {0} exits 0" -f $topic) '0' $help.Code
   Check ("help {0} says something" -f $topic) ($help.Output.Trim().Length -gt 40)
@@ -1660,6 +1660,199 @@ $updDup = Get-HostOutput { $script:UpdCode = Invoke-MsoaUpdate -Arguments @('Dup
 CheckEqual 'a name matching two translations exits 1' '1' $script:UpdCode
 CheckMatch 'it says how many matched' 'matches 2 translations' $updDup
 Check 'and lists both candidates' (($updDup -match 'a[/\\]Dup\.exe') -and ($updDup -match 'b[/\\]Dup\.exe'))
+
+# ---------------------------------------------------------------------------
+# update-all
+# ---------------------------------------------------------------------------
+
+Write-Section 'update-all'
+
+# The registry `msoa update-all` walks is the report folder, so this section
+# moves MSOA_STATE_DIR to one of its own: the reports above are other apps, and
+# they would otherwise walk in on this run.
+$previousStateDir = $env:MSOA_STATE_DIR
+$uaState = Join-Path $work 'update-all-state'
+New-Item -ItemType Directory -Path $uaState -Force | Out-Null
+$env:MSOA_STATE_DIR = $uaState
+Initialize-MsoaContext
+
+# One fake release per URL: update-all asks one repository per app, and the
+# order is the registry's, so a queue would tie the test to that order.
+$script:UpdateReleaseUrls = @{}
+function Add-FakeReleaseByUrl {
+  param([string]$Url = '', [string]$Body = '', [string]$CopyFrom = '')
+  $script:UpdateReleaseUrls[$Url] = @{ Body = $Body; CopyFrom = $CopyFrom }
+}
+
+function Invoke-MsoaWebRequest {
+  param(
+    [string]$Uri = '',
+    [string]$OutFile = '',
+    [hashtable]$Headers = @{},
+    [int]$TimeoutSec = 30,
+    [string]$UserAgent = ''
+  )
+  [void]$script:HttpCalls.Add($Uri)
+  if (-not $script:UpdateReleaseUrls.ContainsKey($Uri)) {
+    return [pscustomobject]@{ StatusCode = 404; Body = $null; ETag = $null; Seconds = 0.01; Error = 'not found' }
+  }
+  $entry = $script:UpdateReleaseUrls[$Uri]
+  if ($OutFile) {
+    if ($entry.CopyFrom) { Copy-Item -LiteralPath $entry.CopyFrom -Destination $OutFile -Force }
+    elseif ($entry.Body) { Set-Content -LiteralPath $OutFile -Value $entry.Body -Encoding UTF8 }
+  }
+  return [pscustomobject]@{ StatusCode = 200; Body = $entry.Body; ETag = $null; Seconds = 0.01; Error = $null }
+}
+
+function New-FakeReport {
+  param([string]$Name = '', [string]$SourcePath = '', [string]$CopyPath = '', [string]$Origin = '', [string]$Stamp = '')
+
+  $dir = Join-Path $script:MsoaStateDir 'reports'
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  $path = Join-Path $dir $Name
+  $lines = @()
+  $lines += 'MSoA dev'
+  $lines += 'date   : 2026-12-07 12:00:00'
+  $lines += 'host   : Windows 10 (10.0.19045, x64) [simulated]'
+  $lines += ('input  : ' + $SourcePath)
+  $lines += '--------------------------------'
+  if ($Origin) { $lines += ('origin: ' + $Origin) }
+  $lines += ''
+  $lines += '== MSoA translate =='
+  $lines += ('  input: ' + $SourcePath)
+  if ($CopyPath) { $lines += ('  output: ' + $CopyPath) }
+  $lines += '--------------------------------'
+  $lines += 'result : translated'
+  Write-MsoaTextFile -Path $path -Text (($lines -join "`r`n") + "`r`n")
+  if ($Stamp) { (Get-Item -LiteralPath $path).LastWriteTime = [datetime]$Stamp }
+  return $path
+}
+
+$uaRoot = Join-Path $work 'update-all'
+$uaSource = Join-Path $uaRoot 'src'
+$uaApps = Join-Path $uaRoot 'apps'
+$uaDownloads = Join-Path $uaRoot 'downloads'
+foreach ($dir in @($uaSource, $uaApps, $uaDownloads)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+
+# A copy in production is an .exe in a folder: nothing else is needed to update
+# it, so the copies are made from the fixtures and the reports are written by
+# hand, which keeps every case here exact.
+$uaUpSource = Join-Path $uaSource 'Up.exe'
+$uaCurSource = Join-Path $uaSource 'Cur.exe'
+$uaBareSource = Join-Path $uaSource 'Bare.exe'
+$uaBrokenSource = Join-Path $uaSource 'Broken.exe'
+foreach ($file in @($uaUpSource, $uaCurSource, $uaBareSource, $uaBrokenSource)) {
+  [void](New-TestPeFile -Path $file -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll'))
+}
+$uaCopies = @{}
+foreach ($app in @('Up', 'Cur', 'Bare', 'Broken')) {
+  $dir = Join-Path $uaApps $app
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  $copy = Join-Path $dir ($app + '.exe')
+  Copy-MsoaFile -From (Join-Path $uaSource ($app + '.exe')) -To $copy
+  $uaCopies[$app] = $copy
+}
+
+[void](New-FakeReport -Name 'ua-up.log' -SourcePath $uaUpSource -CopyPath $uaCopies['Up'] -Origin 'repo Ciao22/UpApp' -Stamp '2026-12-07 10:00:00')
+[void](New-FakeReport -Name 'ua-cur.log' -SourcePath $uaCurSource -CopyPath $uaCopies['Cur'] -Origin 'repo Ciao22/CurApp' -Stamp '2026-12-07 10:01:00')
+[void](New-FakeReport -Name 'ua-bare.log' -SourcePath $uaBareSource -CopyPath $uaCopies['Bare'] -Stamp '2026-12-07 10:02:00')
+[void](New-FakeReport -Name 'ua-gone.log' -SourcePath (Join-Path $uaSource 'Gone.exe') -CopyPath (Join-Path (Join-Path $uaApps 'Gone') 'Gone.exe') -Origin 'repo Ciao22/GoneApp' -Stamp '2026-12-07 10:03:00')
+
+$script:VersionedFiles['Up.exe'] = '1.0.0'
+$script:VersionedFiles['Cur.exe'] = '2.0.0'
+$script:VersionedFiles['Bare.exe'] = '1.0.0'
+$script:VersionedFiles['Broken.exe'] = '1.0.0'
+
+$uaUpNew = Join-Path $uaDownloads 'UpApp-2.0.0.exe'
+[void](New-TestPeFile -Path $uaUpNew -Manifest (New-TestManifestXml) -Imports @('KERNEL32.dll', 'USER32.dll'))
+$uaUpUrl = 'https://api.github.com/repos/Ciao22/UpApp/releases/latest'
+Add-FakeReleaseByUrl -Url $uaUpUrl -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'UpApp-2.0.0.exe'; Url = 'https://example.invalid/UpApp-2.0.0.exe'; Size = (Get-Item -LiteralPath $uaUpNew).Length }))
+Add-FakeReleaseByUrl -Url 'https://example.invalid/UpApp-2.0.0.exe' -CopyFrom $uaUpNew
+Add-FakeReleaseByUrl -Url 'https://api.github.com/repos/Ciao22/CurApp/releases/latest' -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'CurApp-2.0.0.exe'; Url = 'https://example.invalid/CurApp-2.0.0.exe'; Size = 1 }))
+
+$uaUpBytes = [System.IO.File]::ReadAllBytes($uaCopies['Up'])
+$uaCurBytes = [System.IO.File]::ReadAllBytes($uaCopies['Cur'])
+$script:HttpCalls.Clear()
+$uaFirst = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @() }
+CheckEqual 'update-all exits 0 when nothing failed' '0' $script:UaCode $uaFirst
+CheckMatch 'one app is updated' 'Up\s+1\.0\.0 -> 2\.0\.0\s+\(updated\)' $uaFirst
+CheckMatch 'one was already current' 'Cur\s+2\.0\.0 -> 2\.0\.0\s+\(up-to-date\)' $uaFirst
+CheckMatch 'one has no origin' 'Bare\s+- -> -\s+\(no origin\)' $uaFirst
+CheckMatch 'one is skipped because its copy is gone' 'Gone\s+- -> -\s+\(skipped\)' $uaFirst
+CheckMatch 'the summary counts every category' 'updated 1, up-to-date 1, failed 0, skipped 1, no origin 1' $uaFirst
+CheckMatch 'the summary says how to give an app an origin' 'msoa translate <file> --repo owner/name' $uaFirst
+Check 'the updated app has the newer bytes' (([System.IO.File]::ReadAllBytes($uaCopies['Up'])).Length -ne $uaUpBytes.Length)
+$uaUpOld = Join-Path (Split-Path -Parent $uaCopies['Up']) 'Up.msoa-old'
+Check 'and keeps the previous copy as .msoa-old' (Test-Path -LiteralPath $uaUpOld)
+if (Test-Path -LiteralPath $uaUpOld) {
+  Check 'which holds the bytes it had' (([System.IO.File]::ReadAllBytes($uaUpOld)).Length -eq $uaUpBytes.Length)
+}
+Check 'the current app is not touched' (([System.IO.File]::ReadAllBytes($uaCopies['Cur'])).Length -eq $uaCurBytes.Length)
+Check 'and gets no .msoa-old either' (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $uaCopies['Cur']) 'Cur.msoa-old')))
+Check 'the app without an origin is not touched' (([System.IO.File]::ReadAllBytes($uaCopies['Bare'])).Length -eq (Get-Item -LiteralPath $uaBareSource).Length)
+Check 'its folder has no .msoa-old' (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $uaCopies['Bare']) 'Bare.msoa-old')))
+Check 'the app with a gone copy was not fetched' (-not ($script:HttpCalls.Contains('https://api.github.com/repos/Ciao22/GoneApp/releases/latest')))
+Check 'and the app without an origin was not fetched' (-not ($script:HttpCalls.Contains('https://api.github.com/repos/Ciao22/BareApp/releases/latest')))
+
+# One failure is recorded, and the walk carries on: the app after it in the
+# registry still comes out up-to-date.
+$script:VersionedFiles['Up.exe'] = '2.0.0'
+[void](New-FakeReport -Name 'ua-broken.log' -SourcePath $uaBrokenSource -CopyPath $uaCopies['Broken'] -Origin 'repo Ciao22/BrokenApp' -Stamp '2026-12-07 10:04:00')
+Add-FakeReleaseByUrl -Url 'https://api.github.com/repos/Ciao22/BrokenApp/releases/latest' -Body (New-FakeReleaseJson -Tag 'v3.0.0' -Assets @(@{ Name = 'BrokenApp-3.0.0.pdb'; Url = 'https://example.invalid/BrokenApp.pdb'; Size = 10 }))
+$uaBrokenBytes = [System.IO.File]::ReadAllBytes($uaCopies['Broken'])
+$uaSecond = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @() }
+CheckEqual 'a failed app makes update-all exit 1' '1' $script:UaCode
+CheckMatch 'the failure is recorded with its reason' 'Broken\s+1\.0\.0 -> 3\.0\.0\s+\(failed\)' $uaSecond
+CheckMatch 'and the summary counts it' 'updated 0, up-to-date 2, failed 1, skipped 1, no origin 1' $uaSecond
+CheckMatch 'the summary names what failed' 'could not be updated: Broken' $uaSecond
+Check 'the walk continued with the apps after it' ($uaSecond -match 'Cur\s+2\.0\.0 -> 2\.0\.0\s+\(up-to-date\)')
+Check 'the failed app is untouched' (([System.IO.File]::ReadAllBytes($uaCopies['Broken'])).Length -eq $uaBrokenBytes.Length)
+Check 'and has no .msoa-old' (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $uaCopies['Broken']) 'Broken.msoa-old')))
+Remove-Item -LiteralPath (Join-Path (Join-Path $script:MsoaStateDir 'reports') 'ua-broken.log') -Force
+
+# Two reports for the same input: the newest one is the entry, and it is the one
+# whose origin is used.
+$uaDupUrl = 'https://api.github.com/repos/Ciao22/NewerApp/releases/latest'
+Add-FakeReleaseByUrl -Url $uaDupUrl -Body (New-FakeReleaseJson -Tag 'v2.0.0' -Assets @(@{ Name = 'CurApp-2.0.0.exe'; Url = 'https://example.invalid/CurApp-2.0.0.exe'; Size = 1 }))
+[void](New-FakeReport -Name 'ua-cur-old.log' -SourcePath $uaCurSource -CopyPath $uaCopies['Cur'] -Origin 'repo Ciao22/CurApp' -Stamp '2026-12-06 09:00:00')
+[void](New-FakeReport -Name 'ua-cur-new.log' -SourcePath $uaCurSource -CopyPath $uaCopies['Cur'] -Origin 'repo Ciao22/NewerApp' -Stamp '2026-12-07 20:00:00')
+$script:HttpCalls.Clear()
+$uaDup = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @() }
+CheckEqual 'the newest report for an input is used, and the run exits 0' '0' $script:UaCode $uaDup
+Check 'the app is asked of the newest report origin' ($script:HttpCalls.Contains($uaDupUrl))
+Check 'the older origin is not asked' (-not ($script:HttpCalls.Contains('https://api.github.com/repos/Ciao22/CurApp/releases/latest')))
+$uaDupRows = @($uaDup -split "`n" | Where-Object { $_ -match '\(up-to-date\)' })
+CheckEqual 'and the app appears once' '2' $uaDupRows.Count
+Remove-Item -LiteralPath (Join-Path (Join-Path $script:MsoaStateDir 'reports') 'ua-cur-old.log') -Force
+Remove-Item -LiteralPath (Join-Path (Join-Path $script:MsoaStateDir 'reports') 'ua-cur-new.log') -Force
+
+# --check: the comparison only.
+Add-FakeReleaseByUrl -Url 'https://api.github.com/repos/Ciao22/CurApp/releases/latest' -Body (New-FakeReleaseJson -Tag 'v3.0.0' -Assets @(@{ Name = 'CurApp-3.0.0.exe'; Url = 'https://example.invalid/CurApp-3.0.0.exe'; Size = 1 }))
+$uaCurBefore = [System.IO.File]::ReadAllBytes($uaCopies['Cur'])
+$script:HttpCalls.Clear()
+$uaCheck = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @('--check') }
+CheckEqual 'update-all --check exits 0' '0' $script:UaCode $uaCheck
+CheckMatch 'the table has the arrow' 'Cur\s+2\.0\.0 -> 3\.0\.0\s+\(updated\)' $uaCheck
+CheckMatch 'and keeps the apps already current' 'Up\s+2\.0\.0 -> 2\.0\.0\s+\(up-to-date\)' $uaCheck
+Check 'no package was downloaded' (@($script:HttpCalls | Where-Object { $_ -match '\.(exe|msix|zip)$' }).Count -eq 0)
+Check 'the app is untouched' (([System.IO.File]::ReadAllBytes($uaCopies['Cur'])).Length -eq $uaCurBefore.Length)
+Check 'and no .msoa-old appeared' (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $uaCopies['Cur']) 'Cur.msoa-old')))
+
+$uaDry = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @('--dry-run') }
+CheckEqual 'update-all --dry-run exits 0' '0' $script:UaCode $uaDry
+CheckMatch 'the dry run says where it would write' 'would write to' $uaDry
+CheckMatch 'and still shows the arrow table' 'Cur\s+2\.0\.0 -> 3\.0\.0\s+\(updated\)' $uaDry
+Check 'the dry run writes nothing' (([System.IO.File]::ReadAllBytes($uaCopies['Cur'])).Length -eq $uaCurBefore.Length)
+Check 'and creates no .msoa-old' (-not (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $uaCopies['Cur']) 'Cur.msoa-old')))
+
+$uaHelp = Invoke-MsoaChild -CliArguments @('help', 'update-all')
+CheckEqual 'help update-all exits 0' '0' $uaHelp.Code $uaHelp.Output
+CheckMatch 'and documents --check' '\-\-check' $uaHelp.Output
+CheckMatch 'and documents --dry-run' '\-\-dry-run' $uaHelp.Output
+
+if ($previousStateDir) { $env:MSOA_STATE_DIR = $previousStateDir }
+else { Remove-Item Env:MSOA_STATE_DIR -ErrorAction SilentlyContinue }
+Initialize-MsoaContext
 
 # ---------------------------------------------------------------------------
 # installer

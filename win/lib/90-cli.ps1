@@ -436,6 +436,40 @@ so, otherwise translate's default output.
 '@
       return 0
     }
+    '^(update-all|upgrade-all)$' {
+      Write-MsoaLine @'
+  msoa update-all [--check] [--dry-run]
+
+The Windows counterpart of the macOS command: walk everything MSoA translated
+and update what it can. There is no registry file on this side, so the list is
+the reports `msoa history` reads: one entry per app, the newest report for each.
+
+An app counts once. A report whose copy is gone is skipped, not an error. An app
+whose translation recorded no origin is listed as `no origin` and left alone:
+the command does not guess where a package is downloaded from. Give it one with
+`msoa translate <file> --repo owner/name` (or --url <url>).
+
+Every app with an origin goes through exactly the steps of `msoa update`: the
+newest release, the version comparison, the asset choice, and the same .exe swap
+(previous copy kept as <name>.msoa-old) or package handover. A failure is
+recorded with its reason and the walk goes on: nothing stops halfway and nothing
+is registered silently.
+
+Options:
+  --check       Compare and report only: no download, no write. Prints a table
+                of app, current -> remote and what each one came to
+  --dry-run     The same table, plus the folder and the command it would use
+
+The summary always closes the run: updated, up-to-date, failed, skipped and no
+origin. The exit code is 1 when an app failed, 0 otherwise; a skipped app and an
+app without an origin are reported, not failed.
+
+  msoa update-all --check
+  msoa update-all --dry-run
+  msoa update-all
+'@
+      return 0
+    }
     '^(sysupdate|sys-update)$' {
       Write-MsoaLine @'
   msoa sysupdate [--dry-run] [--source <url|file>] [--force]
@@ -592,6 +626,8 @@ Commands:
   update <app|name>         Translate a newer build of an app you translated;
                             the source is --repo/--url or the origin that
                             translation recorded
+  update-all                The same for every app msoa history lists, one by
+                            one, with a summary (--check, --dry-run)
   version                   Print the MSoA version
   uninstall [--purge]       Remove MSoA from this user
   help [command]            This text
@@ -1005,6 +1041,8 @@ function Invoke-MsoaMain {
     'sys-update' = 'sysupdate'
     'update'     = 'update'
     'upgrade'    = 'update'
+    'update-all'  = 'update-all'
+    'upgrade-all' = 'update-all'
     'online'    = 'online'
     'net'       = 'online'
     'status'    = 'online'
@@ -1082,6 +1120,7 @@ function Invoke-MsoaMain {
     'libraries' { return (Invoke-MsoaLibraries -Arguments $rest) }
     'sysupdate' { return (Invoke-MsoaSysUpdate -Arguments $rest) }
     'update' { return (Invoke-MsoaUpdate -Arguments $rest) }
+    'update-all' { return (Invoke-MsoaUpdateAll -Arguments $rest) }
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }

@@ -207,6 +207,7 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
 | `msoa sysupdate` | Refresh the Windows build table (`--dry-run`, `--source`, `--force`) |
 | `msoa update <app|name>` | Translate a newer build of an app you translated: the source is `--repo`/`--url` or the one its report records (`--check`, `--asset`, `--dry-run`) |
+| `msoa update-all` | The same for every app `msoa history` lists, one by one, with a summary (`--check`, `--dry-run`) |
 | `msoa version`, `msoa help [command]`, `msoa uninstall [--purge]` | The usual |
 
 Options are written `--`-style even on PowerShell, because the command names
@@ -730,8 +731,38 @@ so, otherwise translate's default output. `--dry-run` prints the asset, the
 destination and the commands it would run, and writes nothing.
 
 What it does not do: there is no feed to poll, so nothing checks for updates on
-its own, and there is no `update-all` yet. A release that publishes no asset
-MSoA can translate is reported, not guessed around.
+its own, and nothing runs on a schedule. A release that publishes no asset MSoA
+can translate is reported, not guessed around.
+
+#### All of them at once (`msoa update-all`)
+
+On macOS the registry of translated apps is a file. Here it is the report folder
+`msoa history` reads, and `msoa update-all` walks exactly that:
+
+```
+msoa update-all --check     # compare every app, write nothing, print a table
+msoa update-all --dry-run   # the same table plus where each one would go
+msoa update-all             # update what can be updated
+```
+
+- one entry per app: the same translation in several reports counts once, and
+  the newest report for it wins, including the origin it recorded;
+- a report whose copy is gone is `skipped` (`copy is gone`), not an error;
+- an app whose translation recorded no origin is listed as `no origin` and left
+  alone — the command does not guess where a package lives — and the summary
+  says how to give it one: `msoa translate <file> --repo owner/name`;
+- every app with an origin goes through exactly the steps above: the same
+  release, the same version comparison, the same asset choice, the same
+  `.msoa-old` swap or handed-back package;
+- a failure is recorded with its reason and the walk carries on to the next app:
+  nothing stops halfway, and nothing is registered silently.
+
+The summary always closes the run, `updated 1, up-to-date 2, failed 0, skipped 1,
+no origin 1`, and the exit code is 1 when an app failed and 0 otherwise — a
+skipped app and one without an origin are reported, not failed. `--check`
+downloads no package and writes nothing; it prints the table as `app  now ->
+remote  (what it came to)`, and `--dry-run` adds the destination folder and the
+command it would run.
 
 ## Environment
 
@@ -779,7 +810,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-515 checks, and they run on Windows, Linux and macOS. The suite builds its own
+558 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -788,7 +819,9 @@ through the installed shim. The update path is checked against the same fake
 HTTP queue the network layer uses, with one more stand-in: the version resource
 of an `.exe` is read through .NET, which only Windows does, so the suite supplies
 that one value and tests the honest "cannot read it" answer with a file the
-stand-in does not cover. The optimiser is checked against the macOS numbers
+stand-in does not cover. `update-all` gets reports written by hand in a state
+folder of its own and a fake release per URL, so one app can fail while the
+others are updated, skipped or found up to date in the same run. The optimiser is checked against the macOS numbers
 on a known profile, from a sentence, on incompressible bytes, through a `--pull`
 that is served from a folder so the test needs no network, and on the archive
 layout — the same entry names `tests/ai.sh` pins on the macOS side, for a tree
