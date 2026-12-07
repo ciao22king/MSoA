@@ -36,3 +36,12 @@ winget can also run `setup.ps1` instead of unpacking a zip:
 
 That route needs `setup.ps1` attached to the release as an asset; the zip route
 above does not, which is why it is the one filled in.
+
+## The portable zip asset
+
+The package will use the `msoa-<version>.zip` asset of the release as its
+`InstallerUrl`: that archive is the whole tree with `win\bin\msoa.exe` in it, so
+the nested portable file is the exe rather than `msoa.cmd`. Its `InstallerSha256`
+is the digest `certutil -hashfile msoa-<version>.zip SHA256` prints in the log of
+the `MSoA Windows package` workflow, which builds the exe and the zip. The
+manifests here stay at 0.1.0 until the release that carries that asset exists.
