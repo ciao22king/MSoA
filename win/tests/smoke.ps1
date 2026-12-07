@@ -41,6 +41,11 @@ $env:MSOA_DEFAULT_OUTPUT = Join-Path $work 'apps'
 $env:MSOA_LAYER_STORE = Join-Path $work 'layers.json'
 $env:MSOA_SYSTEM32 = Join-Path $work 'system32'
 $env:MSOA_NET_RETRIES = '1'
+# No plugin file anywhere: a translation runs the plugins a file lists, and
+# every test here that does not mean to register one points at a file that is
+# not there.
+$env:MSOA_PLUGIN_FILE = Join-Path $work 'plugins-none.tsv'
+Remove-Item Env:MSOA_PLUGIN_TIMEOUT -ErrorAction SilentlyContinue
 Remove-Item Env:MSOA_OFFLINE -ErrorAction SilentlyContinue
 Remove-Item Env:MSOA_GITHUB_TOKEN -ErrorAction SilentlyContinue
 
@@ -881,7 +886,7 @@ CheckEqual 'msoa inspect exits 0' '0' $inspectExe.Code
 CheckMatch 'and lists the imports' 'KERNEL32\.dll' $inspectExe.Output
 CheckMatch 'and the manifest' 'asInvoker' $inspectExe.Output
 
-foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update')) {
+foreach ($topic in @('translate', 'run', 'layer', 'compat', 'online', 'scan', 'inspect', 'self-update', 'plugins')) {
   $help = Invoke-MsoaChild -CliArguments @('help', $topic)
   CheckEqual ("help {0} exits 0" -f $topic) '0' $help.Code
   Check ("help {0} says something" -f $topic) ($help.Output.Trim().Length -gt 40)
@@ -1161,6 +1166,110 @@ Check 'both records are gone' ((-not (Test-Path -LiteralPath $recordPath)) -and 
 $revertAgain = Invoke-MsoaChild -CliArguments @('revert-shim', $shimExe)
 Check 'revert-shim without a record exits 1' ($revertAgain.Code -eq 1) $revertAgain.Output
 CheckMatch 'and says there is nothing to undo' 'no .msoa-shim record' $revertAgain.Output
+
+# ---------------------------------------------------------------------------
+# plugins
+# ---------------------------------------------------------------------------
+
+Write-Section 'plugins'
+
+$previousPluginFile = $env:MSOA_PLUGIN_FILE
+Remove-Item Env:MSOA_PLUGIN_FILE -ErrorAction SilentlyContinue
+$previousAppData = $env:APPDATA
+$env:APPDATA = Join-Path $work 'appdata'
+CheckEqual 'the plugin file defaults to %APPDATA%\MSoA\plugins.tsv' (Join-Path (Join-Path $env:APPDATA 'MSoA') 'plugins.tsv') (Get-MsoaPluginFile)
+$env:MSOA_PLUGIN_FILE = Join-Path $work 'plugins.tsv'
+CheckEqual 'MSOAP_PLUGIN_FILE chooses the file' (Join-Path $work 'plugins.tsv') (Get-MsoaPluginFile)
+if ($previousAppData) { $env:APPDATA = $previousAppData }
+else { Remove-Item Env:APPDATA -ErrorAction SilentlyContinue }
+
+CheckEqual 'a plugin gets 60 seconds by default' '60' (Get-MsoaPluginTimeout)
+$env:MSOA_PLUGIN_TIMEOUT = 'not a number'
+CheckEqual 'a timeout that is not a number means 60' '60' (Get-MsoaPluginTimeout)
+$env:MSOA_PLUGIN_TIMEOUT = '5'
+CheckEqual 'MSOAP_PLUGIN_TIMEOUT is honoured' '5' (Get-MsoaPluginTimeout)
+Remove-Item Env:MSOA_PLUGIN_TIMEOUT
+
+# No file: nothing runs, and nothing complains.
+$env:MSOA_PLUGIN_FILE = Join-Path $work 'plugins-absent.tsv'
+$noPlugins = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'plug-absent'))
+CheckEqual 'translate without a plugin file exits 0' '0' $noPlugins.Code $noPlugins.Output
+Check 'and runs no plugin' (-not ($noPlugins.Output -match 'plugins:')) $noPlugins.Output
+$nothingList = Invoke-MsoaChild -CliArguments @('plugins')
+CheckEqual 'msoa plugins exits 0 without a file' '0' $nothingList.Code
+CheckMatch 'and says there is no plugin file' 'no plugin file' $nothingList.Output
+CheckMatch 'and shows where it would live' 'plugins-absent\.tsv' $nothingList.Output
+
+# The line the rest of the section runs: a step that leaves a file in the copy.
+$pluginFile = Join-Path $work 'plugins.tsv'
+if ($script:MsoaIsWindows) {
+  $markCommand = 'echo ok>"%MSOA_PLUGIN_APP%\plugin.txt"'
+}
+else {
+  # The suite also runs on Linux, where the runner hands the line to sh.
+  $markCommand = 'echo ok > "$MSOA_PLUGIN_APP/plugin.txt"'
+}
+Write-MsoaTextFile -Path $pluginFile -Text ("marker`tpost-translate`t{0}`n" -f $markCommand)
+$env:MSOA_PLUGIN_FILE = $pluginFile
+
+$list = Invoke-MsoaChild -CliArguments @('plugins')
+CheckEqual 'msoa plugins exits 0 with a file' '0' $list.Code
+CheckMatch 'it names the file' 'plugins\.tsv' $list.Output
+CheckMatch 'it names the plugin' 'marker' $list.Output
+CheckMatch 'it names the stage' 'post-translate' $list.Output
+
+$valid = Invoke-MsoaChild -CliArguments @('plugins', 'check')
+CheckEqual 'plugins check passes on a valid file' '0' $valid.Code $valid.Output
+
+$badFile = Join-Path $work 'plugins-bad.tsv'
+Write-MsoaTextFile -Path $badFile -Text "two-columns`tpost-translate`n"
+$env:MSOA_PLUGIN_FILE = $badFile
+$bad = Invoke-MsoaChild -CliArguments @('plugins', 'check')
+CheckEqual 'plugins check exits 1 on two columns' '1' $bad.Code
+CheckMatch 'and names the line' 'plugins-bad\.tsv:1:' $bad.Output
+
+$stageFile = Join-Path $work 'plugins-stage.tsv'
+Write-MsoaTextFile -Path $stageFile -Text "stager`tpost-install`techo hi`n"
+$env:MSOA_PLUGIN_FILE = $stageFile
+$stage = Invoke-MsoaChild -CliArguments @('plugins', 'check')
+CheckEqual 'plugins check exits 1 on an unknown stage' '1' $stage.Code
+CheckMatch 'and names the line and the stage' 'plugins-stage\.tsv:1: unknown stage: post-install' $stage.Output
+
+$env:MSOA_PLUGIN_FILE = $pluginFile
+$runPlugins = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'plug-run'))
+CheckEqual 'a translation with a plugin exits 0' '0' $runPlugins.Code $runPlugins.Output
+$plugDir = Join-Path (Join-Path $work 'plug-run') 'TestApp'
+Check 'the plugin ran on the copy' (Test-Path -LiteralPath (Join-Path $plugDir 'plugin.txt')) $runPlugins.Output
+CheckMatch 'and is reported as finished' 'plugin marker finished' $runPlugins.Output
+Check 'the copy survives the plugin' (Test-Path -LiteralPath (Join-Path $plugDir 'TestApp.exe'))
+Check 'the launcher is written after the plugin' (Test-Path -LiteralPath (Join-Path $plugDir 'TestApp.msoa.cmd'))
+
+$dryPlugins = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'plug-dry'), '--dry-run')
+CheckEqual '--dry-run with a plugin file exits 0' '0' $dryPlugins.Code $dryPlugins.Output
+Check 'and runs no plugin' (-not ($dryPlugins.Output -match 'plugins:')) $dryPlugins.Output
+Check 'and writes nothing' (-not (Test-Path -LiteralPath (Join-Path $work 'plug-dry')))
+
+$failFile = Join-Path $work 'plugins-fail.tsv'
+Write-MsoaTextFile -Path $failFile -Text "breaker`tpost-translate`texit 1`n"
+$env:MSOA_PLUGIN_FILE = $failFile
+$failPlugins = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'plug-fail'))
+CheckEqual 'a failing plugin does not fail translate' '0' $failPlugins.Code $failPlugins.Output
+CheckMatch 'and is a warning with its exit code' 'plugin breaker failed \(exit 1\); the translation still stands' $failPlugins.Output
+Check 'the translation is still written' (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $work 'plug-fail') 'TestApp') 'TestApp.exe'))
+
+$slowFile = Join-Path $work 'plugins-slow.tsv'
+if ($script:MsoaIsWindows) { $slowCommand = 'ping -n 8 127.0.0.1 >nul' }
+else { $slowCommand = 'sleep 8' }
+Write-MsoaTextFile -Path $slowFile -Text ("sleeper`tpost-translate`t{0}`n" -f $slowCommand)
+$env:MSOA_PLUGIN_FILE = $slowFile
+$env:MSOA_PLUGIN_TIMEOUT = '1'
+$slow = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'plug-slow'))
+CheckEqual 'a plugin over the timeout does not fail translate' '0' $slow.Code $slow.Output
+CheckMatch 'and the timeout is reported' 'plugin sleeper timed out after 1s' $slow.Output
+Remove-Item Env:MSOA_PLUGIN_TIMEOUT
+
+if ($previousPluginFile) { $env:MSOA_PLUGIN_FILE = $previousPluginFile }
+else { Remove-Item Env:MSOA_PLUGIN_FILE -ErrorAction SilentlyContinue }
 
 # ---------------------------------------------------------------------------
 # installer

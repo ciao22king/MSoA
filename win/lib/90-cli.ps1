@@ -359,6 +359,44 @@ Exit codes: 0 when the input was read, 1 when it was not.
 '@
       return 0
     }
+    '^(plugins|plugin)$' {
+      Write-MsoaLine @'
+  msoa plugins [check]
+
+The steps a translation runs that MSoA did not write.
+
+A plugin is one line in %APPDATA%\MSoA\plugins.tsv, or in the file
+$env:MSOA_PLUGIN_FILE names:
+
+  name<TAB>stage<TAB>command
+
+Blank lines, and lines that start with #, are skipped. One stage exists today:
+
+  post-translate   runs on the translated copy as soon as it has been written,
+                   before the launcher and the record, so a step can change the
+                   payload and what MSoA writes about the copy still describes
+                   what it shipped
+
+The command runs through cmd.exe /c with the working directory set to the parent
+of the translated copy, and these variables in the environment:
+
+  MSOA_PLUGIN_NAME    the name from the first column
+  MSOA_PLUGIN_STAGE   post-translate
+  MSOA_PLUGIN_APP     the translated folder (the package folder for an MSIX)
+  MSOA_PLUGIN_INPUT   the input you gave
+  MSOA_PLUGIN_ROOT    MSoA's own directory
+
+MSOA_PLUGIN_TIMEOUT is how many seconds a plugin gets; 60 by default, and a
+value that is not a number also means 60.
+
+A plugin that fails or overruns is a warning, never a failure: the translation
+is already on disk and `msoa translate` still exits 0. --dry-run runs nothing.
+
+  msoa plugins          what would run, and where the file lives
+  msoa plugins check    every problem in the file, with its line number
+'@
+      return 0
+    }
     '^(inspect)$' {
       Write-MsoaLine @'
 msoa inspect <app.exe|package.msix>
@@ -401,6 +439,8 @@ Commands:
   revert-shim <app>         Delete the stubs and their records again
   revert <folder>           Undo a translation from its .msoa-orig backup
   history                   Past translations and what they changed
+  plugins                   Third-party steps that run on a translation
+                            (msoa plugins check validates the file)
   online                    Check the network MSoA uses: GitHub, the table,
                             the mirror
   self-update               Install the latest GitHub release
@@ -809,6 +849,7 @@ function Invoke-MsoaMain {
     'unshim'    = 'revert-shim'
     'revert'    = 'revert'
     'history'   = 'history'
+    'plugins'   = 'plugins'
     'online'    = 'online'
     'net'       = 'online'
     'status'    = 'online'
@@ -882,6 +923,7 @@ function Invoke-MsoaMain {
     'revert-shim' { return (Invoke-MsoaRevertShim -Arguments $rest) }
     'revert' { return (Invoke-MsoaRevert -Arguments $rest) }
     'history' { return (Invoke-MsoaHistory -Arguments $rest) }
+    'plugins' { return (Invoke-MsoaPlugins -Arguments $rest) }
     'online' { return (Invoke-MsoaOnline -Arguments $rest) }
     'self-update' { return (Invoke-MsoaSelfUpdate -Arguments $rest) }
     'uninstall' { return (Invoke-MsoaUninstall -Arguments $rest) }

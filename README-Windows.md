@@ -201,6 +201,7 @@ Everything below is typed in a terminal — `msoa.cmd` is on the `PATH` after
 | `msoa revert-shim <app>` | Delete the stubs and their records again |
 | `msoa revert <folder>` | Undo a translation from its `.msoa-orig` backup |
 | `msoa history` | Past translations, their result and what they changed |
+| `msoa plugins` | The third-party steps a translation runs; `msoa plugins check` validates the file |
 | `msoa online` | Check the network MSoA uses: GitHub, the build table, the mirror (`--json`, `--strict`) |
 | `msoa self-update` | Install the latest GitHub release (`--dry-run` shows which) |
 | `msoa version`, `msoa help [command]`, `msoa uninstall [--purge]` | The usual |
@@ -261,6 +262,60 @@ Short aliases exist so a habit carries over: `plan` → `compat`, `patch` →
 `translate` needs a real Windows host: it reads and rewrites the actual file. On
 a non-Windows host `MSOA_ALLOW_UNSUPPORTED=1` lets `scan`, `compat` and `doctor`
 run, which is how the test suite works on Linux, but translation is refused.
+
+## Third-party steps (`msoa plugins`)
+
+A plugin is a step MSoA did not write, run on the copy `translate` has just
+produced. It is a line in a file, not a change to MSoA's scripts:
+
+```text
+name<TAB>stage<TAB>command
+```
+
+The file is `%APPDATA%\MSoA\plugins.tsv`; `MSOA_PLUGIN_FILE` names another one.
+Blank lines and lines that start with `#` are skipped, and the three columns are
+separated by real tabs:
+
+```text
+# name    stage           command
+stamp     post-translate  powershell -File C:\Tools\stamp.ps1
+```
+
+One stage exists today. `post-translate` runs as soon as the translated copy has
+been written and lowered — before the launcher, the `.msoa.json` record and the
+registration — so a plugin can change what the copy contains and everything MSoA
+writes afterwards describes what actually shipped. Plugins run in the order the
+file lists them.
+
+The command runs through `cmd.exe /c`, with the working directory set to the
+parent of the translated copy and these variables in the environment:
+
+| Variable | Value |
+| --- | --- |
+| `MSOA_PLUGIN_NAME` | the name from the first column |
+| `MSOA_PLUGIN_STAGE` | `post-translate` |
+| `MSOA_PLUGIN_APP` | the translated folder (the package folder for an MSIX) |
+| `MSOA_PLUGIN_INPUT` | the input you gave `translate` |
+| `MSOA_PLUGIN_ROOT` | MSoA's own directory, for a plugin that wants its data |
+
+`MSOA_PLUGIN_TIMEOUT` is how many seconds a plugin gets — 60 by default, and a
+value that is not a number also means 60. A plugin that overruns is stopped and
+reported.
+
+**A broken plugin never fails the translation.** The copy is already on disk when
+the stage runs, so a step that exits non-zero or overruns is a warning that names
+it and its exit code, with the last lines it printed; `msoa translate` — and so
+`msoa install` — still exits 0. `--dry-run` runs no plugin at all.
+
+```
+msoa plugins          what would run, and the file it reads
+msoa plugins check    every problem in the file, with its line number
+```
+
+`plugins check` exits 1 when it finds one: a line without exactly three
+TAB-separated fields, an empty name, an empty command, or a stage MSoA does not
+know. A file that is not there is not an error for `msoa plugins`: it says
+nothing runs and where the file would have to be created.
 
 ## Carrying files to another OS (`msoa convert`)
 
@@ -549,10 +604,15 @@ The names match the macOS side, so a script can drive both:
 | `MSOA_DEFAULT_OUTPUT` | where translated copies go (default `%LOCALAPPDATA%\MSoA\apps`) |
 | `MSOA_REPO`, `MSOA_REF` | the repository and ref `self-update`, `online` and the installer use |
 | `MSOA_PREFIX` | where `install.ps1` installs, when it cannot be told with `-Prefix` |
+| `MSOA_PLUGIN_FILE` | the plugin file, instead of `%APPDATA%\MSoA\plugins.tsv` |
+| `MSOA_PLUGIN_TIMEOUT` | seconds a plugin gets before it is stopped (default: 60) |
 
-The Windows port has no plugin file and no translated message catalogues: both
-belong to the bash CLI, so `msoa plugins` and `MSOA_LANG` do not exist here, and
-the Windows messages are always English.
+The Windows port has no translated message catalogues: that belongs to the bash
+CLI, so `MSOA_LANG` does not exist here and the Windows messages are always
+English. Third-party steps do exist — `msoa plugins` reads
+`%APPDATA%\MSoA\plugins.tsv` the way the macOS side reads `~/.msoa/plugins.tsv`,
+with the same `post-translate` stage and the same `MSOA_PLUGIN_*` variables, and
+the runner is `win/lib/88-plugins.ps1`.
 
 Overrides that exist so the suite can run away from Windows, and for
 development:
@@ -574,7 +634,7 @@ development:
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-308 checks, and they run on Windows, Linux and macOS. The suite builds its own
+391 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -636,6 +696,7 @@ win/lib/60-layer.ps1     the per-user compatibility layer store
 win/lib/70-net.ps1       the one network layer, online, self-update
 win/lib/85-ai.ps1        MSoA-0.5B: profile, score, pack, verify, --pull
 win/lib/86-bench.ps1     MSoA-bench: the twelve payloads, measured
+win/lib/88-plugins.ps1   third-party steps: the file, the stage, the runner
 win/lib/90-cli.ps1       help, detect, hardware, doctor, layers, uninstall, dispatch
 win/tests/smoke.ps1      the test suite
 win/tests/fixtures.ps1   PE and MSIX fixtures the tests build

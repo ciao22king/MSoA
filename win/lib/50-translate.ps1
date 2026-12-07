@@ -248,7 +248,8 @@ function Invoke-MsoaTranslate {
   try {
     if ($an.Kind -eq 'msix') {
       $code = Invoke-MsoaTranslateMsix -Analysis $an -OutputRoot $outputRoot -TargetBuild $targetBuild `
-        -DryRun:$dryRun -Force:$force -Strict:$strict -NoPack:(Test-MsoaOption $options '--no-pack')
+        -DryRun:$dryRun -Force:$force -Strict:$strict -NoPack:(Test-MsoaOption $options '--no-pack') `
+        -PluginInput $input
     }
     else {
       $code = Invoke-MsoaTranslateExe -Analysis $an -OutputRoot $outputRoot -TargetBuild $targetBuild `
@@ -258,7 +259,8 @@ function Invoke-MsoaTranslate {
         -Layer:(Get-MsoaOption $options '--layer') `
         -NoFetch:(Test-MsoaOption $options '--no-fetch') `
         -Shim:(Test-MsoaOption $options '--shim') `
-        -Replace:(Test-MsoaOption $options '--replace')
+        -Replace:(Test-MsoaOption $options '--replace') `
+        -PluginInput $input
     }
   }
   catch {
@@ -286,7 +288,8 @@ function Invoke-MsoaTranslateExe {
     [string]$Layer = '',
     [switch]$NoFetch,
     [switch]$Shim,
-    [switch]$Replace
+    [switch]$Replace,
+    [string]$PluginInput = ''
   )
 
   $source = $Analysis.Path
@@ -410,6 +413,12 @@ function Invoke-MsoaTranslateExe {
     }
   }
 
+  # Third-party steps run here: the copy is written and lowered, and everything
+  # written after this point — the launcher, the record, the verification —
+  # describes what a plugin left behind instead of what it replaced. A plugin
+  # that fails is a warning; the translation stands.
+  [void](Invoke-MsoaPluginStage -Stage 'post-translate' -App $targetDir -InputValue $PluginInput)
+
   # The launcher is what makes the copy behave like the Windows the app expects,
   # without touching the registry.
   $launcherText = New-Object System.Collections.ArrayList
@@ -532,7 +541,8 @@ function Invoke-MsoaTranslateMsix {
     [switch]$DryRun,
     [switch]$Force,
     [switch]$Strict,
-    [switch]$NoPack
+    [switch]$NoPack,
+    [string]$PluginInput = ''
   )
 
   $package = $Analysis.Msix
@@ -602,6 +612,10 @@ function Invoke-MsoaTranslateMsix {
     Remove-Item -LiteralPath (Join-Path $targetDir 'AppxSignature.p7x') -Force
     Write-MsoaNote 'AppxSignature.p7x removed'
   }
+
+  # The plugin stage runs before the repack, so what a plugin changes travels
+  # inside the package and into the record written below.
+  [void](Invoke-MsoaPluginStage -Stage 'post-translate' -App $targetDir -InputValue $PluginInput)
 
   $packedResult = ''
   if (-not $NoPack -and (Test-MsoaCommand 'makeappx')) {
