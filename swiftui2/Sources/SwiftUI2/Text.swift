@@ -1,10 +1,10 @@
 import AppKit
 import CoreGraphics
 
-/// A run of text with its own font and colour. Modifiers are value
-/// returning: `Text("a").font(f)` is a new `Text`, nothing is mutated in
-/// place, so a tree is just a value.
-public struct Text: View {
+/// Concrete text view usable as `Text("...")` in SwiftUI code. This is the
+/// same type name and surface the real SwiftUI.Text presents to consumers
+/// of the module.
+public struct Text: SwiftUI.View {
   public let string: String
   private var textFont: NSFont
   private var textColor: NSColor
@@ -15,24 +15,26 @@ public struct Text: View {
     self.textColor = NSColor.black
   }
 
-  public func font(_ value: NSFont) -> Text {
+  public func font(_ value: SwiftUI.Font) -> Text {
     var copy = self
-    copy.textFont = value
+    copy.textFont = value.nsFont
     return copy
   }
 
-  public func foregroundColor(_ value: NSColor) -> Text {
+  public func foregroundColor(_ value: SwiftUI.Color) -> Text {
     var copy = self
-    copy.textColor = value
+    copy.textColor = value.underlying
     return copy
   }
 
   private func attributed() -> NSAttributedString {
-    return NSAttributedString(string: string, attributes: [
+    NSAttributedString(string: string, attributes: [
       .font: textFont,
       .foregroundColor: textColor,
     ])
   }
+
+  public var body: some SwiftUI.View { self }
 
   public func intrinsicSize(that fits: CGSize) -> CGSize {
     let size = measureAttributed(attributed())
@@ -43,5 +45,10 @@ public struct Text: View {
 
   public func render(_ ctx: CGContext, in rect: CGRect) {
     drawAttributed(attributed(), in: rect, ctx: ctx)
+  }
+
+  private func measureAttributed(_ string: NSAttributedString) -> CGSize {
+    let size = string.size()
+    return CGSize(width: ceil(size.width), height: ceil(size.height))
   }
 }
