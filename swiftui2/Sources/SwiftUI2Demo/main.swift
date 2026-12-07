@@ -5,37 +5,44 @@ import SwiftUI2Render
 // This file is written the way an app is written against the real SwiftUI:
 // a struct that conforms to View, a body built with the result builder, and
 // no knowledge of how the module draws anything.
+//
+// One honest difference from a modern SwiftUI app: `var body: some View`
+// needs opaque result types, which the Swift runtime only provides from
+// macOS 10.15. On 10.13 the body is written as AnyView instead - same
+// modifiers, same tree, explicit type.
 
 struct ContentView: View {
-  var body: some View {
-    VStack(spacing: 10) {
-      Text("Hello, macOS 10.13")
-        .font(.system(size: 24, weight: .semibold))
-        .foregroundColor(.white)
-
-      Text("A SwiftUI surface rebuilt from source.")
-        .font(.system(size: 12))
-        .foregroundColor(.gray)
-
-      HStack(spacing: 6) {
-        Text("Count:")
-          .foregroundColor(.gray)
-        Text("0")
-          .font(.system(size: 20, weight: .bold))
+  var body: AnyView {
+    AnyView(
+      VStack(spacing: 10) {
+        Text("Hello, macOS 10.13")
+          .font(.system(size: 24, weight: .semibold))
           .foregroundColor(.white)
-      }
 
-      Button("tap me") {}
+        Text("A SwiftUI surface rebuilt from source.")
+          .font(.system(size: 12))
+          .foregroundColor(.gray)
 
-      ForEach(0..<3) { row in
-        Text("row \(row)")
-          .foregroundColor(.black)
-          .frame(width: 160, height: 26)
-          .background(Color(red: 0.93, green: 0.93, blue: 0.95))
+        HStack(spacing: 6) {
+          Text("Count:")
+            .foregroundColor(.gray)
+          Text("0")
+            .font(.system(size: 20, weight: .bold))
+            .foregroundColor(.white)
+        }
+
+        Button("tap me") {}
+
+        ForEach(0..<3) { row in
+          Text("row \(row)")
+            .foregroundColor(.black)
+            .frame(width: 160, height: 26)
+            .background(Color(red: 0.93, green: 0.93, blue: 0.95))
+        }
       }
-    }
-    .padding(20)
-    .background(Color(red: 0.11, green: 0.12, blue: 0.16))
+      .padding(20)
+      .background(Color(red: 0.11, green: 0.12, blue: 0.16))
+    )
   }
 }
 
