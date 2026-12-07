@@ -37,12 +37,14 @@ jobs:
           INTEL="$INTEL_DIR/SwiftUI2Demo"
           echo "--- deployment target load commands ---"
           otool -l "$INTEL" | grep -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX|minos|version' -A1 | head -14
-          # LC_BUILD_VERSION prints "minos 10.13"; LC_VERSION_MIN_MACOSX prints
-          # a "cmdsize" line and then "version 10.13". Read the right field,
-          # never "cmdsize".
+          # A newer linker writes LC_BUILD_VERSION, which prints "minos 10.13";
+          # an older deployment target makes it write LC_VERSION_MIN_MACOSX,
+          # whose block is "cmd LC_VERSION_MIN_MACOSX" / "cmdsize 16" /
+          # "version 10.13". Read the target from whichever is there, and never
+          # the cmdsize line.
           MIN=$(otool -l "$INTEL" | awk '
             $1 == "minos" { print $2; exit }
-            $1 == "LC_VERSION_MIN_MACOSX" { old = 1; next }
+            $1 == "cmd" && $2 == "LC_VERSION_MIN_MACOSX" { old = 1; next }
             old && $1 == "version" { print $2; exit }
           ')
           echo "minos: '$MIN'"
