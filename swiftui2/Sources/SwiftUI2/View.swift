@@ -1,127 +1,122 @@
-// MARK: - Base types that mirror the real SwiftUI surface
+import CoreGraphics
 
-/// The one protocol every SwiftUI node conforms to. The body is a
-/// single child so `some View` and `body: some View` round-trip
-/// cleanly when source code is written for the real SwiftUI.
+/// The protocol every view conforms to. Its shape is the one SwiftUI uses: a
+/// view describes itself through `body`, and primitives have no body at all
+/// (`Body == Never`).
+///
+/// The two underscored requirements are this module's layout contract: a
+/// parent offers a size and the child answers, then the parent hands the
+/// child a rect to paint into. They are public because the render target
+/// lives in another module; no code written for real SwiftUI calls them.
 public protocol View {
   associatedtype Body: View
-  var body: Body { get }
+
+  @ViewBuilder var body: Body { get }
+
+  /// The size this view wants when a parent offers `proposal` points.
+  func _size(fitting proposal: CGSize) -> CGSize
+
+  /// Paint this view into `rect` of `ctx`.
+  func _paint(into ctx: CGContext, in rect: CGRect)
 }
 
-extension View {
-  /// Default body for types that do not declare one. Swift's
-  /// default-values rule means this does not participate in the
-  /// "some View" erasure; it only exists so protocol clients that
-  /// read `.body` do not have to special-case leaf types. Real
-  /// SwiftUI does not ship this default, but providing it keeps
-  /// our reimplementation usable as a drop-in surface for demo
-  /// code while the module name is "SwiftUI".
-  public var body: some View {
-    EmptyView()
+public extension View {
+  /// A view with a body is measured by asking its body.
+  func _size(fitting proposal: CGSize) -> CGSize {
+    return body._size(fitting: proposal)
+  }
+
+  /// A view with a body is painted by painting its body.
+  func _paint(into ctx: CGContext, in rect: CGRect) {
+    body._paint(into: ctx, in: rect)
   }
 }
 
-/// Type-erased view returned by modifiers and by result-builder
-/// aggregations, mirroring the real `some View` escape hatch.
-public struct AnyView: View {
-  public let base: View
-  public init(_ view: View) { self.base = view }
-  public var body: some View { base }
+extension Never: View {
+  public var body: Never {
+    fatalError("Never has no body")
+  }
+
+  public func _size(fitting proposal: CGSize) -> CGSize {
+    fatalError("Never has no size")
+  }
+
+  public func _paint(into ctx: CGContext, in rect: CGRect) {
+    fatalError("Never cannot be painted")
+  }
 }
 
-/// An empty leaf, mirroring SwiftUI.EmptyView.
+/// Type-erased view, with the role SwiftUI gives it: a stack flattens its
+/// children into this so layout code does not need to know their types.
+public struct AnyView: View {
+  private let sizeClosure: (CGSize) -> CGSize
+  private let paintClosure: (CGContext, CGRect) -> Void
+
+  public init<V: View>(_ view: V) {
+    self.sizeClosure = { proposal in view._size(fitting: proposal) }
+    self.paintClosure = { ctx, rect in view._paint(into: ctx, in: rect) }
+  }
+
+  public var body: Never {
+    fatalError("AnyView is already erased")
+  }
+
+  public func _size(fitting proposal: CGSize) -> CGSize {
+    return sizeClosure(proposal)
+  }
+
+  public func _paint(into ctx: CGContext, in rect: CGRect) {
+    paintClosure(ctx, rect)
+  }
+}
+
+/// A view whose children can be listed, so a stack can lay them out without
+/// knowing which builder shortcut produced them.
+protocol ChildListProvider {
+  var childList: [AnyView] { get }
+}
+
+func children<V: View>(of view: V) -> [AnyView] {
+  if let provider = view as? ChildListProvider {
+    return provider.childList
+  }
+  return [AnyView(view)]
+}
+
+extension Optional: View where Wrapped: View {
+  public var body: Never {
+    fatalError("Optional has no body")
+  }
+
+  public func _size(fitting proposal: CGSize) -> CGSize {
+    guard let wrapped = self else { return CGSize.zero }
+    return wrapped._size(fitting: proposal)
+  }
+
+  public func _paint(into ctx: CGContext, in rect: CGRect) {
+    guard let wrapped = self else { return }
+    wrapped._paint(into: ctx, in: rect)
+  }
+}
+
+extension Optional: ChildListProvider where Wrapped: View {
+  var childList: [AnyView] {
+    guard let wrapped = self else { return [] }
+    return children(of: wrapped)
+  }
+}
+
+/// The empty view, and what an `if` without `else` becomes.
 public struct EmptyView: View {
   public init() {}
-  public var body: some View { EmptyView() }
-}
 
-// MARK: - Color
-
-/// SwiftUI.Color surface: standard colors only, mirroring the real
-/// static lets. We build them from NSColor so the render path can still
-/// use AppKit/CoreGraphics without an extra dependency.
-public struct Color: View {
-  private let underlying: NSColor
-  public init(_ color: NSColor) { self.underlying = color }
-  public var body: some View { EmptyView() }
-
-  public static let black = Color(NSColor.black)
-  public static let white = Color(NSColor.white)
-  public static let red = Color(NSColor.red)
-  public static let blue = Color(NSColor.blue)
-  public static let gray = Color(NSColor.gray)
-  public static let clear = Color(NSColor.clear)
-}
-
-// MARK: - Text
-
-/// A single run of text with its own font and color. Modifiers return
-/// new values so the tree is a value, mirroring the real SwiftUI.Text.
-public struct Text: View {
-  public let string: String
-  private var textFont: NSFont
-  private var textColor: NSColor
-
-  public init(_ string: String) {
-    self.string = string
-    self.textFont = NSFont.systemFont(ofSize: 14)
-    self.textColor = NSColor.black
+  public var body: Never {
+    fatalError("EmptyView has no body")
   }
 
-  public func font(_ value: SwiftUI.Font) -> Text {
-    var copy = self
-    copy.textFont = value.nsFont
-    return copy
+  public func _size(fitting proposal: CGSize) -> CGSize {
+    return CGSize.zero
   }
 
-  public func foregroundColor(_ value: Color) -> Text {
-    var copy = self
-    copy.textColor = value.underlying
-    return copy
-  }
-
-  private func attributed() -> NSAttributedString {
-    NSAttributedString(string: string, attributes: [
-      .font: textFont,
-      .foregroundColor: textColor,
-    ])
-  }
-
-  public var body: some View { self }
-
-  public func intrinsicSize(that fits: CGSize) -> CGSize {
-    let size = measureAttributed(attributed())
-    let width = fits.width > 0 ? min(size.width, fits.width) : size.width
-    let height = fits.height > 0 ? min(size.height, fits.height) : size.height
-    return CGSize(width: width, height: height)
-  }
-
-  public func render(_ ctx: CGContext, in rect: CGRect) {
-    drawAttributed(attributed(), in: rect, ctx: ctx)
-  }
-
-  private func measureAttributed(_ string: NSAttributedString) -> CGSize {
-    let size = string.size()
-    return CGSize(width: ceil(size.width), height: ceil(size.height))
-  }
-}
-
-// MARK: - Text drawing helpers (private to the module)
-
-/// Draw an attributed string centred vertically inside `rect`, using the
-/// Cocoa drawing path on top of the CGContext we own. No window server is
-/// needed: this is how the headless snapshot renders.
-func drawAttributed(_ string: NSAttributedString, in rect: CGRect, ctx: CGContext) {
-  let previous = NSGraphicsContext.current
-  let graphics = NSGraphicsContext(cgContext: ctx, flipped: false)
-  NSGraphicsContext.current = graphics
-  let size = string.size()
-  let target = CGRect(
-    x: rect.minX,
-    y: rect.midY - size.height / 2,
-    width: max(rect.width, size.width),
-    height: size.height
-  )
-  string.draw(in: target)
-  NSGraphicsContext.current = previous
+  public func _paint(into ctx: CGContext, in rect: CGRect) {}
 }
