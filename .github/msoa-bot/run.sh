@@ -518,21 +518,37 @@ data = json.load(sys.stdin)
 signals = ", ".join(s["name"] for s in data.get("signals") or [])
 print(data["verdict"])
 print("%.2f" % float(data["score"]))
-print(signals)' 2>/dev/null); then
+print(signals)
+print(data.get("reason") or "")' 2>/dev/null); then
   AI_VERDICT=$(printf '%s\n' "$AI_FIELDS" | sed -n 1p)
   AI_SCORE=$(printf '%s\n' "$AI_FIELDS" | sed -n 2p)
   AI_SIGNALS=$(printf '%s\n' "$AI_FIELDS" | sed -n 3p)
+  AI_REASON=$(printf '%s\n' "$AI_FIELDS" | sed -n 4p)
   [ -n "$AI_SIGNALS" ] || AI_SIGNALS="nessun segnale"
+  # The reviewer explains a verdict its risk floor decided ("docs only, but it
+  # pipes a download into a shell: risk, not style"): the row says so after the
+  # signals, and only when there is something to say.
+  AI_ROW="rischio $AI_SCORE ($AI_SIGNALS)"
+  if [ -n "$AI_REASON" ]; then
+    AI_ROW="$AI_ROW - $AI_REASON"
+  fi
   case "$AI_VERDICT" in
     low)
-      pass "ai" "rischio $AI_SCORE ($AI_SIGNALS)"
+      pass "ai" "$AI_ROW"
       ;;
     warn)
-      warn "ai" "rischio $AI_SCORE ($AI_SIGNALS)"
-      COMMENT_FOOTER="attenzione: il revisore segnala $AI_SIGNALS"
+      warn "ai" "$AI_ROW"
+      if [ -n "${COMMENT_FOOTER:-}" ]; then
+        COMMENT_FOOTER="$COMMENT_FOOTER; attenzione: il revisore segnala $AI_SIGNALS"
+      else
+        COMMENT_FOOTER="attenzione: il revisore segnala $AI_SIGNALS"
+      fi
+      if [ -n "$AI_REASON" ]; then
+        COMMENT_FOOTER="$COMMENT_FOOTER; $AI_REASON"
+      fi
       ;;
     high)
-      fail "ai" "rischio $AI_SCORE ($AI_SIGNALS)"
+      fail "ai" "$AI_ROW"
       ;;
     *)
       skip "ai" "revisore non disponibile"
