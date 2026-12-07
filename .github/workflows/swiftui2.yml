@@ -35,8 +35,6 @@ jobs:
           cd swiftui2
           INTEL_DIR=$(swift build -c release --disable-sandbox --triple x86_64-apple-macosx10.13 --scratch-path .build-intel --show-bin-path)
           INTEL="$INTEL_DIR/SwiftUI2Demo"
-          echo "--- deployment target load commands ---"
-          otool -l "$INTEL" | grep -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX|minos|version' -A1 | head -14
           # A newer linker writes LC_BUILD_VERSION, which prints "minos 10.13";
           # an older deployment target makes it write LC_VERSION_MIN_MACOSX,
           # whose block is "cmd LC_VERSION_MIN_MACOSX" / "cmdsize 16" /
@@ -68,18 +66,35 @@ jobs:
           # dylibs come from whatever Xcode is selected.
           RUNTIME_FILE=$(find /Applications/Xcode*.app/Contents/Developer/Toolchains -name libswiftCore.dylib -maxdepth 9 2>/dev/null | head -1)
           echo "runtime file: $RUNTIME_FILE"
-          if [ -z "$RUNTIME_FILE" ]; then
-            echo "no libswiftCore.dylib inside Xcode; what exists instead:"
-            swift -print-target-info || true
-            SWIFT_LIB=$(cd "$(dirname "$(xcrun -f swift)")/../lib" && pwd)
-            ls -la "$SWIFT_LIB" || true
-            ls -la "$SWIFT_LIB/swift/macosx" || true
-            exit 1
-          fi
+          test -n "$RUNTIME_FILE" || { echo "no libswiftCore.dylib inside Xcode"; exit 1; }
           TOOLCHAIN_DIR=$(dirname "$RUNTIME_FILE")
           export TOOLCHAIN_DIR
-          bash scripts/bundle-runtime.sh "$BIN/SwiftUI2Demo"
-          ls -l "$BIN/Frameworks"
+          bash scripts/bundle-runtime.sh "$BIN/SwiftUI2Demo" 2>&1 | grep -v 'invalidate the code signature'
+          test -d "$BIN/Frameworks" || { echo "the bundle step made no Frameworks directory"; exit 1; }
+          echo "dylibs bundled: $(ls "$BIN/Frameworks" | wc -l | tr -d ' ')"
+
+      - name: Check the bundled runtime and no /usr/lib/swift
+        run: |
+          cd swiftui2
+          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
+          EXE="$BIN/SwiftUI2Demo"
+          file "$EXE"
+          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib was not bundled"; exit 1; }
+          SYSTEM=$(otool -L "$EXE" | grep -c '/usr/lib/swift' || true)
+          echo "executable references to /usr/lib/swift: $SYSTEM"
+          if [ "$SYSTEM" != "0" ]; then
+            otool -L "$EXE" | grep '/usr/lib/swift'
+            echo "the executable still depends on the system Swift runtime"
+            exit 1
+          fi
+          LIB_SYSTEM=$(otool -L "$BIN/Frameworks/libswiftCore.dylib" | grep -c '/usr/lib/swift' || true)
+          echo "libswiftCore references to /usr/lib/swift: $LIB_SYSTEM"
+          if [ "$LIB_SYSTEM" != "0" ]; then
+            otool -L "$BIN/Frameworks/libswiftCore.dylib" | grep '/usr/lib/swift'
+            echo "the bundled libswiftCore still points at /usr/lib/swift"
+            exit 1
+          fi
+          echo "ok: runtime bundled next to the demo, no /usr/lib/swift dependency"
 
       - name: Snapshot the demo without a window server
         run: |
@@ -99,25 +114,3 @@ jobs:
           echo "png: ${W}x${H}, ${BYTES} bytes"
           [ "$W" = "400" ] && [ "$H" = "300" ] || { echo "wrong size: ${W}x${H}"; exit 1; }
           [ "$BYTES" -gt 1000 ] || { echo "png is too small to hold a drawing"; exit 1; }
-
-      - name: Check the bundled runtime and no /usr/lib/swift
-        run: |
-          cd swiftui2
-          BIN=$(swift build -c release --disable-sandbox --show-bin-path)
-          EXE="$BIN/SwiftUI2Demo"
-          echo "arm64 binary: $EXE"
-          file "$EXE"
-          echo "--- bundled dylibs ---"
-          ls -l "$BIN/Frameworks" || { echo "no Frameworks directory next to the binary"; exit 1; }
-          test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib was not bundled"; exit 1; }
-          echo "--- linked libraries ---"
-          otool -L "$EXE"
-          if otool -L "$EXE" | grep -q '/usr/lib/swift'; then
-            echo "the executable still depends on the system Swift runtime"
-            exit 1
-          fi
-          if otool -L "$BIN/Frameworks/libswiftCore.dylib" | grep -q '/usr/lib/swift'; then
-            echo "the bundled libswiftCore still points at /usr/lib/swift"
-            exit 1
-          fi
-          echo "ok: runtime bundled, no /usr/lib/swift dependency"
