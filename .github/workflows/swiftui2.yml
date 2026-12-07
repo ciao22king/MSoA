@@ -67,26 +67,38 @@ jobs:
       - name: Verify minos 10.13, bundled runtime and no /usr/lib/swift
         run: |
           cd swiftui2
-          # 10.13 is Intel-only: an arm64 macOS binary can never go below 11.0,
-          # so the deployment target is checked on the x86_64 slice.
-          swift build -c release --disable-sandbox --arch x86_64
-          INTEL="$(swift build -c release --disable-sandbox --arch x86_64 --show-bin-path)/SwiftUI2Demo"
-          echo "--- minimum OS (x86_64) ---"
-          otool -l "$INTEL" | grep -E 'minos|LC_VERSION_MIN' -A2 | head -8
-          # The deployment target lives in one of two load commands:
-          # LC_VERSION_MIN_MACOSX ("cmdsize", then "version 10.13") or
-          # LC_BUILD_VERSION ("minos 10.13"). Matching /minos/ alone used to
-          # pick up "cmdsize", so read the right field explicitly.
+          # 10.13 is Intel-only: an arm64 macOS binary can never target less
+          # than 11.0, so the deployment target is checked on an x86_64 build
+          # made in its own scratch directory. That leaves the arm64 build and
+          # the runtime bundled next to it untouched.
+          swift build -c release --disable-sandbox --arch x86_64 --scratch-path .build-intel
+          INTEL_DIR=$(swift build -c release --disable-sandbox --arch x86_64 --scratch-path .build-intel --show-bin-path)
+          INTEL="$INTEL_DIR/SwiftUI2Demo"
+          echo "intel binary: $INTEL"
+          test -f "$INTEL" || { echo "the x86_64 build produced no binary"; exit 1; }
+          file "$INTEL"
+          echo "--- load commands that carry the deployment target ---"
+          otool -l "$INTEL" | grep -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX|minos|version' -A1 | head -14
+          # LC_BUILD_VERSION prints "minos 10.13"; LC_VERSION_MIN_MACOSX prints
+          # a "cmdsize" line and then "version 10.13". Read the right field,
+          # never "cmdsize".
           MIN=$(otool -l "$INTEL" | awk '
-            /LC_VERSION_MIN_MACOSX/ { old = 1; next }
             $1 == "minos" { print $2; exit }
+            $1 == "LC_VERSION_MIN_MACOSX" { old = 1; next }
             old && $1 == "version" { print $2; exit }
           ')
-          echo "minos: $MIN"
-          [ "$MIN" = "10.13" ] || { echo "expected minos 10.13, got '$MIN'"; exit 1; }
+          echo "minos: '$MIN'"
+          case "$MIN" in
+            10.13|10.13.*) echo "ok: the Intel slice targets 10.13" ;;
+            *) echo "expected minos 10.13 on the Intel slice, got '$MIN'"; exit 1 ;;
+          esac
+
           BIN=$(swift build -c release --disable-sandbox --show-bin-path)
           EXE="$BIN/SwiftUI2Demo"
+          echo "arm64 binary: $EXE"
+          file "$EXE"
           echo "--- bundled dylibs ---"
+          ls -l "$BIN/Frameworks" || { echo "no Frameworks directory next to the binary"; exit 1; }
           test -f "$BIN/Frameworks/libswiftCore.dylib" || { echo "libswiftCore.dylib was not bundled"; exit 1; }
           echo "--- linked libraries ---"
           otool -L "$EXE"

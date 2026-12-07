@@ -2,55 +2,65 @@ import AppKit
 import SwiftUI
 import SwiftUI2Render
 
-// MARK: - Demo app written for the real SwiftUI surface
+// This file is written the way an app is written against the real SwiftUI:
+// a struct that conforms to View, a body built with the result builder, and
+// no knowledge of how the module draws anything.
 
-struct ContentView: SwiftUI.View {
-  var body: some SwiftUI.View {
-    VStack(spacing: 12) {
+struct ContentView: View {
+  var body: some View {
+    VStack(spacing: 10) {
       Text("Hello, macOS 10.13")
-        .font(.system(size: 24))
+        .font(.system(size: 24, weight: .semibold))
         .foregroundColor(.white)
 
-      HStack(spacing: 8) {
-        Text("Count:").foregroundColor(.gray)
-        Text("0").font(.system(size: 20)).foregroundColor(.white)
+      Text("A SwiftUI surface rebuilt from source.")
+        .font(.system(size: 12))
+        .foregroundColor(.gray)
+
+      HStack(spacing: 6) {
+        Text("Count:")
+          .foregroundColor(.gray)
+        Text("0")
+          .font(.system(size: 20, weight: .bold))
+          .foregroundColor(.white)
       }
 
-      Button(action: {}) {
-        Text("Tap")
-      }
+      Button("tap me") {}
 
-      ForEach(0..<3) { index in
-        Text("row \(index)")
-          .frame(width: 120, height: 40)
-          .background(Color.gray)
+      ForEach(0..<3) { row in
+        Text("row \(row)")
+          .foregroundColor(.black)
+          .frame(width: 160, height: 26)
+          .background(Color(red: 0.93, green: 0.93, blue: 0.95))
       }
     }
-    .padding(24)
+    .padding(20)
+    .background(Color(red: 0.11, green: 0.12, blue: 0.16))
   }
 }
 
-// MARK: - Entry point
+func argument(after flag: String, in arguments: [String]) -> String? {
+  guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else {
+    return nil
+  }
+  return arguments[index + 1]
+}
 
 let arguments = CommandLine.arguments
-guard let snapshotPath = arguments.indices.contains(1) ? arguments[1] : nil,
-      let sizeArgument = arguments.indices.contains(3) ? arguments[3] : nil,
-      snapshotPath.hasSuffix(".png"),
-      sizeArgument.hasPrefix("--size") else {
+guard let snapshotPath = argument(after: "--snapshot", in: arguments),
+      let sizeArgument = argument(after: "--size", in: arguments) else {
   print("usage: SwiftUI2Demo --snapshot <path.png> --size WxH")
   exit(2)
 }
 
-let dimensions = sizeArgument.dropFirst(7).split(separator: "x").compactMap { Int($0) }
+let dimensions = sizeArgument.split(separator: "x").compactMap { Int($0) }
 guard dimensions.count == 2, dimensions[0] > 0, dimensions[1] > 0 else {
   print("error: --size must look like 400x300")
   exit(2)
 }
 
-let root = ContentView()
-
 do {
-  let result = try renderPNG(of: root, width: dimensions[0], height: dimensions[1], to: snapshotPath)
+  let result = try renderPNG(of: ContentView(), width: dimensions[0], height: dimensions[1], to: snapshotPath)
   print("snapshot: \(result.width)x\(result.height), painted pixels: \(result.paintedPixels)")
   if result.paintedPixels == 0 {
     print("error: the snapshot is blank")
