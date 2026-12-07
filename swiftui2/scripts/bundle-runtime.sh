@@ -14,6 +14,9 @@
 # /usr/lib/swift: that path does not exist on the systems MSoA supports.
 # Libraries the toolchain does not ship (they are only ever weak links, such
 # as libswiftXPC) are left alone and reported.
+#
+# Exit codes: 0 bundled (or nothing to bundle), 2 bad usage / no executable,
+# 3 this toolchain carries no back-deployment Swift runtime for macOS.
 set -e
 
 target="${1:?Usage: $0 <executable-or-.app-path>}"
@@ -40,35 +43,73 @@ else
   dest="$(cd "$(dirname "$executable")" && pwd)/Frameworks"
   bundle_rpath="@executable_path/Frameworks"
 fi
-mkdir -p "$dest"
 
-# --- Find the toolchain dylibs ------------------------------------------------
+# --- Where the runtime may live -----------------------------------------------
 # Only ever the macOS ones: the same Xcode carries dylibs for other platforms
 # (appletvsimulator, iphonesimulator) and bundling those breaks the binary.
-if [ -z "${TOOLCHAIN_DIR:-}" ] || [ ! -f "${TOOLCHAIN_DIR:-}/libswiftCore.dylib" ]; then
+# Since Xcode 15 the toolchain no longer ships the pre-10.14.4 stdlib itself -
+# the macOS runtime lives in the OS and usr/lib/swift/macosx holds linking
+# stubs - so the real dylibs can only come from an older or downloaded
+# toolchain, or from a machine that still has /usr/lib/swift on disk.
+runtime_candidates() {
+  [ -n "${TOOLCHAIN_DIR:-}" ] && printf '%s\n' "$TOOLCHAIN_DIR"
   developer_dir="$(xcode-select -p 2>/dev/null || true)"
-  for candidate in \
-    "$developer_dir/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx" \
-    "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx"; do
-    if [ -n "$candidate" ] && [ -f "$candidate/libswiftCore.dylib" ]; then
+  swiftc_bin="$(xcrun -f swiftc 2>/dev/null || command -v swiftc 2>/dev/null || true)"
+  if [ -n "$swiftc_bin" ]; then
+    swift_usr="$(cd "$(dirname "$swiftc_bin")/.." 2>/dev/null && pwd || true)"
+    for sub in lib/swift/macosx lib/swift-5.0/macosx lib/swift-5.5/macosx; do
+      printf '%s\n' "$swift_usr/$sub"
+    done
+  fi
+  if [ -n "$developer_dir" ]; then
+    for sub in \
+      Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx \
+      Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/macosx \
+      Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.5/macosx; do
+      printf '%s\n' "$developer_dir/$sub"
+    done
+  fi
+  for app in /Applications/Xcode*.app; do
+    [ -d "$app" ] || continue
+    printf '%s\n' "$app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx"
+  done
+  for toolchain in /Library/Developer/Toolchains/*.xctoolchain; do
+    [ -d "$toolchain" ] || continue
+    printf '%s\n' "$toolchain/usr/lib/swift/macosx"
+  done
+  printf '%s\n' "/usr/lib/swift"
+}
+
+if [ -z "${TOOLCHAIN_DIR:-}" ] || [ ! -f "${TOOLCHAIN_DIR:-}/libswiftCore.dylib" ]; then
+  TOOLCHAIN_DIR=""
+  while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    if [ -f "$candidate/libswiftCore.dylib" ]; then
       TOOLCHAIN_DIR="$candidate"
       break
     fi
-  done
+  done < <(runtime_candidates)
 fi
-if [ -z "${TOOLCHAIN_DIR:-}" ] || [ ! -f "$TOOLCHAIN_DIR/libswiftCore.dylib" ]; then
-  found="$(find /Applications/Xcode*.app/Contents/Developer/Toolchains -path '*/usr/lib/swift/macosx' -type d 2>/dev/null | head -1)"
-  if [ -n "$found" ] && [ -f "$found/libswiftCore.dylib" ]; then
-    TOOLCHAIN_DIR="$found"
+
+# A last sweep for any toolchain that keeps the runtime somewhere unexpected.
+if [ -z "${TOOLCHAIN_DIR:-}" ]; then
+  found="$(find /Applications /Library/Developer/Toolchains -name libswiftCore.dylib -path '*swift/macosx/*' 2>/dev/null | head -1)"
+  if [ -n "$found" ]; then
+    TOOLCHAIN_DIR="$(dirname "$found")"
   fi
 fi
 
 if [ -z "${TOOLCHAIN_DIR:-}" ] || [ ! -f "$TOOLCHAIN_DIR/libswiftCore.dylib" ]; then
-  echo "Could not find the macOS Swift toolchain dylibs (no libswiftCore.dylib)." >&2
-  echo "Set TOOLCHAIN_DIR to the directory that contains libswiftCore.dylib." >&2
-  exit 2
+  echo "No back-deployment Swift runtime for macOS on this machine: no" >&2
+  echo "libswiftCore.dylib in any toolchain directory." >&2
+  echo "Xcode 15 and later ship only linking stubs for macOS: the runtime is" >&2
+  echo "part of the OS from 10.14.4 on and is not shipped for older releases." >&2
+  echo "Checked:" >&2
+  runtime_candidates | sed 's/^/  /' >&2
+  exit 3
 fi
 echo "toolchain dylibs: $TOOLCHAIN_DIR"
+mkdir -p "$dest"
 
 # --- Copy every Swift dylib the executable asks for ---------------------------
 copied=()
