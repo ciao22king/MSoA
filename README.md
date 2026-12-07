@@ -423,11 +423,13 @@ the rest are open. PRs welcome — see the [Development](#development) section.
   file.
 - [ ] **Telemetry opt-in.** Anonymous, opt-in usage counts to prioritise which
   gates and frameworks to target next.
-- [x] **Homebrew / winget formulae.** Prepared in
-  [`packaging/`](packaging): a Homebrew formula and the three winget manifests,
-  with the release-time steps (tag, sha256, zip asset) written down. They become
-  installable when the first tagged release exists; nothing is published to a
-  tap or to `microsoft/winget-pkgs` yet.
+- [x] **Package managers.** MSoA installs from the Homebrew tap
+  (`brew install ciao22king/msoa/msoa`, v0.1.1), from the Scoop bucket
+  (`scoop bucket add msoa https://github.com/ciao22king/scoop-msoa`, then
+  `scoop install msoa`) and through a winget PR to `microsoft/winget-pkgs`
+  (#499218) waiting for a moderator. A Chocolatey package sits in
+  [`packaging/chocolatey`](packaging/chocolatey). What each channel needs at a
+  release is written down in [`packaging/SETUP.md`](packaging/SETUP.md).
 
 ### Done
 
