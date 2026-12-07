@@ -21,7 +21,8 @@ setup.bat only finds a PowerShell.
 | Homebrew tap | `brew install ciao22king/msoa/msoa` | live, v0.1.1 |
 | winget | `winget install Ciao22King.MSoA` | PR microsoft/winget-pkgs#499218, waiting for a moderator |
 | Scoop | `scoop bucket add msoa https://github.com/ciao22king/scoop-msoa` then `scoop install msoa` | live, v0.1.1 |
-| Chocolatey | `choco install msoa` | package in packaging/chocolatey, not pushed yet |
+| Chocolatey | `choco install msoa` | package in packaging/chocolatey, needs an API key to push |
+| MacPorts | `sudo port install msoa` | Portfile in packaging/macports, not submitted yet |
 
 Every channel points at the same release: the source archive of the tag for
 macOS, and the `msoa-<version>.zip` asset for Windows.
@@ -41,6 +42,8 @@ macOS, and the `msoa-<version>.zip` asset for Windows.
 - **Chocolatey** — `version` in msoa.nuspec, and `url`, `checksum` and the
   `MSoA-<version>` path in tools/chocolateyinstall.ps1, then `choco pack` and
   `choco push`.
+- **MacPorts** — `github.setup`, `rmd160`, `sha256` and `size` in
+  packaging/macports/Portfile, then a PR to macports-ports.
 
 The zip itself is built by the windows-package workflow: it compiles
 `win/launcher/msoa.c` on a Windows runner and attaches `msoa-<version>.zip` to

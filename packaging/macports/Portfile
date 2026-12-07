@@ -1,0 +1,44 @@
+# -*- coding: utf-8; mode: tcl; tab-width: 4; indent-tabs-mode: nil; c-basic-offset: 4 -*- vim:fenc=utf-8:ft=tcl:et:sw=4:ts=4:sts=4
+
+PortSystem          1.0
+PortGroup           github 1.0
+
+github.setup        ciao22king MSoA 0.1.1 v
+name                msoa
+revision            0
+
+categories          sysutils
+platforms           darwin
+supported_archs     noarch
+
+license             Apache-2
+maintainers         {ciao22king @ciao22king} openmaintainer
+
+description         Run apps and installers built for a newer macOS on the macOS you have
+
+long_description    MSoA lowers the version gate of an app or installer built \
+                    for a newer macOS, rebinds the libraries it loads, re-signs \
+                    the bundle ad-hoc and can undo all of it again. It needs \
+                    neither root nor SIP changes, and it installs nothing until \
+                    it is asked to. This port puts the tree in \
+                    ${prefix}/share/msoa and links ${prefix}/bin/msoa.
+
+homepage            https://github.com/ciao22king/MSoA
+
+checksums           rmd160  d11e4d24c17711304390ddb3ee73f2091a46f519 \
+                    sha256  ccdd331ea17036d26612ae36f8a3becdf8b7d2bdce055e11c6492f0f53c5f09b \
+                    size    435754
+
+use_configure       no
+build {}
+
+destroot {
+    set dest ${destroot}${prefix}/share/${name}
+    xinstall -d ${dest}
+    copy ${worksrcpath}/bin ${dest}
+    copy ${worksrcpath}/lib ${dest}
+    copy ${worksrcpath}/data ${dest}
+    copy ${worksrcpath}/setup.sh ${dest}
+    xinstall -d ${destroot}${prefix}/bin
+    ln -s ${prefix}/share/${name}/bin/msoa ${destroot}${prefix}/bin/msoa
+}
