@@ -1,3 +1,5 @@
+import CoreGraphics
+
 /// The result builder that turns a list of views into a tree, with the
 /// same entry points SwiftUI uses.
 @resultBuilder

@@ -2,11 +2,15 @@ import CoreGraphics
 
 /// A view that builds one child per element of a collection, with the
 /// initialisers SwiftUI offers.
+///
+/// Real SwiftUI's collection initialiser asks for `Identifiable`, which macOS
+/// only has from 10.15; here an element is its own identity, so it only has to
+/// be Hashable. Ranges keep working exactly as they do in SwiftUI.
 public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: View {
   let data: Data
   let content: (Data.Element) -> Content
 
-  public init(_ data: Data, @ViewBuilder content: @escaping (Data.Element) -> Content) where Data.Element: Identifiable, Data.Element.ID == ID {
+  public init(_ data: Data, @ViewBuilder content: @escaping (Data.Element) -> Content) where Data.Element: Hashable, Data.Element == ID {
     self.data = data
     self.content = content
   }
