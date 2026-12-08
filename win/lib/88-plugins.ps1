@@ -185,9 +185,16 @@ function Invoke-MsoaPluginCommand {
   $info.CreateNoWindow = $true
   $info.WorkingDirectory = $parent
   if ($script:MsoaIsWindows) {
-    # cmd.exe /c "<command>", with the redirections outside the quotes it strips.
+    # The line goes into a .cmd of its own, with the redirections after it,
+    # exactly as the branch below writes a .sh. cmd.exe /c on the line itself
+    # cannot carry a plugin that already has quotes in it — `echo
+    # ok>"%MSOA_PLUGIN_APP%\plugin.txt"` — because cmd strips the outer pair it
+    # is given, which leaves that redirection unterminated and the plugin dies
+    # with "The filename, directory name, or volume label syntax is incorrect."
+    $scriptPath = Join-Path $scratch 'plugin.cmd'
+    Write-MsoaTextFile -Path $scriptPath -Text ($Entry.Command + ' > "' + $outFile + '" 2> "' + $errFile + '"' + "`r`n")
     $info.FileName = 'cmd.exe'
-    $info.Arguments = '/c ""' + $Entry.Command + '" > "' + $outFile + '" 2> "' + $errFile + '""'
+    $info.Arguments = '/c ""' + $scriptPath + '""'
   }
   else {
     # A host without cmd.exe: the same line, given to sh.
