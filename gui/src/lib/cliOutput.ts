@@ -24,3 +24,19 @@ export function fieldValue(lines: LogLine[], label: string): string | null {
   }
   return null;
 }
+
+/** Every line the run printed, both streams, in order. */
+export function allText(lines: LogLine[]): string {
+  return lines.map((line) => line.text).join('\n');
+}
+
+/** `fieldValue` over a block of text rather than a line list. */
+export function fieldIn(text: string, label: string): string | null {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^\\s+${escaped}\\s+\\S`, 'm');
+  const match = pattern.exec(text);
+  if (!match) return null;
+  const start = match.index + match[0].length - 1;
+  const end = text.indexOf('\n', start);
+  return text.slice(start, end < 0 ? undefined : end).trim();
+}

@@ -71,6 +71,12 @@ the CLI's registry (`apps.tsv` in the data folder) and launches one through the
 same pipes — `msoa run` re-translates, so there is no CLI command to launch a copy.
 Pickers are Tauri's dialog plugin; Reveal is the opener plugin.
 
+The other five read what the CLI exposes, and nothing else: Libraries parses
+`msoa libraries` / `msoa frameworks`, Plugins edits the `plugins.tsv` the CLI
+runs and checks it with `msoa plugins check`, AI runs `msoa ai --dry-run` and
+`--pull`, Updates uses `update` / `update-all` / `sysupdate`, and History lists
+the report files under `reports` in the CLI's data folder.
+
 Settings are one JSON file, `settings.json`, in the app config folder
 (`%APPDATA%\com.ciao22king.msoa` on Windows,
 `~/Library/Application Support/com.ciao22king.msoa` on macOS).

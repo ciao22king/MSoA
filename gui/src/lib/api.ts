@@ -83,3 +83,36 @@ export function onRunOutput(handler: (event: OutputEvent) => void): Promise<Unli
 export function onRunDone(handler: (event: DoneEvent) => void): Promise<UnlistenFn> {
   return listen<DoneEvent>('msoa://done', (event) => handler(event.payload));
 }
+
+/** The plugin file the CLI runs: `~/.msoa/plugins.tsv`, or its override. */
+export type PluginFile = {
+  path: string;
+  text: string;
+};
+
+/** One report the CLI wrote under its own `reports` folder. */
+export type Report = {
+  path: string;
+  name: string;
+  when: string;
+  input: string;
+  host: string;
+  version: string;
+  result: string;
+};
+
+export function pluginsLoad(): Promise<PluginFile> {
+  return invoke<PluginFile>('plugins_load');
+}
+
+export function pluginsSave(text: string): Promise<PluginFile> {
+  return invoke<PluginFile>('plugins_save', { text });
+}
+
+export function reports(): Promise<Report[]> {
+  return invoke<Report[]>('msoa_reports');
+}
+
+export function reportText(path: string): Promise<string> {
+  return invoke<string>('msoa_report_text', { path });
+}

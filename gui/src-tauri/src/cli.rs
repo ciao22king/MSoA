@@ -558,3 +558,161 @@ fn app_executable(program: &Path) -> Result<PathBuf, String> {
     }
     Err(format!("no single executable in {}", bin.display()))
 }
+
+/// The plugin file the CLI reads: `name<TAB>stage<TAB>command`. Overridable
+/// with the same variables the shell and the PowerShell port honour.
+fn plugins_path() -> PathBuf {
+    for name in ["MSOAg_PLUGIN_FILE", "MSOA_PLUGIN_FILE"] {
+        if let Some(value) = env::var_os(name) {
+            let path = PathBuf::from(value);
+            if !path.as_os_str().is_empty() {
+                return path;
+            }
+        }
+    }
+    if cfg!(target_os = "macos") || !cfg!(windows) {
+        if let Some(home) = env::var_os("HOME") {
+            return PathBuf::from(home).join(".msoa").join("plugins.tsv");
+        }
+    }
+    if let Some(appdata) = env::var_os("APPDATA") {
+        return PathBuf::from(appdata).join("MSoA").join("plugins.tsv");
+    }
+    if let Some(home) = env::var_os("HOME") {
+        return PathBuf::from(home).join(".msoa").join("plugins.tsv");
+    }
+    PathBuf::from("plugins.tsv")
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginFile {
+    pub path: String,
+    pub text: String,
+}
+
+/// The plugin file as it is on disk: the window edits the same lines the CLI
+/// runs, comments and order included.
+#[tauri::command]
+pub fn plugins_load() -> PluginFile {
+    let path = plugins_path();
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    PluginFile {
+        path: path.display().to_string(),
+        text,
+    }
+}
+
+/// Writes the whole file back — comments, blank lines and order included — in
+/// one move, so the CLI never reads a half-written plugin list.
+#[tauri::command]
+pub fn plugins_save(text: String) -> Result<PluginFile, String> {
+    let path = plugins_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+    }
+    let staged = path.with_extension("tsv.new");
+    fs::write(&staged, &text)
+        .map_err(|error| format!("could not write {}: {error}", staged.display()))?;
+    fs::rename(&staged, &path)
+        .map_err(|error| format!("could not replace {}: {error}", path.display()))?;
+    Ok(PluginFile {
+        path: path.display().to_string(),
+        text,
+    })
+}
+
+/// One line of `msoa history`: a report file the CLI wrote.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub path: String,
+    /// The file name without `.log`: YYYYMMDD-HHMMSS.
+    pub name: String,
+    pub when: String,
+    pub input: String,
+    pub host: String,
+    pub version: String,
+    pub result: String,
+}
+
+fn report_field(text: &str, key: &str) -> String {
+    for line in text.lines() {
+        if let Some((left, right)) = line.split_once(':') {
+            if left.trim() == key {
+                return right.trim().to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+/// Every report under the CLI's own `reports` folder, newest first.
+#[tauri::command]
+pub fn msoa_reports() -> Vec<Report> {
+    let mut reports: Vec<Report> = Vec::new();
+    for dir in state_dirs() {
+        let entries = match fs::read_dir(dir.join("reports")) {
+            Ok(entries) => entries,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("log") {
+                continue;
+            }
+            let shown = path.display().to_string();
+            if reports.iter().any(|report| report.path == shown) {
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap_or_default();
+            let name = path
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_string();
+            let version = text
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_start_matches("MSoA ")
+                .to_string();
+            reports.push(Report {
+                path: shown,
+                name,
+                when: report_field(&text, "date"),
+                input: report_field(&text, "input"),
+                host: report_field(&text, "host"),
+                version,
+                result: report_field(&text, "result"),
+            });
+        }
+    }
+    reports.sort_by(|left, right| right.name.cmp(&left.name));
+    reports
+}
+
+/// The text of one report. Only the files the listing just returned, so the
+/// window cannot read anything else on the machine.
+#[tauri::command]
+pub fn msoa_report_text(path: String) -> Result<String, String> {
+    let wanted = Path::new(&path);
+    let parent = match wanted.parent() {
+        Some(value) => value.to_path_buf(),
+        None => return Err("not a report file".to_string()),
+    };
+    let mut allowed = false;
+    for dir in state_dirs() {
+        if parent == dir.join("reports") {
+            allowed = true;
+            break;
+        }
+    }
+    if !allowed {
+        return Err("not a report file".to_string());
+    }
+    fs::read_to_string(wanted)
+        .map_err(|error| format!("could not read {}: {error}", wanted.display()))
+}
