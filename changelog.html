@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — MSoA</title>
+<meta name="description" content="What changed in MSoA 0.1.2, 0.1.1 and 0.1.0.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="Changelog — MSoA">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/changelog.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+<link rel="stylesheet" href="assets/site-4.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="faq.html">FAQ</a>
+      <a href="#main">Changelog</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="wrap page-head">
+    <p class="eyebrow">Changelog</p>
+    <h2>Three releases, in the open.</h2>
+    <p class="section-lede">Written for humans, following Keep a Changelog. The Windows zip, the macOS source archive and the two desktop installers of a release share one tag.</p>
+  </section>
+
+  <section class="wrap">
+    <article class="release">
+      <div class="release-head">
+        <h2>0.1.2</h2>
+        <span class="release-date">2026-12-08</span>
+      </div>
+      <p class="release-kicker">The release that puts a window on the command line.</p>
+      <h3>Added</h3>
+      <ul class="list list-tight">
+        <li><strong>A desktop app</strong> — one native window on macOS and Windows, built with Tauri 2 and React, in warm light and warm dark, following the system theme or set by hand.</li>
+        <li><strong>Ten screens over commands that already existed</strong>: Home, Scan, Translate, Run, Libraries, Plugins, AI, Updates, History and Settings. No invented data anywhere.</li>
+        <li><strong>A live log</strong> on every screen that runs a command — stdout and stderr as they arrive, a Stop button, the exit code and the duration. A failure is also one plain line on screen, not only in the log.</li>
+        <li><strong>Keyboard throughout</strong>: <kbd>Cmd/Ctrl</kbd> + <kbd>,</kbd> for Settings, <kbd>Cmd/Ctrl</kbd> + <kbd>Enter</kbd> for the primary action, <kbd>Esc</kbd> to stop a run.</li>
+        <li><strong>Accessibility and measured contrast</strong>: one <code>&lt;h1&gt;</code> per screen, a focus ring everywhere, live regions, and a script that checks all 46 text/background pairs of both themes against WCAG.</li>
+        <li><strong>Release installers</strong> named for the machine they run on, attached to the tag by CI, which refuses a tag that disagrees with the bundle version.</li>
+      </ul>
+      <h3>Changed</h3>
+      <p class="release-kicker">The version the window shows is read from <code>gui/package.json</code> at build time — one place to bump, not two.</p>
+      <h3>Known limits</h3>
+      <p class="release-kicker">The installers are not signed: Gatekeeper needs <em>Open</em> → <em>Open</em> on the first launch, SmartScreen needs <em>Run anyway</em>.</p>
+    </article>
+
+    <article class="release">
+      <div class="release-head">
+        <h2>0.1.1</h2>
+        <span class="release-date">2026-12-07</span>
+      </div>
+      <p class="release-kicker">The release that made it installable.</p>
+      <h3>Added</h3>
+      <ul class="list list-tight">
+        <li><strong>Packaging for the channels people actually use</strong>: a Homebrew tap, a Scoop bucket, winget manifests, a Chocolatey package and a MacPorts <code>Portfile</code> kept in <code>packaging/</code>.</li>
+        <li><strong><code>msoa update</code>, <code>update-all</code> and <code>sysupdate</code></strong> — read an app’s own feed, and refresh the compatibility table the CLI keeps in its data folder.</li>
+      </ul>
+      <h3>Changed</h3>
+      <p class="release-kicker">The release carries two assets: the source archive of the tag for macOS and the portable <code>msoa-0.1.1.zip</code> for Windows.</p>
+    </article>
+
+    <article class="release">
+      <div class="release-head">
+        <h2>0.1.0</h2>
+        <span class="release-date">2026-12-07</span>
+      </div>
+      <p class="release-kicker">The first release: scan, translate, install, revert.</p>
+      <p class="release-kicker">The macOS tool as described on the front page — both version gates lowered, nested bundles and helpers included, stubs where a library is genuinely missing, ad-hoc signing, one app changed and the system left alone.</p>
+    </article>
+  </section>
+
+  <section class="wrap model">
+    <div class="model-inner">
+      <div>
+        <p class="eyebrow">The whole history</p>
+        <h2>Every line, in the repository.</h2>
+        <p>The changelog in the repository is the source of truth, release notes included.</p>
+      </div>
+      <div class="model-links">
+        <a class="btn btn-quiet" href="https://github.com/ciao22king/MSoA/blob/main/CHANGELOG.md">CHANGELOG.md</a>
+        <a class="btn btn-quiet" href="https://github.com/ciao22king/MSoA/releases">All releases</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Version support</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
