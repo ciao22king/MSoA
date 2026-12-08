@@ -3,10 +3,16 @@
 (function () {
   "use strict";
 
-  // Copy buttons
-  document.querySelectorAll("[data-copy]").forEach(function (button) {
+  // Copy buttons: the text comes from data-copy, or from the command beside it.
+  document.querySelectorAll("button.copy").forEach(function (button) {
     button.addEventListener("click", function () {
-      var text = button.getAttribute("data-copy") || "";
+      var text = button.getAttribute("data-copy");
+      if (!text) {
+        var field = button.parentElement && button.parentElement.querySelector("code");
+        text = field ? field.textContent.trim() : "";
+      }
+      if (!text) return;
+
       var done = function () {
         var previous = button.textContent;
         button.textContent = "Copied";
