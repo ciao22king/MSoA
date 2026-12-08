@@ -730,6 +730,7 @@ function Invoke-MsoaUpdateOne {
     }
     $translateArguments = @('translate', $translateSource, '--output', $staging, '--force')
     foreach ($extra in $originArguments) { $translateArguments += $extra }
+    $reportsBefore = @(Get-MsoaUpdateReports | ForEach-Object { $_.Path })
     $translated = Invoke-MsoaUpdateTranslate -Arguments $translateArguments -Silent:(-not $say)
     if ($translated.Code -ne 0) {
       Write-MsoaUpdateLine $say 'warn' '' ('the new package did not translate (exit {0}): {1} is still in place' -f $translated.Code, $Target.AppPath)
@@ -760,11 +761,16 @@ function Invoke-MsoaUpdateOne {
     }
     # The scratch translation is not the one in use any more, so neither its
     # folder nor the report it wrote stays: a second entry for the same app would
-    # make a later `msoa update <name>` ambiguous.
+    # make a later `msoa update <name>` ambiguous (and `msoa update-all` would
+    # walk a copy that is gone). The report is found by the file it names and by
+    # having appeared during this call, not by a prefix of $staging: on Windows
+    # the same folder comes back spelled two ways (C:\Users\RUNNER~1\... here,
+    # C:\Users\runneradmin\... from the child), and the prefix test misses it.
+    $leaf = [System.IO.Path]::GetFileName($translateSource)
     foreach ($record in @(Get-MsoaUpdateReports)) {
-      if (-not $record.Input -or $record.Input -ne $translateSource) { continue }
-      if (-not $record.Output) { continue }
-      if ($record.Output.IndexOf($staging, [System.StringComparison]::OrdinalIgnoreCase) -ne 0) { continue }
+      if ($reportsBefore -contains $record.Path) { continue }
+      if (-not $record.Input) { continue }
+      if ([System.IO.Path]::GetFileName($record.Input) -ne $leaf) { continue }
       Remove-Item -LiteralPath $record.Path -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
