@@ -1,0 +1,89 @@
+/* MSoA site — reference tables, FAQ, changelog. */
+
+.page-head { padding-block: clamp(48px, 6vw, 76px) 32px; }
+.page-head .section-lede { max-width: 42em; }
+
+.ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  margin-top: 8px;
+}
+.ref-table th, .ref-table td {
+  text-align: left;
+  padding: 13px 20px 13px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+.ref-table thead th {
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 500;
+  border-bottom-color: var(--rule-2);
+}
+.ref-table td:first-child { width: 34%; white-space: nowrap; }
+.ref-table td:first-child code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.ref-table td:last-child { color: var(--ink-2); }
+.ref-table td code { font-size: 12.5px; }
+
+.group { padding-block: clamp(36px, 4vw, 56px); }
+.group h2 { font-size: clamp(20px, 2vw, 24px); margin-bottom: 4px; }
+.group p.group-note { color: var(--ink-2); font-size: 14.5px; margin: 6px 0 0; max-width: 44em; }
+
+/* ---------- faq ---------- */
+
+.faq { margin: 8px 0 0; padding: 0; }
+.faq dt {
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--ink);
+  padding-top: 24px;
+  margin-top: 24px;
+  border-top: 1px solid var(--rule);
+}
+.faq dt:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.faq dd {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  max-width: 44em;
+}
+.faq dd code { font-size: 12.5px; }
+
+/* ---------- changelog ---------- */
+
+.release { padding-block: 32px; border-top: 1px solid var(--rule); }
+.release:first-of-type { border-top: 0; }
+.release-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.release-head h2 { font-size: 26px; }
+.release-date {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.release-kicker { color: var(--ink-2); font-size: 15px; margin: 8px 0 16px; }
+.release h3 {
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 500;
+  margin: 18px 0 8px;
+}
+
+/* ---------- 404 ---------- */
+
+.missing { padding-block: clamp(72px, 12vw, 140px); }
+.missing h1 { margin-bottom: 20px; }
+.missing .lede { margin-top: 0; }
