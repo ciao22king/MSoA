@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run a new app on an old Mac — “requires macOS 14.0 or later” explained — MSoA</title>
+<meta name="description" content="Your app says it needs macOS 13, 14 or 15 and your Mac cannot install it. What that error really means, which apps MSoA can make launch anyway, and which ones it refuses. No root, no virtual machine, reversible.">
+<meta name="keywords" content="run new apps on old mac, app requires macOS 14.0 or later, this copy of the application requires macOS, app not compatible with this Mac, run Sonoma apps on Catalina, run Ventura apps on Mojave, macOS version gate, legacy Mac app support, Windows app requires Windows 11">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="Run a new app on an old Mac — MSoA">
+<meta property="og:description" content="The version-gate error, explained: what the app really demands, what can be lowered, and what no tool can fix.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://msoa.podu.dev/run-new-apps.html">
+<link rel="canonical" href="https://msoa.podu.dev/run-new-apps.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+<link rel="stylesheet" href="assets/site-4.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "MSoA",
+      "alternateName": "More Support of Apps",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "macOS 10.13+, Windows XP+",
+      "softwareVersion": "0.1.2",
+      "url": "https://msoa.podu.dev/",
+      "downloadUrl": "https://github.com/ciao22king/MSoA/releases/latest",
+      "codeRepository": "https://github.com/ciao22king/MSoA",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "description": "MSoA lowers the macOS and Windows version gates of a single app copy so it launches on the machine you already have, without root, SIP changes or a virtual machine."
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I run an app that requires a newer macOS on an old Mac?",
+          "acceptedAnswer": { "@type": "Answer", "text": "The message you get is a version gate stored in the app itself: LSMinimumSystemVersion in its Info.plist and a minimum OS version in its Mach-O binaries. MSoA lowers both in a copy of the app, re-signs that copy ad-hoc and installs it, so the app launches on your current macOS. The operating system, its updates and every other app are left untouched." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can every app be made to run on an older macOS?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. An app that only gates on a version number usually can. An app that calls a framework your macOS never shipped can work partially, if a stub can stand in for the missing piece. An app that needs a kernel extension, a newer instruction set, or an API that does not exist at all cannot be fixed, and msoa scan says so plainly instead of letting it crash later." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does this change my macOS or require root?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Nothing is written to /System, SIP stays on, there are no kernel extensions and no administrator rights. Only a copy of the app is modified, and msoa revert restores its gates per app." }
+        },
+        {
+          "@type": "Question",
+          "name": "What does the error 'This copy of the application requires macOS 13.0 or later' mean?",
+          "acceptedAnswer": { "@type": "Answer", "text": "It means the app declares a minimum macOS version higher than the one you run. It is a declaration, not a measurement: the app has not tried anything yet. MSoA reads that declaration, lowers it, and tells you what is actually missing so you know whether the app will really work." }
+        },
+        {
+          "@type": "Question",
+          "name": "Will an arm64-only app run on an Intel Mac?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Version gates can be lowered; the instruction set cannot. A universal app is thinned to the right slice automatically. An x86_64-only app on Apple Silicon needs Rosetta 2." }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work for Windows apps that require Windows 10 or 11 on an older PC?",
+          "acceptedAnswer": { "@type": "Answer", "text": "The Windows side does the equivalent job: manifest, subsystem version and the declared OS version in the executable are lowered, dependencies are resolved, and the result is installed for the current user. Windows XP and later are supported hosts." }
+        },
+        {
+          "@type": "Question",
+          "name": "Why does macOS say the app is damaged or from an unidentified developer?",
+          "acceptedAnswer": { "@type": "Answer", "text": "That is Gatekeeper objecting to the ad-hoc signature of the produced copy, not the version gate. Right-click the app, choose Open, then Open again once. Do not disable Gatekeeper for this." }
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "MSoA", "item": "https://msoa.podu.dev/" },
+        { "@type": "ListItem", "position": 2, "name": "Run a new app on an old Mac", "item": "https://msoa.podu.dev/run-new-apps.html" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="#main">New app, old Mac</a>
+      <a href="faq.html">FAQ</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="wrap page-head">
+    <p class="eyebrow">New app · old Mac</p>
+    <h1>The app wants macOS&nbsp;14.<br>Your Mac is a 2013.</h1>
+    <p class="section-lede">“The application requires macOS&nbsp;13.0 or later.” You have heard it, the app is one you need, and the Mac works fine. MSoA exists for exactly this sentence: it takes an app built for a newer macOS or a newer Windows and makes a copy that launches on the machine you already own — no root, no virtual machine, nothing else touched, and <code>msoa revert</code> to undo it.</p>
+    <div class="actions">
+      <a class="btn btn-primary btn-lg" href="https://github.com/ciao22king/MSoA/releases/latest">Download MSoA 0.1.2</a>
+      <a class="btn btn-quiet btn-lg" href="install.html">How to install it</a>
+    </div>
+  </section>
+
+  <section class="gate" aria-label="Before and after">
+    <div class="wrap gate-inner">
+      <div class="gate-step">
+        <span class="gate-label">The alert you get</span>
+        <span class="gate-value">Requires macOS 14.0 or later</span>
+      </div>
+      <span class="gate-arrow" aria-hidden="true">→</span>
+      <div class="gate-step">
+        <span class="gate-label">Your Mac runs</span>
+        <span class="gate-value">macOS 10.15.7</span>
+      </div>
+      <span class="gate-arrow" aria-hidden="true">→</span>
+      <div class="gate-step gate-step-end">
+        <span class="gate-label">MSoA produces</span>
+        <span class="gate-value">A copy that opens here</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap split" id="messages">
+    <div class="col">
+      <p class="eyebrow">Name your error</p>
+      <h2>Six messages that look alike, four different problems.</h2>
+      <ul class="list">
+        <li><strong>“This copy of the application requires macOS 13.0 or later.”</strong> A version gate inside the app. Almost always the fixable kind.</li>
+        <li><strong>“You have macOS 10.15.7. The application requires macOS 12.0 or later.”</strong> Same gate, older wording, usually from a <code>.pkg</code> installer.</li>
+        <li><strong>“The application cannot be opened because it is not supported on this type of Mac.”</strong> Architecture, not version: arm64 code on Intel, or vice versa. MSoA cannot change an instruction set and will not pretend to.</li>
+        <li><strong>“The application is damaged and can’t be opened.”</strong> Signature or quarantine, not a version gate. On a copy MSoA produced, right-click → Open → Open is the whole answer.</li>
+        <li><strong>“This app can’t run on your PC” (Windows).</strong> Declared OS version, subsystem version or a hard minimum build. The Windows side of MSoA lowers those.</li>
+        <li><strong>It opens, then dies on launch.</strong> A framework or symbol your OS never had. Run <code>msoa scan</code> and <code>msoa inspect</code>: they name it.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <p class="eyebrow">What that sentence means</p>
+      <h2>A declaration, not a measurement.</h2>
+      <p>Before an app opens, macOS reads two numbers it carries: <code>LSMinimumSystemVersion</code> in <code>Info.plist</code>, and the deployment target baked into each Mach-O binary. The app has not run a single instruction when it tells you it needs macOS&nbsp;14 — it is quoting the SDK it was built with.</p>
+      <p>MSoA lowers both numbers in every nested bundle, helper, XPC service and framework, rebinds the libraries you supply or fetches, signs the copy ad-hoc and re-packs it. Then it tells you the truth about what is left:</p>
+      <ul class="list">
+        <li><strong>translatable</strong> — the gate was the only thing standing in the way.</li>
+        <li><strong>translatable-with-shim</strong> — one or two missing pieces; a stub returns NULL so the app opens and that feature degrades.</li>
+        <li><strong>not translatable</strong> — an API your macOS never shipped, a kernel extension, a licence check. It says no, by name.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap steps" id="test">
+    <div class="section-head">
+      <p class="eyebrow">The one-line test</p>
+      <h2>Find out before you install anything.</h2>
+      <p class="section-lede">Read-only. Point it at a <code>.app</code>, <code>.dmg</code>, <code>.zip</code>, <code>.pkg</code>, <code>.exe</code> or <code>.msix</code> and it prints the verdict, the missing frameworks and the command that would carry the plan out.</p>
+    </div>
+    <ol class="step-list">
+      <li>
+        <div class="step-n">01</div>
+        <div class="step-body">
+          <h3>Read the app</h3>
+          <p>Nothing is modified. You get the gate it demands, your host version, and every dependency sorted as installed, bundled, absent-but-shimmable or missing-and-packable.</p>
+          <div class="cmd"><code>msoa scan ~/Downloads/SomeApp.dmg</code><button class="copy" type="button" data-copy="msoa scan ~/Downloads/SomeApp.dmg" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-n">02</div>
+        <div class="step-body">
+          <h3>Make the copy</h3>
+          <p>Lowers the gates, rebinds libraries, signs ad-hoc, re-packs. Output goes to <code>~/Applications/MSoA</code> unless you pass <code>--output</code>. The original file stays exactly as it was.</p>
+          <div class="cmd"><code>msoa install ~/Downloads/SomeApp.dmg</code><button class="copy" type="button" data-copy="msoa install ~/Downloads/SomeApp.dmg" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-n">03</div>
+        <div class="step-body">
+          <h3>Open it</h3>
+          <p>First launch asks once — right-click, <em>Open</em>, <em>Open</em> — because the copy carries an ad-hoc signature. Leave Gatekeeper on.</p>
+        </div>
+      </li>
+      <li>
+        <div class="step-n">04</div>
+        <div class="step-body">
+          <h3>Undo it, if you want</h3>
+          <p>Restores the <code>Info.plist</code> gates and the deployment targets it lowered, per app.</p>
+          <div class="cmd"><code>msoa revert SomeApp.app</code><button class="copy" type="button" data-copy="msoa revert SomeApp.app" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap split" id="which-apps">
+    <div class="col">
+      <p class="eyebrow">Where it usually works</p>
+      <h2>Apps that were built for a newer macOS than they need.</h2>
+      <ul class="list">
+        <li><strong>Electron and Chromium apps</strong> — chat clients, editors, Electron-based tools and game engines: the shell only declares a newer minimum, the engine itself runs much further back.</li>
+        <li><strong>Tools built with a newer Xcode</strong> whose minimum was raised without a real API migration.</li>
+        <li><strong>Apps whose only demand is a version number</strong> — a game, a utilities app, a driver config panel, a launcher.</li>
+        <li><strong>Installers that refuse early</strong> — the <code>.pkg</code> gate is checked before any payload is written, and it is one of the easiest things to lower.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <p class="eyebrow">Where it honestly refuses</p>
+      <h2>Things no version edit can fix.</h2>
+      <ul class="list">
+        <li><strong>A framework your macOS never shipped.</strong> Shimmable sometimes, fatal often.</li>
+        <li><strong>Kernel extensions and system extensions</strong> — they need the system, and the system is off limits.</li>
+        <li><strong>Instruction-set mismatches</strong> — arm64-only on Intel. Rosetta 2 handles the other direction.</li>
+        <li><strong>DRM, licence servers, anti-cheat.</strong> MSoA lifts a compatibility gate, never a licence check.</li>
+      </ul>
+      <p><a href="support.html">The version support page</a> is the full table of what may still stop an app.</p>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-bottom: clamp(48px, 6vw, 88px);" id="faq">
+    <div class="section-head">
+      <p class="eyebrow">Short answers</p>
+      <h2>The questions behind the search.</h2>
+    </div>
+    <dl class="faq">
+      <dt>Can I run an app that requires macOS 14 on macOS 10.15?</dt>
+      <dd>Often yes, if the app only gates on the version number. Run <code>msoa scan</code> first: it answers in one line, and it names the framework when the answer is no.</dd>
+
+      <dt>Does MSoA install a newer macOS for me?</dt>
+      <dd>No. It is the opposite of that. Your macOS stays the newest release Apple still signs for your Mac, with its security updates, and only one app is changed.</dd>
+
+      <dt>Is it a virtual machine or a compatibility layer?</dt>
+      <dd>No VM, no wrapper, no interpreter. The app itself runs, natively, with two numbers lowered and its libraries rebound.</dd>
+
+      <dt>Will the App Store version of an app work?</dt>
+      <dd>If the copy is on disk you can point MSoA at it, but App Store apps are re-downloaded and re-verified by the store, so treat that as unsupported rather than promised.</dd>
+
+      <dt>How much Mac do I need?</dt>
+      <dd>macOS 10.13 or later, bash 3.2, zero dependencies. The desktop app is optional; the command line does everything.</dd>
+
+      <dt>What about Windows?</dt>
+      <dd>Same idea on the other side: <code>.exe</code>, <code>.msix</code>, manifest and subsystem versions lowered, installed for the current user. <a href="windows.html">Windows support</a>.</dd>
+    </dl>
+  </section>
+
+  <section class="wrap model">
+    <div class="model-inner">
+      <div>
+        <p class="eyebrow">Next</p>
+        <h2>Install it and point it at the app.</h2>
+        <p>Homebrew, the installer, Scoop, PowerShell or the desktop app — every route is on the install page. The FAQ covers what MSoA refuses to do.</p>
+      </div>
+      <div class="model-links">
+        <a class="btn btn-quiet" href="install.html">Install</a>
+        <a class="btn btn-quiet" href="faq.html">FAQ</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="run-new-apps.html">New app, old Mac</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="faq.html">FAQ</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="support.html">Version support</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
