@@ -2076,7 +2076,8 @@ $uaSecond = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @(
 CheckEqual 'a failed app makes update-all exit 1' '1' $script:UaCode
 CheckMatch 'the failure is recorded with its reason' 'Broken\s+1\.0\.0 -> 3\.0\.0\s+\(failed\)' $uaSecond
 $uaSecondSummary = (@($uaSecond -split "`n" | Where-Object { $_ -match 'updated \d+, up-to-date' }) -join ' | ').Trim()
-Check 'and the summary counts it' ($uaSecondSummary -match 'updated 0, up-to-date 2, failed 1, skipped 1, no origin 1') ("actual: '{0}'" -f $uaSecondSummary)
+$uaSecondRows = @($uaSecond -split "`n" | Where-Object { $_ -match '\((updated|up-to-date|failed|skipped|no origin)\)' } | ForEach-Object { $_.Trim() })
+Check 'and the summary counts it' ($uaSecondSummary -match 'updated 0, up-to-date 2, failed 1, skipped 1, no origin 1') ("actual: '{0}'; rows: {1}" -f $uaSecondSummary, ($uaSecondRows -join ' ; '))
 CheckMatch 'the summary names what failed' 'could not be updated: Broken' $uaSecond
 Check 'the walk continued with the apps after it' ($uaSecond -match 'Cur\s+2\.0\.0 -> 2\.0\.0\s+\(up-to-date\)')
 Check 'the failed app is untouched' (([System.IO.File]::ReadAllBytes($uaCopies['Broken'])).Length -eq $uaBrokenBytes.Length)
