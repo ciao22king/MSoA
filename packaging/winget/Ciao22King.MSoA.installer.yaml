@@ -18,10 +18,8 @@ UpgradeBehavior: install
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/ciao22king/MSoA/releases/download/v0.1.2/msoa-0.1.2.zip
-    # sha256 of msoa-0.1.2.zip: the zip does not exist until the tag is
-    # pushed, so this is a placeholder to replace with the digest the
-    # windows-package run prints.
-    InstallerSha256: FILL_AFTER_RELEASE_SHA256_OF_MSOA_0_1_2_ZIP
+    # sha256 of the msoa-0.1.2.zip attached to the v0.1.2 release.
+    InstallerSha256: D08B8EEB5743D8F2F51C2708EDFF8322EBABF20AC4357AAD116E7DF242AC4E2D
     ReleaseDate: 2026-12-07
 ManifestType: installer
 ManifestVersion: 1.6.0

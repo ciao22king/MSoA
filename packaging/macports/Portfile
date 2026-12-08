@@ -25,9 +25,9 @@ long_description    MSoA lowers the version gate of an app or installer built \
 
 homepage            https://github.com/ciao22king/MSoA
 
-checksums           rmd160  FILL_AFTER_TAG_RMD160_OF_V0_1_2_TARBALL \
-                    sha256  FILL_AFTER_TAG_SHA256_OF_V0_1_2_TARBALL \
-                    size    FILL_AFTER_TAG_SIZE_OF_V0_1_2_TARBALL
+checksums           rmd160  add8ecc5dbbb9ad9d273f944f5e5d649acfe778d \
+                    sha256  ce74389fe59ba84666723da6b07460077641911c6a1719733ea2e2e8aff0ae74 \
+                    size    933259
 
 use_configure       no
 build {}

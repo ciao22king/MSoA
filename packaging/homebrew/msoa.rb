@@ -1,9 +1,8 @@
 # Homebrew formula for MSoA.
 #
 # v0.1.2 is the current tag, so the stable stanza below installs it: the url is
-# the tag's source archive and the sha256 is that archive's digest. The digest
-# is a placeholder until the tag exists: fill it with
-#   shasum -a 256 v0.1.2.tar.gz
+# the tag's source archive and the sha256 is that archive's digest, taken with
+# `shasum -a 256` on the archive GitHub serves for v0.1.2.
 #
 # The live copy of this file is Formula/msoa.rb in the tap
 # https://github.com/ciao22king/homebrew-msoa; this one is kept in step with it.
@@ -22,7 +21,7 @@ class Msoa < Formula
   desc "Run apps and installers built for a newer macOS on the macOS you have"
   homepage "https://github.com/ciao22king/MSoA"
   url "https://github.com/ciao22king/MSoA/archive/refs/tags/v0.1.2.tar.gz"
-  sha256 "FILL_AFTER_TAG_SHA256_OF_V0_1_2_TARBALL"
+  sha256 "ce74389fe59ba84666723da6b07460077641911c6a1719733ea2e2e8aff0ae74"
   license "Apache-2.0"
   head "https://github.com/ciao22king/MSoA.git", branch: "main"
 

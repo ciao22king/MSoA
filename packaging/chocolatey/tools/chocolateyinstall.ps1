@@ -9,9 +9,8 @@ $packageArgs = @{
   packageName   = $env:ChocolateyPackageName
   fileType      = 'zip'
   url           = 'https://github.com/ciao22king/MSoA/releases/download/v0.1.2/msoa-0.1.2.zip'
-  # Placeholder: replace with the sha256 of msoa-0.1.2.zip printed by the
-  # windows-package run.
-  checksum      = 'FILL_AFTER_RELEASE_SHA256_OF_MSOA_0_1_2_ZIP'
+  # sha256 of the msoa-0.1.2.zip attached to the v0.1.2 release.
+  checksum      = 'd08b8eeb5743d8f2f51c2708edff8322ebabf20ac4357aad116e7df242ac4e2d'
   checksumType  = 'sha256'
   unzipLocation = $toolsDir
 }
