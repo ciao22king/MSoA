@@ -25,6 +25,30 @@ export function fieldValue(lines: LogLine[], label: string): string | null {
   return null;
 }
 
+const MESSAGE_LIMIT = 160;
+
+/**
+ * The first line worth reading when a run failed: the first stderr line, or the
+ * last thing it printed if it said nothing on stderr. One line, cut if long.
+ */
+export function firstError(lines: LogLine[]): string | null {
+  const readable = (line: LogLine) => {
+    const text = line.text.trim().split('\n')[0].trim();
+    if (text === '') return null;
+    return text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT - 1)}…` : text;
+  };
+  for (const line of lines) {
+    if (line.stream !== 'stderr') continue;
+    const text = readable(line);
+    if (text) return text;
+  }
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const text = readable(lines[index]);
+    if (text) return text;
+  }
+  return null;
+}
+
 /** Every line the run printed, both streams, in order. */
 export function allText(lines: LogLine[]): string {
   return lines.map((line) => line.text).join('\n');

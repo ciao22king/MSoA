@@ -4,7 +4,7 @@ Build and push by hand, from this folder:
 
 ```powershell
 choco pack msoa.nuspec
-choco push msoa.0.1.1.nupkg --source https://push.chocolatey.org/ --api-key <key>
+choco push msoa.0.1.2.nupkg --source https://push.chocolatey.org/ --api-key <key>
 ```
 
 The push needs the API key of your chocolatey.org account, and a new package

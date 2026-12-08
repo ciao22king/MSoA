@@ -9,6 +9,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
+import { Outcome } from '../components/Outcome';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
 import { Toolbar } from '../components/Toolbar';
@@ -163,6 +164,8 @@ export function Scan() {
         ) : null}
       </Toolbar>
 
+      {run.result && !run.running ? <Outcome code={run.result.code} lines={run.lines} /> : null}
+
       {run.result && !report ? (
         <Card title="No report">
           <p className={styles.note}>
@@ -266,7 +269,11 @@ export function Scan() {
             className={styles.details}
             ref={json}
             onKeyDown={(event) => {
-              if (event.key === 'Escape' && json.current) json.current.open = false;
+              if (event.key !== 'Escape' || !json.current) return;
+              json.current.open = false;
+              // Closed here: the shell must not also stop a running command
+              // on the same keystroke.
+              event.preventDefault();
             }}
           >
             <summary className={styles.summary}>

@@ -37,7 +37,7 @@ pub async fn system_info(app: tauri::AppHandle) -> SystemInfo {
 
 /// `msoa --version` prints its own line, and the language is pinned to English
 /// for this probe so the label stays the one the code looks for.
-fn version_of(program: &Path) -> Option<String> {
+pub(crate) fn version_of(program: &Path) -> Option<String> {
     let output = crate::cli::command_for(program)
         .arg("--version")
         .env("MSOA_LANG", "en")
@@ -61,7 +61,7 @@ fn version_of(program: &Path) -> Option<String> {
 
 /// The CLI keeps its files next to itself: <root>/data for a checkout or an
 /// install, <root>/../data for the Windows port inside the repository.
-fn data_dir_of(program: &Path) -> Option<PathBuf> {
+pub(crate) fn data_dir_of(program: &Path) -> Option<PathBuf> {
     let resolved = std::fs::canonicalize(program).unwrap_or_else(|_| program.to_path_buf());
     let bin = resolved.parent()?;
     let root = bin.parent()?;

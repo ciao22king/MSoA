@@ -35,6 +35,24 @@ export function whichCli(path?: string): Promise<string | null> {
   return invoke<string | null>('msoa_which', { path: path ?? null });
 }
 
+/** What the Test button asks: does this path run, and what does it report. */
+export type CliProbe = {
+  path: string | null;
+  version: string | null;
+  dataDir: string | null;
+  error: string | null;
+};
+
+/** Probes the typed path without saving it; an empty path means Detect. */
+export function probeCli(path?: string): Promise<CliProbe> {
+  return invoke<CliProbe>('msoa_probe', { path: path ?? null });
+}
+
+/** The folder settings.json lives in, for the Open config folder button. */
+export function configFolder(): Promise<string> {
+  return invoke<string>('settings_folder');
+}
+
 export function systemInfo(): Promise<SystemInfo> {
   return invoke<SystemInfo>('system_info');
 }

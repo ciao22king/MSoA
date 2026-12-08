@@ -9,6 +9,7 @@ import { Field } from '../components/Field';
 import { Icon } from '../components/Icon';
 import { Input } from '../components/Input';
 import { LogPanel } from '../components/LogPanel';
+import { Outcome } from '../components/Outcome';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
 import { systemInfo } from '../lib/api';
@@ -170,6 +171,7 @@ export function Libraries() {
         </aside>
       </div>
 
+      {run.result && !run.running ? <Outcome code={run.result.code} lines={run.lines} /> : null}
       {run.error ? <p className={styles.error}>{run.error}</p> : null}
     </div>
   );

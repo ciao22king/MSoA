@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Input } from '../components/Input';
 import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
+import { Outcome } from '../components/Outcome';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
 import { Toggle } from '../components/Toggle';
@@ -118,6 +119,8 @@ export function Ai() {
         empty="The measured profile and the ranked plans appear here."
       />
 
+      {run.result && !run.running ? <Outcome code={run.result.code} lines={run.lines} /> : null}
+
       {run.error ? <p className={styles.error}>{run.error}</p> : null}
 
       {run.result && !run.running ? (
@@ -208,7 +211,11 @@ export function Ai() {
           className={styles.details}
           ref={json}
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && json.current) json.current.open = false;
+            if (event.key !== 'Escape' || !json.current) return;
+            json.current.open = false;
+            // Closed here: the shell must not also stop a running command on
+            // the same keystroke.
+            event.preventDefault();
           }}
         >
           <summary className={styles.summary}>

@@ -1,0 +1,94 @@
+# Changelog
+
+All notable changes to MSoA are written here. The format is
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[semantic versioning](https://semver.org/spec/v2.0.0.html): the Windows zip, the
+macOS source archive and the two desktop installers of one release share the
+same tag.
+
+## [0.1.2] — 2026-12-08
+
+The release that puts a window on the command line.
+
+### Added
+
+- **The desktop app**, built with Tauri 2 and React: one native window on macOS
+  and Windows, in warm light and warm dark, following the system theme (or set
+  by hand), with a reduced-motion setting and a minimum width of 940 px.
+- **Ten screens**, each one over a command the CLI already has, with no invented
+  data: Home (what the machine and the command are), Scan (`msoa compat --json`,
+  with identity, launch gate, verdict, dependencies and the raw JSON), Translate
+  (`msoa translate`, with the output and the report path it printed), Run (the
+  apps the CLI recorded, launched through the same pipes), Libraries, Plugins
+  (`~/.msoa/plugins.tsv`, edited with a form and a raw check), AI
+  (`msoa ai --dry-run`, the measured profile and the ranked plans), Updates
+  (`update --check`, `update`, `sysupdate`), History (the reports the CLI writes)
+  and Settings.
+- **A live log** on every screen that runs a command: stdout and stderr as they
+  arrive, a Stop button, and the exit code and duration once it ends. A failed
+  command is also one plain line on screen, not only in the log.
+- **Keyboard throughout**: `Cmd/Ctrl+,` for Settings, `Cmd/Ctrl+Enter` for the
+  primary action of the screen, `Esc` to stop a running command, `Esc` to close
+  the plugin sheet and the raw JSON, `Enter` or `Space` on a selectable table
+  row, and a visible focus ring everywhere.
+- **Settings that answer back**: `Test` runs the command at the path in the field
+  and shows the version and data folder it reports, or the exact error if it is
+  not MSoA; `Open config folder` opens the folder holding `settings.json`.
+- **Accessibility**: one `<h1>` per screen, a `<nav>` with the current page
+  marked, `aria-hidden` on every decoration, real labels on fields, live regions
+  for a run's outcome, `inert` behind the plugin sheet with focus trapped inside
+  it and given back on close, and `<html lang>` following the language setting.
+- **Measured contrast**: `gui/scripts/contrast.mjs` reads the palette, prints the
+  WCAG ratio of all 46 text/background pairs of both themes and exits 1 below
+  4.5:1 (3:1 for large text).
+- **The sidebar says which version is which**: when the window and the command
+  disagree, it shows both (`app 0.1.2 · cli 0.1.1`), because a new window over an
+  old command is the case worth knowing about.
+- **Release installers** named for the machine they run on:
+  `MSoA-0.1.2-windows-x64-setup.exe`, `MSoA-0.1.2-macos-x64.dmg` and
+  `MSoA-0.1.2-macos-arm64.dmg`, attached to the tag's release by the `GUI`
+  workflow, which refuses a tag that disagrees with the bundle version.
+
+### Changed
+
+- The version the window displays is read from `gui/package.json` at build time,
+  so the app has one place to bump instead of two.
+
+### Known limits
+
+- The installers are not signed: macOS Gatekeeper needs **Open** → **Open** (or
+  Privacy & Security → **Open Anyway**) on the first launch, and Windows
+  SmartScreen needs **More info** → **Run anyway**. The macOS build is signed
+  ad hoc, not notarised.
+- The desktop app does not include the CLI. It looks for `msoa` on its own, and
+  the path can be set in Settings.
+- Release artifacts expire after 90 days, so the installers of a version live on
+  its release, not in the Actions run.
+
+## [0.1.1] — 2026-12-07
+
+### Added
+
+- Packaging for the channels that install the CLI: a Homebrew tap
+  (`brew install ciao22king/msoa/msoa`), a Scoop bucket, winget manifests and a
+  Chocolatey package, plus a MacPorts `Portfile` kept in `packaging/`. What each
+  channel needs at a release is written down in `packaging/SETUP.md`.
+- `msoa update` / `update-all` and `msoa sysupdate`, which read the app's own
+  feed and refresh the compatibility table the CLI keeps in its data folder.
+
+### Changed
+
+- The release has two assets: the source archive of the tag for macOS, and the
+  portable `msoa-<version>.zip` for Windows.
+
+## [0.1.0] — 2026-12-07
+
+### Added
+
+- First release of MSoA: `msoa scan`, `translate`, `compat`, `install`, `run`,
+  `shim`, `revert` and `convert`, lowering the macOS `Info.plist` and Mach-O
+  version gates and the Windows NT version gate, rebinding the libraries an old
+  system never shipped, and re-signing the bundle ad hoc — with no root, no SIP
+  change and no virtual machine.
+- The plugin system (`~/.msoa/plugins.tsv`, run at `post-translate`), the Italian
+  and Japanese catalogues, and `msoa ai`, the optimiser that picks the zip plan.

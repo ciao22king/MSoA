@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { openPath } from '@tauri-apps/plugin-opener';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
@@ -7,8 +8,8 @@ import { Input } from '../components/Input';
 import { SectionTitle } from '../components/SectionTitle';
 import { Select } from '../components/Select';
 import { Toggle } from '../components/Toggle';
-import { systemInfo, whichCli } from '../lib/api';
-import type { SystemInfo } from '../lib/api';
+import { configFolder, probeCli, systemInfo, whichCli } from '../lib/api';
+import type { CliProbe, SystemInfo } from '../lib/api';
 import { useSettings } from '../lib/settings';
 import styles from './Settings.module.css';
 
@@ -29,6 +30,9 @@ export function Settings() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [detected, setDetected] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
+  const [probe, setProbe] = useState<CliProbe | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
     systemInfo()
@@ -50,6 +54,27 @@ export function Settings() {
       setDetected(null);
     } finally {
       setDetecting(false);
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    setProbe(null);
+    try {
+      setProbe(await probeCli(settings.cliPath));
+    } catch (reason: unknown) {
+      setProbe({ path: null, version: null, dataDir: null, error: String(reason) });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const openFolder = async () => {
+    setFolderError(null);
+    try {
+      await openPath(await configFolder());
+    } catch (reason: unknown) {
+      setFolderError(String(reason));
     }
   };
 
@@ -92,17 +117,34 @@ export function Settings() {
                   : 'Empty means PATH, then the usual install locations, then this checkout.'
             }
           >
-            <div className={styles.row}>
-              <Input
-                id="settings-cli-path"
-                mono
-                value={settings.cliPath}
-                placeholder={info?.cliPath ?? '/usr/local/bin/msoa'}
-                onChange={(event) => update({ cliPath: event.target.value })}
-              />
-              <Button variant="secondary" size="small" icon={<Icon name="refresh" size={15} />} onClick={detect} disabled={detecting}>
-                {detecting ? 'Looking' : 'Detect'}
-              </Button>
+            <div>
+              <div className={styles.row}>
+                <Input
+                  id="settings-cli-path"
+                  mono
+                  value={settings.cliPath}
+                  placeholder={info?.cliPath ?? '/usr/local/bin/msoa'}
+                  onChange={(event) => update({ cliPath: event.target.value })}
+                />
+                <Button variant="secondary" size="small" icon={<Icon name="refresh" size={15} />} onClick={detect} disabled={detecting}>
+                  {detecting ? 'Looking' : 'Detect'}
+                </Button>
+                <Button variant="ghost" size="small" onClick={test} disabled={testing}>
+                  {testing ? 'Testing' : 'Test'}
+                </Button>
+              </div>
+              {probe ? (
+                probe.error ? (
+                  <p className={styles.error} role="status">
+                    {probe.error}
+                  </p>
+                ) : (
+                  <p className={styles.note} role="status">
+                    {probe.path} answered {probe.version ?? 'without a version'}
+                    {probe.dataDir ? ` · data dir ${probe.dataDir}` : ' · no data folder beside it'}
+                  </p>
+                )
+              ) : null}
             </div>
           </Field>
 
@@ -128,8 +170,14 @@ export function Settings() {
       </Card>
 
       <div className={styles.footer}>
-        {ready ? 'Changes are saved as you go, in settings.json in the app config folder.' : 'Loading settings…'}
+        <Button variant="ghost" size="small" icon={<Icon name="folder" size={15} />} onClick={() => void openFolder()}>
+          Open config folder
+        </Button>
+        <span>
+          {ready ? 'Changes are saved as you go, in settings.json in the app config folder.' : 'Loading settings…'}
+        </span>
         {error ? <p className={styles.error}>{error}</p> : null}
+        {folderError ? <p className={styles.error}>{folderError}</p> : null}
       </div>
     </div>
   );

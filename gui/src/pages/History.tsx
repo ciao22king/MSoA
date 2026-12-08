@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Chip } from '../components/Chip';
-import type { ChipState } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Field';
 import { Icon } from '../components/Icon';
@@ -15,23 +14,13 @@ import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
 import { reportText, reports } from '../lib/api';
 import type { Report } from '../lib/api';
+import { resultChip, resultLabel } from '../lib/reports';
 import { useTopBarSlot } from '../lib/topbar';
 import styles from './History.module.css';
 
-function resultChip(result: string): ChipState {
-  if (result.startsWith('translated')) return 'ready';
-  if (result.startsWith('failed')) return 'blocked';
-  if (result === '') return 'idle';
-  return 'translatable';
-}
-
-function resultLabel(result: string): string {
-  if (result === '') return 'Incomplete';
-  return result;
-}
-
 export function History() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const slot = useTopBarSlot();
   const [items, setItems] = useState<Report[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -70,7 +59,7 @@ export function History() {
     });
   }, [items, outcome, query]);
 
-  const open = async (item: Report) => {
+  const open = useCallback(async (item: Report) => {
     setSelected(item);
     setText(null);
     setReading(true);
@@ -82,7 +71,21 @@ export function History() {
     } finally {
       setReading(false);
     }
-  };
+  }, []);
+
+  // Home sends the row it was clicked from here: the same log view, opened on
+  // the report that row stands for. The parameter is dropped once used, so the
+  // next visit starts clean and a reload does not reopen it.
+  const wanted = params.get('open');
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wanted || !items || opened.current === wanted) return;
+    const found = items.find((item) => item.path === wanted);
+    if (!found) return;
+    opened.current = wanted;
+    void open(found);
+    setParams({}, { replace: true });
+  }, [wanted, items, open, setParams]);
 
   const columns: Array<Column<Report>> = [
     { key: 'when', header: 'When', render: (row) => <span className={styles.mono}>{row.when || row.name}</span> },

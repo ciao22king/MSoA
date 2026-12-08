@@ -7,29 +7,28 @@ import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
-import { systemInfo } from '../lib/api';
-import type { SystemInfo } from '../lib/api';
+import { reports, systemInfo } from '../lib/api';
+import type { Report, SystemInfo } from '../lib/api';
+import { resultChip, resultLabel } from '../lib/reports';
 import styles from './Home.module.css';
 
-type ActivityRow = {
-  id: string;
-  time: string;
-  command: string;
-  app: string;
-  result: string;
-};
+const ACTIVITY_LIMIT = 5;
 
-const ACTIVITY_COLUMNS: Array<Column<ActivityRow>> = [
-  { key: 'time', header: 'Time', render: (row) => <span className={styles.mono}>{row.time}</span> },
-  { key: 'command', header: 'Command', render: (row) => row.command },
-  { key: 'app', header: 'App', render: (row) => row.app },
-  { key: 'result', header: 'Result', render: (row) => row.result },
+const ACTIVITY_COLUMNS: Array<Column<Report>> = [
+  { key: 'when', header: 'Time', render: (row) => <span className={styles.mono}>{row.when || row.name}</span> },
+  { key: 'app', header: 'App', render: (row) => <span className={styles.mono}>{row.input || '—'}</span> },
+  {
+    key: 'result',
+    header: 'Result',
+    render: (row) => <Chip state={resultChip(row.result)}>{resultLabel(row.result)}</Chip>,
+  },
 ];
 
 export function Home() {
   const navigate = useNavigate();
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [activity, setActivity] = useState<Report[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -39,6 +38,14 @@ export function Home() {
       })
       .catch((reason: unknown) => {
         if (!cancelled) setFailure(String(reason));
+      });
+    // The same reports History reads: nothing about this table is invented.
+    reports()
+      .then((value) => {
+        if (!cancelled) setActivity(value.slice(0, ACTIVITY_LIMIT));
+      })
+      .catch(() => {
+        if (!cancelled) setActivity([]);
       });
     return () => {
       cancelled = true;
@@ -79,15 +86,22 @@ export function Home() {
       </section>
 
       <Card title="Recent activity">
-        <Table<ActivityRow>
+        <Table<Report>
           label="Recent activity"
           columns={ACTIVITY_COLUMNS}
-          rows={[]}
-          rowKey={(row) => row.id}
+          rows={activity ?? []}
+          rowKey={(row) => row.path}
+          onSelect={(row) => navigate(`/history?open=${encodeURIComponent(row.path)}`)}
           empty={
-            <EmptyState compact icon="history" title="No runs yet">
-              Scan, translate or run an app and the last commands appear here with their result.
-            </EmptyState>
+            activity === null ? (
+              <EmptyState compact icon="history" title="Reading the reports">
+                The folder the CLI writes into is being read.
+              </EmptyState>
+            ) : (
+              <EmptyState compact icon="history" title="No runs yet">
+                Scan, translate or run an app and the last reports appear here with their result.
+              </EmptyState>
+            )
           }
         />
       </Card>

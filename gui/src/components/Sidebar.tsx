@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { GROUPS, NAV } from '../nav';
+import { systemInfo } from '../lib/api';
 import { APP_TAGLINE, APP_VERSION } from '../lib/app';
 import { cx } from '../lib/cx';
 import { useSettings } from '../lib/settings';
@@ -8,6 +10,24 @@ import styles from './Sidebar.module.css';
 
 export function Sidebar() {
   const { settings } = useSettings();
+  const [cliVersion, setCliVersion] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    systemInfo()
+      .then((info) => {
+        if (!cancelled) setCliVersion(info.msoaVersion);
+      })
+      .catch(() => {
+        if (!cancelled) setCliVersion(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // A new window over an old command is the case the user has to know about.
+  const mismatch = cliVersion !== null && cliVersion !== APP_VERSION;
 
   return (
     <aside className={styles.sidebar} aria-label="MSoA">
@@ -42,8 +62,16 @@ export function Sidebar() {
       </nav>
 
       <div className={styles.footer}>
-        <span>{APP_VERSION}</span>
-        <span>{settings.language}</span>
+        {mismatch ? (
+          <span className={styles.versions}>
+            app {APP_VERSION} · cli {cliVersion}
+          </span>
+        ) : (
+          <>
+            <span>{APP_VERSION}</span>
+            <span>{settings.language}</span>
+          </>
+        )}
       </div>
     </aside>
   );

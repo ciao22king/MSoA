@@ -60,6 +60,16 @@ pub fn read(app: &tauri::AppHandle) -> Settings {
     }
 }
 
+/// The folder settings.json lives in, so Settings can open it in the file
+/// manager without guessing the platform's paths.
+#[tauri::command]
+pub fn settings_folder(app: tauri::AppHandle) -> Result<String, String> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.display().to_string())
+        .map_err(|error| format!("no config folder: {error}"))
+}
+
 #[tauri::command]
 pub fn settings_load(app: tauri::AppHandle) -> Settings {
     read(&app)

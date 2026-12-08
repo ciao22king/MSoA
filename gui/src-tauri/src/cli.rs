@@ -56,6 +56,54 @@ pub fn msoa_which(app: AppHandle, path: Option<String>) -> Option<String> {
     resolve(&app, path.as_deref()).map(|found| found.display().to_string())
 }
 
+/// What the Test button in Settings reads for the path in the field: whether it
+/// runs, and the version and data folder that command reports for itself.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliProbe {
+    pub path: Option<String>,
+    pub version: Option<String>,
+    pub data_dir: Option<String>,
+    pub error: Option<String>,
+}
+
+#[tauri::command]
+pub fn msoa_probe(app: AppHandle, path: Option<String>) -> CliProbe {
+    let typed = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    match resolve(&app, typed) {
+        Some(found) => {
+            let version = crate::system::version_of(&found);
+            let data_dir = crate::system::data_dir_of(&found).map(|dir| dir.display().to_string());
+            let resolved = found.display().to_string();
+            // A file that runs is not necessarily MSoA: the probe asks it, and
+            // says what it got back instead of accepting any binary.
+            let error = if version.is_none() {
+                Some(format!("{resolved} did not answer --version like msoa"))
+            } else {
+                None
+            };
+            CliProbe {
+                path: Some(resolved),
+                version,
+                data_dir,
+                error,
+            }
+        }
+        None => CliProbe {
+            path: None,
+            version: None,
+            data_dir: None,
+            error: Some(match typed {
+                Some(value) => format!("{value} is not a file the window can run"),
+                None => NO_CLI.to_string(),
+            }),
+        },
+    }
+}
+
 /// Starts the CLI and returns at once: the lines arrive as `msoa://output`
 /// events and the exit code as `msoa://done`.
 ///

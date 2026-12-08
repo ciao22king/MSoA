@@ -18,9 +18,9 @@ setup.bat only finds a PowerShell.
 
 | Channel | Command | State |
 | --- | --- | --- |
-| Homebrew tap | `brew install ciao22king/msoa/msoa` | live, v0.1.1 |
+| Homebrew tap | `brew install ciao22king/msoa/msoa` | live, v0.1.2 |
 | winget | `winget install Ciao22King.MSoA` | PR microsoft/winget-pkgs#499218, waiting for a moderator |
-| Scoop | `scoop bucket add msoa https://github.com/ciao22king/scoop-msoa` then `scoop install msoa` | live, v0.1.1 |
+| Scoop | `scoop bucket add msoa https://github.com/ciao22king/scoop-msoa` then `scoop install msoa` | live, v0.1.2 |
 | Chocolatey | `choco install msoa` | package in packaging/chocolatey, needs an API key to push |
 | MacPorts | `sudo port install msoa` | Portfile in packaging/macports, not submitted yet |
 

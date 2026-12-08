@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon';
 import { Input } from '../components/Input';
 import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
+import { Outcome } from '../components/Outcome';
 import { Toggle } from '../components/Toggle';
 import { systemInfo } from '../lib/api';
 import type { SystemInfo } from '../lib/api';
@@ -47,12 +48,6 @@ export function Translate() {
   const recordPath = useMemo(() => fieldValue(run.lines, 'report'), [run.lines]);
   const finished = run.result !== null && !run.running;
   const ok = finished && run.result?.code === 0;
-  const lastError = useMemo(() => {
-    for (let index = run.lines.length - 1; index >= 0; index -= 1) {
-      if (run.lines[index].stream === 'stderr') return run.lines[index].text;
-    }
-    return null;
-  }, [run.lines]);
 
   const chooseInput = async () => {
     const picked = await open({
@@ -295,16 +290,12 @@ export function Translate() {
         </Card>
       ) : null}
 
+      {finished && run.result ? <Outcome code={run.result.code} lines={run.lines} /> : null}
+
       {finished && !ok ? (
         <Card title="Not translated">
           <p className={styles.note}>
-            The command stopped with exit {run.result?.code}.
-            {lastError ? (
-              <>
-                {' '}
-                <span className={styles.error}>{lastError}</span>
-              </>
-            ) : null}
+            The command stopped before the copy was written. The log above says where.
           </p>
         </Card>
       ) : null}

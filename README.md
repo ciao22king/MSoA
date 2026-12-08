@@ -202,10 +202,10 @@ artifacts expire after 90 days.
 
 Which one to take — the number in the name is the version of that build:
 
-- **Windows**: `MSoA-0.1.1-windows-x64-setup.exe`, an NSIS installer for the
+- **Windows**: `MSoA-0.1.2-windows-x64-setup.exe`, an NSIS installer for the
   current user (no administrator).
-- **Mac with an Intel processor**: `MSoA-0.1.1-macos-x64.dmg`.
-- **Mac with Apple Silicon (M1 or later)**: `MSoA-0.1.1-macos-arm64.dmg`.
+- **Mac with an Intel processor**: `MSoA-0.1.2-macos-x64.dmg`.
+- **Mac with Apple Silicon (M1 or later)**: `MSoA-0.1.2-macos-arm64.dmg`.
   To see which Mac you have: Apple menu → About This Mac → *Chip* (Apple M…) or
   *Processor* (Intel).
 
@@ -453,7 +453,7 @@ the rest are open. PRs welcome — see the [Development](#development) section.
 - [ ] **Telemetry opt-in.** Anonymous, opt-in usage counts to prioritise which
   gates and frameworks to target next.
 - [x] **Package managers.** MSoA installs from the Homebrew tap
-  (`brew install ciao22king/msoa/msoa`, v0.1.1), from the Scoop bucket
+  (`brew install ciao22king/msoa/msoa`, v0.1.2), from the Scoop bucket
   (`scoop bucket add msoa https://github.com/ciao22king/scoop-msoa`, then
   `scoop install msoa`) and through a winget PR to `microsoft/winget-pkgs`
   (#499218) waiting for a moderator. A Chocolatey package sits in

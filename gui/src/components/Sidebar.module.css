@@ -106,3 +106,9 @@
   font-size: var(--fs-12);
   color: var(--text-3);
 }
+
+/* Only when the window and the command disagree: one line, still quiet. */
+.versions {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}

@@ -63,7 +63,7 @@ export function Table<T>({
                 <tr
                   key={key}
                   className={cx(styles.row, selected && styles.selected, selectable && styles.selectable)}
-                  aria-selected={selectable ? selected : undefined}
+                  aria-current={selected ? 'true' : undefined}
                   tabIndex={selectable ? 0 : undefined}
                   onClick={selectable ? () => onSelect?.(row) : undefined}
                   onKeyDown={

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { openModal } from '../lib/modal';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -8,6 +9,7 @@ import { Field } from '../components/Field';
 import { Icon } from '../components/Icon';
 import { Input } from '../components/Input';
 import { LogPanel } from '../components/LogPanel';
+import { Outcome } from '../components/Outcome';
 import { Select } from '../components/Select';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
@@ -94,6 +96,13 @@ export function Plugins() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, [sheet]);
+
+  // While the sheet is open the shell makes everything behind it inert, and
+  // keeps Escape for the sheet instead of handing it to a running command.
+  useEffect(() => {
+    if (!sheet) return;
+    return openModal();
   }, [sheet]);
 
   const parsed = useMemo(() => parsePlugins(lines.join('\n')), [lines]);
@@ -233,6 +242,8 @@ export function Plugins() {
         empty={<span className={styles.mono}>msoa plugins check</span>}
       />
 
+      {run.result && !run.running ? <Outcome code={run.result.code} lines={run.lines} /> : null}
+
       <p className={styles.note}>
         Which step a plugin produced is its stage and its place in the file: the only stage the CLI
         runs today is <span className={styles.mono}>post-translate</span>. A per-run attribution is
@@ -245,64 +256,85 @@ export function Plugins() {
         </Button>
       ) : null}
 
-      {sheet ? (
-        <div
-          className={styles.overlay}
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setSheet(null);
-          }}
-        >
-          <div
-            className={styles.sheet}
-            ref={sheetRef}
-            role="dialog"
-            aria-modal="true" aria-label={sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}>
-            <header className={styles.sheetHeader}>
-              <h2 className={styles.sheetTitle}>{sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}</h2>
-              <Button size="small" variant="ghost" icon={<Icon name="close" size={15} />} aria-label="Close" onClick={() => setSheet(null)} />
-            </header>
+      {sheet
+        ? createPortal(
+            <div
+              className={styles.overlay}
+              role="presentation"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) setSheet(null);
+              }}
+            >
+              <div
+                className={styles.sheet}
+                ref={sheetRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}
+              >
+                <header className={styles.sheetHeader}>
+                  <h2 className={styles.sheetTitle}>
+                    {sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}
+                  </h2>
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    icon={<Icon name="close" size={15} />}
+                    aria-label="Close"
+                    onClick={() => setSheet(null)}
+                  />
+                </header>
 
-            <div className={styles.sheetBody}>
-              <Field label="Name" htmlFor="plugin-name" hint="Unique in the file; the CLI reports this name.">
-                <Input
-                  id="plugin-name"
-                  value={draft.name}
-                  autoFocus
-                  onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                  placeholder="strip-docs"
-                />
-              </Field>
-              <Field label="Stage" htmlFor="plugin-stage" hint="post-translate runs on the copy before it is signed.">
-                <Select
-                  id="plugin-stage"
-                  value={draft.stage}
-                  options={STAGES.map((stage) => ({ value: stage, label: stage }))}
-                  onChange={(value) => setDraft({ ...draft, stage: value })}
-                />
-              </Field>
-              <Field label="Command" htmlFor="plugin-command" hint="Runs through the shell, with the bundle in MSOA_PLUGIN_APP.">
-                <Input
-                  id="plugin-command"
-                  mono
-                  value={draft.command}
-                  onChange={(event) => setDraft({ ...draft, command: event.target.value })}
-                  placeholder='find "$MSOA_PLUGIN_APP" -name "*.lproj" -maxdepth 3'
-                />
-              </Field>
-            </div>
+                <div className={styles.sheetBody}>
+                  <Field label="Name" htmlFor="plugin-name" hint="Unique in the file; the CLI reports this name.">
+                    <Input
+                      id="plugin-name"
+                      value={draft.name}
+                      autoFocus
+                      onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                      placeholder="strip-docs"
+                    />
+                  </Field>
+                  <Field label="Stage" htmlFor="plugin-stage" hint="post-translate runs on the copy before it is signed.">
+                    <Select
+                      id="plugin-stage"
+                      value={draft.stage}
+                      options={STAGES.map((stage) => ({ value: stage, label: stage }))}
+                      onChange={(value) => setDraft({ ...draft, stage: value })}
+                    />
+                  </Field>
+                  <Field
+                    label="Command"
+                    htmlFor="plugin-command"
+                    hint="Runs through the shell, with the bundle in MSOA_PLUGIN_APP."
+                  >
+                    <Input
+                      id="plugin-command"
+                      mono
+                      value={draft.command}
+                      onChange={(event) => setDraft({ ...draft, command: event.target.value })}
+                      placeholder='find "$MSOA_PLUGIN_APP" -name "*.lproj" -maxdepth 3'
+                    />
+                  </Field>
+                </div>
 
-            <footer className={styles.sheetFooter}>
-              <Button variant="ghost" onClick={() => setSheet(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={commit} disabled={draft.name.trim() === '' || draft.command.trim() === ''}>
-                {sheet.mode === 'add' ? 'Add' : 'Save'}
-              </Button>
-            </footer>
-          </div>
-        </div>
-      ) : null}
+                <footer className={styles.sheetFooter}>
+                  <Button variant="ghost" onClick={() => setSheet(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={commit}
+                    disabled={draft.name.trim() === '' || draft.command.trim() === ''}
+                  >
+                    {sheet.mode === 'add' ? 'Add' : 'Save'}
+                  </Button>
+                </footer>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

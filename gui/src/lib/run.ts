@@ -9,6 +9,16 @@ function stamp(): string {
 
 export type RunResult = { code: number; ms: number };
 
+/** There is one run at a time in the window, so the shell can find its Stop. */
+let activeStop: (() => Promise<void>) | null = null;
+
+/** Stops the run in progress, if any. True when it did something. */
+export function stopActiveRun(): boolean {
+  if (!activeStop) return false;
+  void activeStop();
+  return true;
+}
+
 export type UseRun = {
   lines: LogLine[];
   running: boolean;
@@ -81,6 +91,16 @@ export function useRun(): UseRun {
       setError(String(reason));
     }
   }, []);
+
+  // The shell's Esc reaches the run through this: registered while it runs,
+  // removed when it ends, so a finished run leaves nothing behind.
+  useEffect(() => {
+    if (!running) return;
+    activeStop = stop;
+    return () => {
+      if (activeStop === stop) activeStop = null;
+    };
+  }, [running, stop]);
 
   const clear = useCallback(() => {
     setLines([]);

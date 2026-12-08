@@ -8,6 +8,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
+import { Outcome } from '../components/Outcome';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
 import { apps as listApps, systemInfo } from '../lib/api';
@@ -201,6 +202,8 @@ export function Run() {
         )}
         {run.error ? <span className={styles.error}>{run.error}</span> : null}
       </div>
+
+      {finished && run.result ? <Outcome code={run.result.code} lines={run.lines} /> : null}
 
       {finished && run.result ? (
         <LiveStatus>
