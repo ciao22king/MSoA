@@ -1,0 +1,144 @@
+/*
+ * The only file in the app that holds colour literals. Every CSS module and
+ * every inline style takes colours from here with var(). Warm paper and clay,
+ * low saturation, no purple, no blue accent, no neon.
+ *
+ * Theme is selected with data-theme on <html>: light, dark, or system, where
+ * system follows prefers-color-scheme. The dark palette is written twice on
+ * purpose: once for the explicit choice and once inside the media query, so the
+ * markup never has to know what the OS prefers.
+ */
+
+:root {
+  /* light — the default */
+  --bg: #FBF7F2;
+  --bg-sunken: #F4ECE2;
+  --surface: #FFFDFA;
+  --surface-alt: #FAF3EA;
+  --border: #E7DBCC;
+  --border-strong: #D6C5B2;
+  --text: #241C16;
+  --text-2: #6A5849;
+  --text-3: #9A8778;
+  --accent: #B4553A;
+  --accent-hover: #9C462D;
+  --accent-tint: #F7E5DD;
+  --honey: #D3913C;
+  --honey-tint: #FBF0D9;
+  --olive: #5B7A52;
+  --olive-tint: #EAF0E4;
+  --brick: #A33F2C;
+  --brick-tint: #F8E3DE;
+  --focus: rgb(180 85 58 / 35%);
+  /* Text that sits on an --accent fill. Same warm off-white as a card. */
+  --on-accent: #FFFDFA;
+
+  color-scheme: light;
+
+  /* type */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-15: 15px;
+  --fs-17: 17px;
+  --fs-20: 20px;
+  --fs-26: 26px;
+  --fs-34: 34px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh-body: 1.5;
+  --lh-heading: 1.25;
+
+  /* 4px base, nothing else */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+
+  --radius-6: 6px;
+  --radius-10: 10px;
+  --radius-14: 14px;
+  --radius-pill: 999px;
+
+  /* one shadow level only */
+  --shadow-1: 0 1px 2px rgb(36 28 22 / .06), 0 8px 24px rgb(36 28 22 / .07);
+
+  /* window */
+  --sidebar-width: 232px;
+  --topbar-height: 52px;
+  --content-max: 960px;
+
+  /* motion: background, colour, border and transform only */
+  --motion-duration: 120ms;
+  --motion-easing: ease-out;
+}
+
+html[data-theme='dark'] {
+  --bg: #17120E;
+  --bg-sunken: #100C09;
+  --surface: #211A15;
+  --surface-alt: #261E18;
+  --border: #33291F;
+  --border-strong: #46382A;
+  --text: #F3EAE1;
+  --text-2: #BCA997;
+  --text-3: #8B7A6B;
+  --accent: #E07850;
+  --accent-hover: #EC8A63;
+  --accent-tint: #33211A;
+  --honey: #E0A254;
+  --honey-tint: #2E2418;
+  --olive: #8FAA84;
+  --olive-tint: #1F261C;
+  --brick: #E0836C;
+  --brick-tint: #2E1C17;
+  --focus: rgb(224 120 80 / 35%);
+  /* Ink, not white: terracotta is light enough to carry dark text. */
+  --on-accent: #17120E;
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='system'] {
+    --bg: #17120E;
+    --bg-sunken: #100C09;
+    --surface: #211A15;
+    --surface-alt: #261E18;
+    --border: #33291F;
+    --border-strong: #46382A;
+    --text: #F3EAE1;
+    --text-2: #BCA997;
+    --text-3: #8B7A6B;
+    --accent: #E07850;
+    --accent-hover: #EC8A63;
+    --accent-tint: #33211A;
+    --honey: #E0A254;
+    --honey-tint: #2E2418;
+    --olive: #8FAA84;
+    --olive-tint: #1F261C;
+    --brick: #E0836C;
+    --brick-tint: #2E1C17;
+    --focus: rgb(224 120 80 / 35%);
+    --on-accent: #17120E;
+
+    color-scheme: dark;
+  }
+}
+
+/* The Reduce motion switch, and the system preference, both just stop time. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration: 0ms;
+  }
+}
+
+html[data-reduce-motion='true'] {
+  --motion-duration: 0ms;
+}

@@ -1,0 +1,62 @@
+.wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.headCell {
+  height: 32px;
+  padding: 0 12px;
+  text-align: left;
+  vertical-align: middle;
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.right {
+  text-align: right;
+}
+
+.bodyCell {
+  height: 36px;
+  padding: 0 12px;
+  vertical-align: middle;
+  font-size: var(--fs-13);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+}
+
+.row {
+  transition: background-color var(--motion-duration) var(--motion-easing);
+}
+
+.row:hover .bodyCell {
+  background: var(--surface-alt);
+}
+
+.selected .bodyCell {
+  background: var(--accent-tint);
+}
+
+.selectable {
+  cursor: pointer;
+}
+
+.emptyRow {
+  padding: 0;
+}
+
+.emptyCell {
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}

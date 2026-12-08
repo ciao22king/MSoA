@@ -1,0 +1,117 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: var(--space-24);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-14);
+}
+
+/* The one gradient in the app: a faint warm wash behind the hero, top-left. */
+.hero::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 420px;
+  height: 420px;
+  background: radial-gradient(420px 420px at 0 0, var(--accent-tint), transparent 70%);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.heroTop {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.appName {
+  font-family: var(--font-display);
+  font-size: var(--fs-26);
+  font-variation-settings: 'opsz' 26;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  line-height: var(--lh-heading);
+  color: var(--text);
+}
+
+.appPath {
+  margin-top: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+.metrics {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin: var(--space-24) 0;
+}
+
+.actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 36px;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.key {
+  flex: none;
+  width: 120px;
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-size: var(--fs-13);
+  color: var(--text);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--text);
+  word-break: break-all;
+}
+
+.muted {
+  color: var(--text-3);
+}
+
+.error {
+  color: var(--brick);
+}

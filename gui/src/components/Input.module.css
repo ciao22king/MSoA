@@ -1,0 +1,33 @@
+.input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  color: var(--text);
+  font-size: var(--fs-13);
+  transition: border-color var(--motion-duration) var(--motion-easing);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+.input:hover {
+  border-color: var(--border-strong);
+}
+
+.small {
+  height: 32px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+.readOnly {
+  background: var(--bg-sunken);
+  color: var(--text-2);
+}

@@ -1,0 +1,57 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { UnlistenFn } from '@tauri-apps/api/event';
+
+/** What the System card shows; every field comes from the machine or the CLI. */
+export type SystemInfo = {
+  os: string;
+  osVersion: string;
+  cliPath: string | null;
+  msoaVersion: string | null;
+  dataDir: string | null;
+  modelPresent: boolean;
+};
+
+export type RunStream = 'stdout' | 'stderr';
+
+export type OutputEvent = {
+  runId: string;
+  stream: RunStream;
+  line: string;
+};
+
+export type DoneEvent = {
+  runId: string;
+  /** 124 when the run was stopped from the window. */
+  code: number;
+  ms: number;
+};
+
+/**
+ * The `msoa` the window would run. No argument reads the path from Settings;
+ * an empty string ignores it and looks again, which is what Detect does.
+ */
+export function whichCli(path?: string): Promise<string | null> {
+  return invoke<string | null>('msoa_which', { path: path ?? null });
+}
+
+export function systemInfo(): Promise<SystemInfo> {
+  return invoke<SystemInfo>('system_info');
+}
+
+/** Starts `msoa <argv>` and streams it as `msoa://output` then `msoa://done`. */
+export function startRun(argv: string[], runId: string): Promise<void> {
+  return invoke('msoa_run', { argv, runId });
+}
+
+export function stopRun(runId: string): Promise<void> {
+  return invoke('msoa_stop', { runId });
+}
+
+export function onRunOutput(handler: (event: OutputEvent) => void): Promise<UnlistenFn> {
+  return listen<OutputEvent>('msoa://output', (event) => handler(event.payload));
+}
+
+export function onRunDone(handler: (event: DoneEvent) => void): Promise<UnlistenFn> {
+  return listen<DoneEvent>('msoa://done', (event) => handler(event.payload));
+}

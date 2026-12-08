@@ -1,0 +1,74 @@
+name: MSoA desktop app
+
+# Artifacts only: there is no release and no tag here. Open the run and download
+# the three archives from its summary.
+
+on:
+  push:
+    paths:
+      - 'gui/**'
+      - '.github/workflows/gui.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            artifact: msoa-gui-windows-x64
+            bundle: gui/src-tauri/target/release/bundle/nsis/*.exe
+          - name: macOS x64
+            os: macos-13
+            artifact: msoa-gui-macos-x64
+            bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
+          - name: macOS arm64
+            os: macos-14
+            artifact: msoa-gui-macos-arm64
+            bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
+    steps:
+      - name: Checkout MSoA
+        uses: actions/checkout@v4
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        working-directory: gui
+        run: npm ci
+
+      - name: Build the frontend
+        working-directory: gui
+        run: npm run build
+
+      - name: Build the app
+        working-directory: gui
+        run: npx tauri build
+
+      - name: Collect the installer
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          shopt -s nullglob
+          for file in ${{ matrix.bundle }}; do
+            cp "$file" artifacts/
+          done
+          ls -l artifacts
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: artifacts/*
+          if-no-files-found: error

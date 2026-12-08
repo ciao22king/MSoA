@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Cream squircle, 23% radius, with the hairline border inset by one pixel. -->
+  <rect x="0" y="0" width="1024" height="1024" rx="235.52" ry="235.52" fill="#FBF7F2" />
+  <rect x="0.5" y="0.5" width="1023" height="1023" rx="235.02" ry="235.02" fill="none" stroke="#E7DBCC" stroke-width="1" />
+  <!-- Three terracotta bars, 9 high with 15 gaps, the top one lifted 4 and shortened: a gate opening. -->
+  <rect x="392" y="479.5" width="240" height="9" rx="4.5" fill="#B4553A" />
+  <rect x="322" y="503.5" width="380" height="9" rx="4.5" fill="#B4553A" />
+  <rect x="282" y="527.5" width="460" height="9" rx="4.5" fill="#B4553A" />
+</svg>
