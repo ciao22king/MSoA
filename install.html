@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install MSoA — macOS and Windows</title>
+<meta name="description" content="Install MSoA with Homebrew, the installer script, Scoop or PowerShell, and download the desktop app for macOS and Windows.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="Install MSoA">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/install.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="#desktop">Desktop app</a>
+      <a href="#limits">Limits</a>
+      <a href="support.html">Version support</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="ghost" href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="band" id="install">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Install</p>
+        <h2>Pick your machine.</h2>
+        <p class="section-lede">Every route installs the same command line tool. Nothing else is fetched or compiled: MSoA is bash 3.2 on macOS and PowerShell 2.0 on Windows, with no dependencies.</p>
+      </div>
+
+      <div class="tabs" data-tabs>
+        <div class="tablist" role="tablist" aria-label="Install method">
+          <button role="tab" id="tab-mac" aria-controls="panel-mac" aria-selected="true">macOS</button>
+          <button role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false" tabindex="-1">Windows</button>
+          <button role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="false" tabindex="-1">By hand</button>
+        </div>
+
+        <div class="panel" id="panel-mac" role="tabpanel" aria-labelledby="tab-mac">
+          <p class="panel-note">Homebrew, macOS 10.13 or newer:</p>
+          <div class="cmd cmd-block">
+            <code>brew install ciao22king/msoa/msoa</code>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="panel-note">No Homebrew? The installer needs nothing but the bash your Mac already has:</p>
+          <div class="cmd cmd-block">
+            <code>cur&#108; -fsSL https://raw.githubusercontent&#46;com/ciao22king/MSoA/main/install.sh &#124; bash</code>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="panel-note">Then check what it found on this machine:</p>
+          <div class="cmd cmd-block">
+            <code>msoa doctor</code>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+        </div>
+
+        <div class="panel" id="panel-win" role="tabpanel" aria-labelledby="tab-win" hidden>
+          <p class="panel-note">Scoop, in PowerShell:</p>
+          <div class="cmd cmd-block">
+            <code>scoop bucket add msoa https://github.com/ciao22king/scoop-msoa; scoop install msoa</code>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="panel-note">Or with the installer, on Windows 7 and newer:</p>
+          <div class="cmd cmd-block">
+            <code>irm https://raw.githubusercontent&#46;com/ciao22king/MSoA/main/install.ps1 &#124; iex</code>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="panel-note">Windows XP has no TLS 1.2 to download with: unpack <code>msoa-0.1.2.zip</code> and run <code>install.ps1</code> from there. No administrator either way.</p>
+        </div>
+
+        <div class="panel" id="panel-manual" role="tabpanel" aria-labelledby="tab-manual" hidden>
+          <p class="panel-note">The command line tool on its own, for a machine with neither Homebrew nor Scoop. Unpack and run:</p>
+          <div class="cmd cmd-block">
+            <code>./setup.sh</code>
+            <button class="copy" type="button" aria-label="Copy command">Copy</button>
+          </div>
+          <p class="panel-note">On Windows, from the same zip: <code>setup.bat</code>, or <code>setup.ps1</code> where the execution policy allows it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap desktop" id="desktop">
+    <div class="section-head">
+      <p class="eyebrow">Desktop app · 0.1.2</p>
+      <h2>Same engine, a window around it.</h2>
+      <p class="section-lede">A small native app for driving the command line without typing it: what this machine is, which apps MSoA has translated, what each one still needs, and a log of what actually happened. Install the command line tool first — the app finds it, or you point at it in Settings.</p>
+    </div>
+    <div class="downloads">
+      <a class="dl" href="https://github.com/ciao22king/MSoA/releases/latest">
+        <span class="dl-os">macOS · Apple Silicon</span>
+        <span class="dl-file">MSoA-0.1.2-macos-arm64.dmg</span>
+      </a>
+      <a class="dl" href="https://github.com/ciao22king/MSoA/releases/latest">
+        <span class="dl-os">macOS · Intel</span>
+        <span class="dl-file">MSoA-0.1.2-macos-x64.dmg</span>
+      </a>
+      <a class="dl" href="https://github.com/ciao22king/MSoA/releases/latest">
+        <span class="dl-os">Windows · x64</span>
+        <span class="dl-file">MSoA-0.1.2-windows-x64-setup.exe</span>
+      </a>
+      <a class="dl" href="https://github.com/ciao22king/MSoA/releases/latest">
+        <span class="dl-os">Command line only</span>
+        <span class="dl-file">msoa-0.1.2.zip</span>
+      </a>
+    </div>
+    <div class="alert">
+      <p><strong>The macOS app is signed ad-hoc, not with an Apple Developer ID.</strong> Gatekeeper stops the first launch: right-click the app → <em>Open</em> → <em>Open</em> again, or allow it once in System Settings → Privacy &amp; Security. Leave Gatekeeper on. On Windows, SmartScreen shows a blue panel once: <em>More info</em> → <em>Run anyway</em>.</p>
+    </div>
+  </section>
+
+  <section class="wrap limits" id="limits">
+    <div class="section-head">
+      <p class="eyebrow">Limits, before you open an issue</p>
+      <h2>What MSoA will not do.</h2>
+    </div>
+    <ul class="list list-tight">
+      <li><strong>It cannot add APIs your OS never had.</strong> <code>scan</code> and <code>inspect</code> name the missing framework or symbol instead of handing you something that crashes somewhere else.</li>
+      <li><strong>It does not make an unsupported Mac supported.</strong> It is not an OS installer, not OpenCore, not a Hackintosh and not a virtual machine.</li>
+      <li><strong>An arm64-only app still needs an arm64 Mac.</strong> No gate-lowering changes the instruction set.</li>
+      <li><strong>The macOS app has no Developer ID signature</strong> and no notarisation — a yearly certificate was not worth it for a tool that runs locally.</li>
+      <li><strong>It is beta.</strong> Something will not work. Open an issue and it gets fixed; contributions are welcome, other people’s code is not.</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="index.html#how">How it works</a>
+      <a href="support.html">Version support</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/README-macOS.md">macOS guide</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/README-Windows.md">Windows guide</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
