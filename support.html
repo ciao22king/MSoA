@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version support — MSoA</title>
+<meta name="description" content="Which macOS and Windows releases MSoA runs on, what a lifted gate does and what may still stop an app.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="Version support — MSoA">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/support.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="index.html#how">How it works</a>
+      <a href="install.html">Install</a>
+      <a href="#model">The model</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="ghost" href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="wrap steps" id="support">
+    <div class="section-head">
+      <p class="eyebrow">Version support</p>
+      <h2>No version maps to another version.</h2>
+      <p class="section-lede">MSoA removes the gate and then tells you the truth about what is left. The same build runs on every macOS that <code>/bin/bash</code> supports.</p>
+    </div>
+    <table class="version-table">
+      <caption class="visually-hidden">What may still stop an app after its version gate has been lifted, per macOS release</caption>
+      <thead>
+        <tr><th scope="col">Your macOS</th><th scope="col">Newer gate lifted</th><th scope="col">What may still stop it</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">10.15 Catalina</th><td>Yes, 11–15+</td><td>System APIs added later; arm64-only builds</td></tr>
+        <tr><th scope="row">11 Big Sur</th><td>Yes</td><td>APIs added in 12+; arm64-only builds on Intel</td></tr>
+        <tr><th scope="row">12 Monterey</th><td>Yes</td><td>APIs added in 13+</td></tr>
+        <tr><th scope="row">13 Ventura</th><td>Yes</td><td>APIs added in 14+</td></tr>
+        <tr><th scope="row">14 Sonoma and later</th><td>Usually already fine</td><td>The app’s own requirements</td></tr>
+      </tbody>
+    </table>
+    <p class="after-table">Apple Silicon and Intel stay apart: an arm64-only app cannot run on an Intel Mac, and an x86_64-only app on Apple Silicon needs Rosetta 2. On Windows, the port runs from XP SP3 through 11 on the architectures the release ships — an MSIX <code>MinVersion</code> is a real gate and is lowered; an unpackaged <code>.exe</code> that checks the version while it runs is answered with the compatibility layer Windows already has, not with an edit to the file.</p>
+  </section>
+
+  <section class="wrap model" id="model">
+    <div class="model-inner">
+      <div>
+        <p class="eyebrow">Comes with the tool</p>
+        <h2>MSoA-0.5B picks the plan.</h2>
+        <p>A 785-parameter model trained to choose the compression plan for a given payload, shipped with MSoA so the tool stays dependency-free. Its measured results are published next to it, failures included.</p>
+      </div>
+      <div class="model-links">
+        <a class="btn btn-quiet" href="https://huggingface.co/Ciao22/MSoA-0.5B">The model</a>
+        <a class="btn btn-quiet" href="https://huggingface.co/datasets/Ciao22/MSoA-bench">Benchmark results</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/README-macOS.md">macOS guide</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/README-Windows.md">Windows guide</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
