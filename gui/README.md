@@ -47,13 +47,18 @@ Artifacts land in `gui/src-tauri/target/release/bundle/`:
 
 ## Where the downloads come from
 
-`.github/workflows/gui.yml` builds all three on a push that touches `gui/**`, or
-by hand from the Actions tab. Each run uploads `MSoA-windows-x64`,
-`MSoA-macos-x64` and `MSoA-macos-arm64` as artifacts. There is no release and no
-tag: take the file from the run summary. The installer inside is renamed by the
-workflow, with the version read from `tauri.conf.json`, so it says which machine
-it is for: `MSoA-<version>-windows-x64-setup.exe`, `MSoA-<version>-macos-x64.dmg`,
-`MSoA-<version>-macos-arm64.dmg`.
+`.github/workflows/gui.yml` builds all three on a push that touches `gui/**`, on
+a tag `v*`, or by hand from the Actions tab. Each run uploads
+`MSoA-windows-x64`, `MSoA-macos-x64` and `MSoA-macos-arm64` as artifacts, and a
+run for a tag first refuses a tag that disagrees with the bundle version.
+
+The installers people download are on that tag's release,
+[github.com/ciao22king/MSoA/releases](https://github.com/ciao22king/MSoA/releases):
+the workflow attaches them with `gh release upload`, renamed with the version read
+from `tauri.conf.json` so each says which machine it is for:
+`MSoA-<version>-windows-x64-setup.exe`, `MSoA-<version>-macos-x64.dmg`,
+`MSoA-<version>-macos-arm64.dmg`. The artifacts are the same files, kept 90 days;
+the release is the copy that stays.
 
 macOS builds are signed ad hoc, not notarised. The first time you open the app,
 Gatekeeper will refuse it: right-click the app, choose **Open**, then **Open** in

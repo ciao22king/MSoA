@@ -194,20 +194,22 @@ version while it runs — see [README-Windows.md](README-Windows.md).
 
 ## Download the desktop app
 
-The GUI is built by the CI and kept as a build artifact, not as a release. Open
-[Actions → GUI](https://github.com/ciao22king/MSoA/actions/workflows/gui.yml),
-take the newest green run and download the archive for your machine from its
-summary. GitHub requires you to be signed in to download an artifact, and
-artifacts expire after 90 days.
+The desktop app and the CLI both live on the releases page,
+[github.com/ciao22king/MSoA/releases/latest](https://github.com/ciao22king/MSoA/releases/latest).
+Each version keeps its own files there, so a download does not expire the way a
+CI artifact does, and the page needs no GitHub sign-in.
 
-Which one to take — the number in the name is the version of that build:
+Four files, each named for the machine it runs on:
 
 - **Windows**: `MSoA-0.1.2-windows-x64-setup.exe`, an NSIS installer for the
   current user (no administrator).
 - **Mac with an Intel processor**: `MSoA-0.1.2-macos-x64.dmg`.
 - **Mac with Apple Silicon (M1 or later)**: `MSoA-0.1.2-macos-arm64.dmg`.
   To see which Mac you have: Apple menu → About This Mac → *Chip* (Apple M…) or
-  *Processor* (Intel).
+  *Processor* (Intel). The arm64 image is the one for an Apple Silicon Mac and
+  the x64 one only for an Intel Mac; neither runs on the other.
+- **The CLI on its own**: `msoa-0.1.2.zip`, the same tree `setup.sh` installs by
+  hand, for a machine with neither Homebrew nor Scoop.
 
 On macOS the app is not signed with an Apple certificate, so Gatekeeper blocks
 the first launch: open the app with the right mouse button → **Open** → **Open**
@@ -218,8 +220,8 @@ On Windows, SmartScreen shows a blue panel the first time: **More info** →
 **Run anyway**.
 
 The desktop app does not ship the CLI: install `msoa` first (Homebrew, Scoop or
-the zip), and it is found automatically; if it is somewhere else, the path is set
-in Settings.
+the zip above), and it is found automatically; if it is somewhere else, the path
+is set in Settings.
 
 ## Documentation
 
