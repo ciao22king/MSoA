@@ -1208,6 +1208,38 @@ $deflateScore = Invoke-MsoaAiScore -Model $aiModel -Vector (Get-MsoaAiVector -Pr
 $scoreNote = ('bzip2 {0:F4}, deflate 1 {1:F4}' -f $bzipScore, $deflateScore)
 Check 'the PowerShell scorer matches the macOS numbers' ([Math]::Abs($bzipScore - 5.8097) -lt 0.002 -and [Math]::Abs($deflateScore - 3.1810) -lt 0.002) $scoreNote
 
+# The model is a tab file whose numbers carry a dot, so it has to be read with
+# the invariant culture whatever locale the machine speaks: under an Italian
+# culture "." is the thousands separator and a bias of 0.125 arrives as 125.
+# The two reads are compared with each other, never with typed numbers.
+$savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+$italianModel = $null
+$italianScore = [double]::NaN
+$italianJson = ''
+$italianPlan = New-Object PSObject -Property @{ Level = 9; Method = 'bzip2'; Score = $bzipScore }
+try {
+  [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('it-IT')
+  $italianModel = Read-MsoaAiModel
+  try {
+    $italianScore = Invoke-MsoaAiScore -Model $italianModel -Vector (Get-MsoaAiVector -Profile $parityProfile -Plan $bzipPlan -Goal 'size')
+  }
+  catch { $italianScore = [double]::NaN }
+  $italianJson = Get-MsoaAiJson -Target 'C:\tmp\payload' -Goal 'size' -Plan $italianPlan -Profile $parityProfile -Output 'C:\tmp\payload-optimized.zip' -BytesAfter 0 -Seconds 1.25 -DryRun $true
+}
+finally {
+  [System.Threading.Thread]::CurrentThread.CurrentCulture = $savedCulture
+}
+$biasKeys = @($aiModel.B.Keys | Sort-Object)
+$biasDiffs = @()
+foreach ($biasKey in $biasKeys) {
+  if ($aiModel.B[$biasKey] -ne $italianModel.B[$biasKey]) { $biasDiffs += $biasKey }
+}
+Check 'the model reads the same biases under an Italian culture' ($biasKeys.Count -ge 2 -and $biasDiffs.Count -eq 0) ('{0} biases, {1} differ: {2}' -f $biasKeys.Count, $biasDiffs.Count, ($biasDiffs -join ', '))
+CheckEqual 'an Italian culture loads the model without complaint' '' ([string]$italianModel.Problem)
+Check 'an Italian culture scores the plan the same' ([Math]::Abs($italianScore - $bzipScore) -lt 0.0000001) ('{0} vs {1}' -f $italianScore, $bzipScore)
+CheckMatch 'the JSON keeps its numbers in invariant form' '"score":-?[0-9]+\.[0-9]{4},"bytes_before":127000' $italianJson
+CheckMatch 'and its seconds too' '"seconds":1\.25' $italianJson
+
 # A verb inside the sentence, not in front of it.
 $sentence = Invoke-MsoaChild -CliArguments @('comprimi', $aiText, '--dry-run')
 CheckMatch 'a verb in the sentence activates the optimiser' 'MSoA-0.5B' $sentence.Output

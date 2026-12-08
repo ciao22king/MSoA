@@ -117,7 +117,9 @@ function Read-MsoaAiModel {
     if ($fields[0] -match '^B([0-9]+)$') {
       $layer = $Matches[1]
       $value = 0.0
-      if (-not [double]::TryParse($fields[2], [ref]$value)) { $model.Problem = ('bad bias: {0}' -f $line); return $model }
+      if (-not [double]::TryParse($fields[2], [System.Globalization.NumberStyles]::Float, $culture, [ref]$value)) {
+        if (-not [double]::TryParse($fields[2], [ref]$value)) { $model.Problem = ('bad bias: {0}' -f $line); return $model }
+      }
       if ([double]::IsNaN($value) -or [double]::IsInfinity($value)) {
         $model.Problem = ('bad bias: {0}' -f $line)
         return $model
@@ -802,7 +804,11 @@ function Invoke-MsoaAi {
     else { $payloadText = ('{0}, {1}' -f $profile.Kind, $payloadText) }
     Write-MsoaField 'payload' $payloadText
     Write-MsoaField 'objective' $goal
-    Write-MsoaField 'profile' ('text {0:N4} / gzip {1:N4} / cores {2}' -f $profile.TextRatio, $profile.GzipRatio, $profile.Cores)
+    # Invariant, like the numbers the macOS build prints with printf: the ratios
+    # are read by the suite and by whoever compares the two builds, so a comma
+    # from an Italian Windows would silently change the line.
+    $reportCulture = [System.Globalization.CultureInfo]::InvariantCulture
+    Write-MsoaField 'profile' ('text {0} / gzip {1} / cores {2}' -f $profile.TextRatio.ToString('N4', $reportCulture), $profile.GzipRatio.ToString('N4', $reportCulture), $profile.Cores)
     Write-MsoaField 'model' ('{0}, {1} parameters, {2}' -f [System.IO.Path]::GetFileName($model.Path), $model.Params, (Format-MsoaAiDims -Model $model))
     if (-not (Test-MsoaAiTar)) {
       Write-MsoaNote 'this host cannot set a deflate level, so the plans are store and the default deflate'
@@ -877,6 +883,12 @@ function Get-MsoaAiJson {
   $outputPath = $Output -replace '\\', '\\' -replace '"', '\"'
   $dry = 'false'
   if ($DryRun) { $dry = 'true' }
-  return ('{{"target":"{0}","goal":"{1}","level":{2},"method":"{3}","score":{4},"bytes_before":{5},"bytes_after":{6},"seconds":{7},"output":"{8}","dry_run":{9}}}' -f `
-      $path, $Goal, $Plan.Level, $Plan.Method, ('{0:F4}' -f $Plan.Score), $Profile.Bytes, $BytesAfter, ('{0:F2}' -f $Seconds), $outputPath, $dry)
+  # JSON is read by other programs, so its numbers keep the dot: under an
+  # Italian culture a decimal comma would sit next to the member comma.
+  $jsonCulture = [System.Globalization.CultureInfo]::InvariantCulture
+  $values = @(
+    $path, $Goal, [string]$Plan.Level, $Plan.Method, $Plan.Score.ToString('F4', $jsonCulture),
+    [string]$Profile.Bytes, [string]$BytesAfter, $Seconds.ToString('F2', $jsonCulture), $outputPath, $dry
+  )
+  return ('{{"target":"{0}","goal":"{1}","level":{2},"method":"{3}","score":{4},"bytes_before":{5},"bytes_after":{6},"seconds":{7},"output":"{8}","dry_run":{9}}}' -f $values)
 }

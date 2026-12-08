@@ -838,7 +838,7 @@ arrive as `?`.
 pwsh -NoProfile -File win\tests\smoke.ps1
 ```
 
-595 checks, and they run on Windows, Linux and macOS. The suite builds its own
+600 checks, and they run on Windows, Linux and macOS. The suite builds its own
 PE and MSIX fixtures (`win/tests/fixtures.ps1`), so it needs no sample app:
 everything that would need a real Windows machine goes through the overrides
 above. It covers the PE reader, the manifest rewriter, the package gate, the
@@ -960,7 +960,9 @@ The scorer is a PowerShell port of the same 30-feature network — a stock Windo
 has no `awk`, so `win/lib/85-ai.ps1` reads `data/ai/student.tsv` and runs the
 tanh layers itself. The numbers agree with the macOS runtime to four decimals,
 and the suite checks one known profile against it, so the two builds cannot
-drift apart silently.
+drift apart silently. The model and the profile line are read with the invariant
+culture, so an Italian Windows loads the same weights and `msoa ai` prints the
+same numbers — and the same valid JSON — as an English one.
 
 What the host can execute is measured, not assumed. On Windows 10 1803 and newer
 `tar.exe` is bsdtar, and it writes a zip at a chosen deflate level and with
