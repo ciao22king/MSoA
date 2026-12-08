@@ -1795,7 +1795,7 @@ Check 'the translation is in place' (Test-Path -LiteralPath $updApp)
 $originReport = Get-UpdReportText
 CheckMatch 'translate --repo writes an origin line' '(?m)^origin: repo Ciao22/MyApp' $originReport
 CheckMatch 'and the result line is still there' '(?m)^result\s*:\s*translated' $originReport
-CheckMatch 'and the input line' '(?m)^input\s*:\s*/.*MyApp\.exe' $originReport
+CheckMatch 'and the input line' '(?m)^input\s*:\s*(?:/|[A-Za-z]:[\\/]|\\\\).*MyApp\.exe' $originReport
 
 $historyWithOrigin = Invoke-MsoaChild -CliArguments @('history')
 CheckEqual 'history still exits 0 with an origin line' '0' $historyWithOrigin.Code $historyWithOrigin.Output
@@ -2075,7 +2075,8 @@ $uaBrokenBytes = [System.IO.File]::ReadAllBytes($uaCopies['Broken'])
 $uaSecond = Get-HostOutput { $script:UaCode = Invoke-MsoaUpdateAll -Arguments @() }
 CheckEqual 'a failed app makes update-all exit 1' '1' $script:UaCode
 CheckMatch 'the failure is recorded with its reason' 'Broken\s+1\.0\.0 -> 3\.0\.0\s+\(failed\)' $uaSecond
-CheckMatch 'and the summary counts it' 'updated 0, up-to-date 2, failed 1, skipped 1, no origin 1' $uaSecond
+$uaSecondSummary = (@($uaSecond -split "`n" | Where-Object { $_ -match 'updated \d+, up-to-date' }) -join ' | ').Trim()
+Check 'and the summary counts it' ($uaSecondSummary -match 'updated 0, up-to-date 2, failed 1, skipped 1, no origin 1') ("actual: '{0}'" -f $uaSecondSummary)
 CheckMatch 'the summary names what failed' 'could not be updated: Broken' $uaSecond
 Check 'the walk continued with the apps after it' ($uaSecond -match 'Cur\s+2\.0\.0 -> 2\.0\.0\s+\(up-to-date\)')
 Check 'the failed app is untouched' (([System.IO.File]::ReadAllBytes($uaCopies['Broken'])).Length -eq $uaBrokenBytes.Length)
