@@ -48,9 +48,12 @@ Artifacts land in `gui/src-tauri/target/release/bundle/`:
 ## Where the downloads come from
 
 `.github/workflows/gui.yml` builds all three on a push that touches `gui/**`, or
-by hand from the Actions tab. Each run uploads `msoa-gui-windows-x64`,
-`msoa-gui-macos-x64` and `msoa-gui-macos-arm64` as artifacts. There is no
-release and no tag: take the file from the run summary.
+by hand from the Actions tab. Each run uploads `MSoA-windows-x64`,
+`MSoA-macos-x64` and `MSoA-macos-arm64` as artifacts. There is no release and no
+tag: take the file from the run summary. The installer inside is renamed by the
+workflow, with the version read from `tauri.conf.json`, so it says which machine
+it is for: `MSoA-<version>-windows-x64-setup.exe`, `MSoA-<version>-macos-x64.dmg`,
+`MSoA-<version>-macos-arm64.dmg`.
 
 macOS builds are signed ad hoc, not notarised. The first time you open the app,
 Gatekeeper will refuse it: right-click the app, choose **Open**, then **Open** in

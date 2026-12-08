@@ -20,19 +20,22 @@ jobs:
         include:
           - name: Windows x64
             os: windows-latest
-            artifact: msoa-gui-windows-x64
+            artifact: MSoA-windows-x64
             bundle: gui/src-tauri/target/release/bundle/nsis/*.exe
+            installer: windows-x64-setup.exe
           # macos-13 and macos-14 were retired by GitHub (macOS 14 went on
           # 2 November 2026) and a job aimed at them is cancelled before it
           # starts, so this asks for the current Intel and Apple Silicon images.
           - name: macOS x64
             os: macos-15-intel
-            artifact: msoa-gui-macos-x64
+            artifact: MSoA-macos-x64
             bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
+            installer: macos-x64.dmg
           - name: macOS arm64
             os: macos-15
-            artifact: msoa-gui-macos-arm64
+            artifact: MSoA-macos-arm64
             bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
+            installer: macos-arm64.dmg
     steps:
       - name: Checkout MSoA
         uses: actions/checkout@v4
@@ -59,14 +62,25 @@ jobs:
         working-directory: gui
         run: npx tauri build
 
-      - name: Collect the installer
+      # The name the user sees is built here, not left to the bundler: Tauri
+      # writes MSoA_0.1.1_aarch64.dmg and MSoA_0.1.1_x64-setup.exe, which do not
+      # say what machine they are for. The version is read from the bundle
+      # config, so the file and the app inside it cannot disagree.
+      - name: Name the installer
         shell: bash
         run: |
+          version=$(node -p "require('./gui/src-tauri/tauri.conf.json').version")
           mkdir -p artifacts
           shopt -s nullglob
+          found=0
           for file in ${{ matrix.bundle }}; do
-            cp "$file" artifacts/
+            cp "$file" "artifacts/MSoA-${version}-${{ matrix.installer }}"
+            found=$((found + 1))
           done
+          if [ "$found" -eq 0 ]; then
+            echo "no installer was produced for ${{ matrix.name }}" >&2
+            exit 1
+          fi
           ls -l artifacts
 
       - name: Upload the installer

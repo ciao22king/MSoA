@@ -192,6 +192,35 @@ On Windows the same three steps are `msoa scan`, `msoa compat` and
 `msoa install`, with `msoa run` for an unpackaged `.exe` that checks the
 version while it runs — see [README-Windows.md](README-Windows.md).
 
+## Download the desktop app
+
+The GUI is built by the CI and kept as a build artifact, not as a release. Open
+[Actions → GUI](https://github.com/ciao22king/MSoA/actions/workflows/gui.yml),
+take the newest green run and download the archive for your machine from its
+summary. GitHub requires you to be signed in to download an artifact, and
+artifacts expire after 90 days.
+
+Which one to take — the number in the name is the version of that build:
+
+- **Windows**: `MSoA-0.1.1-windows-x64-setup.exe`, an NSIS installer for the
+  current user (no administrator).
+- **Mac with an Intel processor**: `MSoA-0.1.1-macos-x64.dmg`.
+- **Mac with Apple Silicon (M1 or later)**: `MSoA-0.1.1-macos-arm64.dmg`.
+  To see which Mac you have: Apple menu → About This Mac → *Chip* (Apple M…) or
+  *Processor* (Intel).
+
+On macOS the app is not signed with an Apple certificate, so Gatekeeper blocks
+the first launch: open the app with the right mouse button → **Open** → **Open**
+again, or go to System Settings → Privacy & Security and choose **Open Anyway**.
+Leave Gatekeeper on.
+
+On Windows, SmartScreen shows a blue panel the first time: **More info** →
+**Run anyway**.
+
+The desktop app does not ship the CLI: install `msoa` first (Homebrew, Scoop or
+the zip), and it is found automatically; if it is somewhere else, the path is set
+in Settings.
+
 ## Documentation
 
 | Document | What is in it |
