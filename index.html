@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSoA — Run the app, keep the system</title>
+<meta name="description" content="MSoA takes an app that demands a newer macOS or Windows and makes a copy that launches on the machine you already have. No root, no virtual machine, no changes to the system. macOS 10.13+, Windows XP+.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="MSoA — Run the app, keep the system">
+<meta property="og:description" content="Run an app built for a newer macOS or Windows on the system you actually have. One app is changed; the OS, its updates and every other app are left alone.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="/" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="install.html">Install</a>
+      <a href="install.html#desktop">Desktop app</a>
+      <a href="install.html#limits">Limits</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="ghost" href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <p class="eyebrow">macOS 10.13+ · Windows XP+ · Apache 2.0</p>
+      <h1>Run the app.<br>Keep the system.</h1>
+      <p class="lede">MSoA takes an app that says it needs a newer macOS or a newer Windows and makes a copy that launches on the machine you already have. It lowers the app’s version gates, rebinds the libraries you supply, signs the copy again — and leaves the operating system, its updates and every other app exactly as they were.</p>
+      <div class="actions">
+        <a class="btn btn-primary btn-lg" href="https://github.com/ciao22king/MSoA/releases/latest">Download MSoA 0.1.2</a>
+        <a class="btn btn-quiet btn-lg" href="#how">How it works</a>
+      </div>
+      <ul class="facts">
+        <li>No root, no administrator</li>
+        <li>No virtual machine</li>
+        <li>One app changed, the rest untouched</li>
+        <li><code>msoa revert</code> undoes it</li>
+      </ul>
+    </div>
+
+    <figure class="terminal" aria-label="Example: the plan msoa prints before it touches anything">
+      <div class="terminal-bar">
+        <span class="terminal-title">msoa compat — the plan, before anything is touched</span>
+      </div>
+      <pre><code><span class="pr">$</span> msoa compat ~/Downloads/SomeApp.dmg --json
+{
+  <span class="k">"schema"</span>: 1,
+  <span class="k">"verdict"</span>: <span class="s">"translatable-with-shim"</span>,
+  <span class="k">"gate"</span>: {
+    <span class="k">"needsPatch"</span>: true,
+    <span class="k">"required"</span>: <span class="s">"12.0"</span>,
+    <span class="k">"host"</span>: <span class="s">"10.15.7"</span>
+  },
+  <span class="k">"frameworks"</span>: [
+    { <span class="k">"name"</span>: <span class="s">"Charts"</span>, <span class="k">"minimum"</span>: <span class="s">"13.0"</span>,
+      <span class="k">"present"</span>: false, <span class="k">"shim"</span>: true }
+  ],
+  <span class="k">"plan"</span>: [<span class="s">"translate"</span>, <span class="s">"shim"</span>]
+}</code></pre>
+      <figcaption>Read-only. The verdict, the missing pieces and the command that would carry the plan out — or the honest refusal.</figcaption>
+    </figure>
+  </section>
+
+  <section class="gate" aria-label="What changes">
+    <div class="wrap gate-inner">
+      <div class="gate-step">
+        <span class="gate-label">The app says</span>
+        <span class="gate-value">Requires macOS 12.0</span>
+      </div>
+      <span class="gate-arrow" aria-hidden="true">→</span>
+      <div class="gate-step">
+        <span class="gate-label">Your Mac runs</span>
+        <span class="gate-value">macOS 10.15.7</span>
+      </div>
+      <span class="gate-arrow" aria-hidden="true">→</span>
+      <div class="gate-step gate-step-end">
+        <span class="gate-label">MSoA produces</span>
+        <span class="gate-value">A signed copy that opens here</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap split" id="changes">
+    <div class="col">
+      <p class="eyebrow">What changes</p>
+      <h2>One app, changed on purpose.</h2>
+      <ul class="list">
+        <li><strong>Both gates.</strong> LaunchServices reads <code>LSMinimumSystemVersion</code>; dyld reads the Mach-O <code>minos</code>. Both are lowered — in the main bundle and in every nested bundle, helper, XPC service and framework.</li>
+        <li><strong>Libraries.</strong> Third-party dylibs you supply are rebound. A system library your OS genuinely never shipped can be stood in for by a stub that returns NULL, so the app opens and that one feature degrades.</li>
+        <li><strong>Signature.</strong> The copy is signed ad-hoc and re-packed, so it launches without gatekeeping itself to death.</li>
+        <li><strong>Tuning.</strong> Universal payloads are thinned to this Mac’s slice, work is fanned over the cores, packaging uses LZFSE, free space is checked, Rosetta 2 is detected.</li>
+      </ul>
+    </div>
+    <div class="col">
+      <p class="eyebrow">What is left alone</p>
+      <h2>The system stays the system.</h2>
+      <ul class="list">
+        <li><strong>Your macOS.</strong> The newest release your Mac officially runs keeps receiving security updates, drivers and firmware.</li>
+        <li><strong>SIP and <code>/System</code>.</strong> Nothing is written there. No kexts, no root, no patched system volume.</li>
+        <li><strong>Your other apps.</strong> They are not renamed, not re-signed, not re-versioned, not aware anything happened.</li>
+        <li><strong>The original file.</strong> It is never modified. <code>--replace</code> deletes it only after the new artifact has verified.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="statement">
+    <div class="wrap">
+      <blockquote>
+        <p>An app that needs an API your macOS never had cannot be fixed by a script, and MSoA will not pretend otherwise. <code>msoa scan</code> names the framework or the symbol and says no.</p>
+        <cite>A tool that lies to you costs more than the app it was meant to rescue.</cite>
+      </blockquote>
+    </div>
+  </section>
+
+  <section class="wrap steps" id="how">
+    <div class="section-head">
+      <p class="eyebrow">How it works</p>
+      <h2>Four commands, no surprises.</h2>
+      <p class="section-lede">Point MSoA at a <code>.app</code>, <code>.dmg</code>, <code>.zip</code>, <code>.pkg</code>, <code>.exe</code> or <code>.msix</code>. It reads what the app really needs, then carries out the plan it printed.</p>
+    </div>
+    <ol class="step-list">
+      <li>
+        <div class="step-n">01</div>
+        <div class="step-body">
+          <h3>Read the app</h3>
+          <p>Nothing is touched yet. You get the version gate, every dependency sorted as installed, bundled, absent-but-shimmable or missing-and-packable, and a verdict in plain words.</p>
+          <div class="cmd"><code>msoa scan ~/Downloads/SomeApp.dmg</code><button class="copy" type="button" data-copy="msoa scan ~/Downloads/SomeApp.dmg" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-n">02</div>
+        <div class="step-body">
+          <h3>Translate</h3>
+          <p>Lowers the two gates, rebinds libraries, signs ad-hoc and re-packs. The result goes to <code>~/Applications/MSoA</code> unless you pass <code>--output</code>.</p>
+          <div class="cmd"><code>msoa translate ~/Downloads/SomeApp.dmg</code><button class="copy" type="button" data-copy="msoa translate ~/Downloads/SomeApp.dmg" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-n">03</div>
+        <div class="step-body">
+          <h3>Install</h3>
+          <p>The whole job in one command: gate lowered, missing frameworks fetched, optimised for this machine, installed into <code>/Applications</code>, installer dropped and an icon on the Desktop.</p>
+          <div class="cmd"><code>msoa install ~/Downloads/SomeApp.dmg</code><button class="copy" type="button" data-copy="msoa install ~/Downloads/SomeApp.dmg" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-n">04</div>
+        <div class="step-body">
+          <h3>Undo, if you want</h3>
+          <p>Restores the <code>Info.plist</code> gates and the Mach-O deployment targets it lowered. On Windows the same three steps are <code>msoa scan</code>, <code>msoa compat</code> and <code>msoa install</code>.</p>
+          <div class="cmd"><code>msoa revert SomeApp.app</code><button class="copy" type="button" data-copy="msoa revert SomeApp.app" aria-label="Copy command">Copy</button></div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="install.html">Install</a>
+      <a href="install.html#desktop">Desktop app</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/README-macOS.md">macOS guide</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/README-Windows.md">Windows guide</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
