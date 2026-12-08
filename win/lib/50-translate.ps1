@@ -30,8 +30,17 @@ function Start-MsoaReport {
     return
   }
 
+  # One report per translation, never one per second: two translations that land
+  # in the same second (a suite of small apps, a script looping) would otherwise
+  # write the same file name and the second would bury the first, which is how a
+  # name that matches two translations came to match one.
   $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
   $path = Join-Path $dir ('{0}.log' -f $stamp)
+  $suffix = 2
+  while (Test-Path -LiteralPath $path) {
+    $path = Join-Path $dir ('{0}-{1}.log' -f $stamp, $suffix)
+    $suffix++
+  }
   $lines = @(
     ('MSoA {0}' -f $script:MsoaVersion),
     ('date   : {0}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')),
