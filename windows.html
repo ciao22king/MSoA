@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MSoA on Windows — XP through 11</title>
+<meta name="description" content="MSoA on Windows: MSIX MinVersion, PE manifest and runtime version checks, a per-user compatibility layer, stub DLLs. From Windows XP SP3 to 11, no administrator.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="MSoA on Windows">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/windows.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+<link rel="stylesheet" href="assets/site-4.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="#main">Windows</a>
+      <a href="faq.html">FAQ</a>
+      <a href="changelog.html">Changelog</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="wrap page-head">
+    <p class="eyebrow">Windows · XP SP3 through 11</p>
+    <h2>A gate on Windows is three different things.</h2>
+    <p class="section-lede">The macOS tool lowers one pair of gates. Windows has three, and each one is answered differently: an MSIX <code>MinVersion</code> is lowered, a PE manifest is rewritten, and a version check the app makes while it runs is answered with the compatibility layer Windows already ships. No administrator, no system files, no registry writes outside <code>HKCU</code>.</p>
+  </section>
+
+  <section class="wrap group">
+    <h2>The three gates</h2>
+    <table class="ref-table">
+      <thead><tr><th scope="col">The app checks</th><th scope="col">What MSoA does</th></tr></thead>
+      <tbody>
+        <tr><td>MSIX <code>MinVersion</code></td><td>Unpacks the package, lowers the manifest’s minimum build, re-packs it. Needs the Windows SDK only if you want to re-sign it yourself.</td></tr>
+        <tr><td><code>.exe</code> manifest</td><td>Rewrites the version in the PE header and the embedded manifest, back to 5.1 or 6.x if that is what the machine is.</td></tr>
+        <tr><td>A check at runtime</td><td>Records a per-user compatibility layer, so Windows itself answers the check. The file is not touched.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap group">
+    <h2>Commands</h2>
+    <p class="group-note">Familiar names, Windows answers. <code>scan</code> and <code>compat</code> read; <code>install</code> does the whole job.</p>
+    <table class="ref-table">
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>msoa scan &lt;app&gt;</code></td><td>Read-only report: gate, architecture, DLLs, manifest, verdict.</td></tr>
+        <tr><td><code>msoa compat &lt;app&gt;</code></td><td>The plan, item by item, and the command that does it. <code>--json</code> for scripts.</td></tr>
+        <tr><td><code>msoa install &lt;app&gt;</code></td><td>Translate, register the result, and put a shortcut on the Desktop.</td></tr>
+        <tr><td><code>msoa run &lt;app&gt;</code></td><td>Start an unpackaged <code>.exe</code> with the layer it expects, writing nothing.</td></tr>
+        <tr><td><code>msoa layer &lt;app&gt; --layer NAME</code></td><td>Record one per-user layer. <code>msoa layers</code> lists what Windows offers and what each one reports.</td></tr>
+        <tr><td><code>msoa shim &lt;app&gt;</code></td><td>Write the stub DLLs this PC lacks, byte by byte, so the app starts. No compiler needed.</td></tr>
+        <tr><td><code>msoa revert &lt;folder&gt;</code></td><td>Undo a translation from its <code>.msoa-orig</code> backup.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap group">
+    <h2>What the machine needs</h2>
+    <table class="ref-table">
+      <thead><tr><th scope="col">Windows</th><th scope="col">What is already there</th></tr></thead>
+      <tbody>
+        <tr><td>XP SP3</td><td>No PowerShell at all: the Windows Management Framework brings 2.0. Downloading needs TLS 1.2, so there install from a checkout or the release zip.</td></tr>
+        <tr><td>Vista</td><td>1.0, or 2.0 after the WMF update. Nothing else on Vista SP2.</td></tr>
+        <tr><td>7</td><td>2.0. WMF 5.1 is optional and nicer.</td></tr>
+        <tr><td>8 · 8.1</td><td>3.0 and 4.0.</td></tr>
+        <tr><td>10 · 11</td><td>5.1, and PowerShell 7 is used when it is installed.</td></tr>
+      </tbody>
+    </table>
+    <p class="after-table">The port is 32-bit safe, so it runs from the x86 PowerShell XP has as well as the x64 one. Nothing else is fetched: no module, no runtime, no package manager. <code>makeappx</code> and <code>signtool</code> matter only if you want to repack or sign an MSIX yourself; without them, <code>translate</code> leaves the unpacked package in place and says how to register it.</p>
+  </section>
+
+  <section class="wrap group">
+    <h2>Where it stops</h2>
+    <ul class="list list-tight">
+      <li><strong>Registering a package is a Windows 10/11 feature.</strong> On an older Windows <code>translate</code> still unpacks it and lowers the manifest, and tells you where to take it.</li>
+      <li><strong>An arm64 binary needs an arm64 PC.</strong> A layer changes what Windows answers, not what the processor can run.</li>
+      <li><strong>An imported DLL that does not exist is a stub, not a feature.</strong> The stub lets the app start; the one thing that needed it degrades, and <code>.msoa-shim.json</code> records it.</li>
+    </ul>
+  </section>
+
+  <section class="wrap model">
+    <div class="model-inner">
+      <div>
+        <p class="eyebrow">Next</p>
+        <h2>Install it on the PC.</h2>
+        <p>Scoop, the PowerShell installer, or the portable zip — no administrator in any of them.</p>
+      </div>
+      <div class="model-links">
+        <a class="btn btn-quiet" href="install.html">Install</a>
+        <a class="btn btn-quiet" href="https://github.com/ciao22king/MSoA/blob/main/README-Windows.md">Full Windows guide</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="faq.html">FAQ</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="support.html">Version support</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
