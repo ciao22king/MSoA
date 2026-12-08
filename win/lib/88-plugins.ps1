@@ -174,8 +174,11 @@ function Invoke-MsoaPluginCommand {
   $parent = Split-Path -Parent $App
   if (-not $parent) { $parent = (Get-Location).Path }
 
-  # The two streams go to files, not to pipes: a plugin that prints a lot can
-  # never fill a pipe and deadlock the wait below.
+  # The two streams are read while the plugin runs, not collected into files by
+  # the shell: a redirection added to the plugin's own line overrides the one the
+  # plugin wrote itself (that is how `echo ok>"%MSOA_PLUGIN_APP%\plugin.txt"`
+  # stopped producing its file), and the kernel buffers the pipe, which the reads
+  # below drain, so nothing can deadlock.
   $scratch = New-MsoaTempDir
   $outFile = Join-Path $scratch 'plugin.out'
   $errFile = Join-Path $scratch 'plugin.err'
@@ -184,22 +187,23 @@ function Invoke-MsoaPluginCommand {
   $info.UseShellExecute = $false
   $info.CreateNoWindow = $true
   $info.WorkingDirectory = $parent
+  $info.RedirectStandardOutput = $true
+  $info.RedirectStandardError = $true
   if ($script:MsoaIsWindows) {
-    # The line goes into a .cmd of its own, with the redirections after it,
-    # exactly as the branch below writes a .sh. cmd.exe /c on the line itself
-    # cannot carry a plugin that already has quotes in it — `echo
-    # ok>"%MSOA_PLUGIN_APP%\plugin.txt"` — because cmd strips the outer pair it
-    # is given, which leaves that redirection unterminated and the plugin dies
-    # with "The filename, directory name, or volume label syntax is incorrect."
+    # The line goes into a .cmd of its own, as it goes into a .sh below. cmd.exe
+    # /c on the line itself cannot carry a plugin that already has quotes in it:
+    # cmd strips the outer pair it is given, which leaves the plugin's own
+    # redirection unterminated ("The filename, directory name, or volume label
+    # syntax is incorrect.").
     $scriptPath = Join-Path $scratch 'plugin.cmd'
-    Write-MsoaTextFile -Path $scriptPath -Text ($Entry.Command + ' > "' + $outFile + '" 2> "' + $errFile + '"' + "`r`n")
+    Write-MsoaTextFile -Path $scriptPath -Text ($Entry.Command + "`r`n")
     $info.FileName = 'cmd.exe'
     $info.Arguments = '/c ""' + $scriptPath + '""'
   }
   else {
     # A host without cmd.exe: the same line, given to sh.
     $scriptPath = Join-Path $scratch 'plugin.sh'
-    Write-MsoaTextFile -Path $scriptPath -Text ($Entry.Command + ' > ' + (ConvertTo-MsoaShellQuote $outFile) + ' 2> ' + (ConvertTo-MsoaShellQuote $errFile) + "`n")
+    Write-MsoaTextFile -Path $scriptPath -Text ($Entry.Command + "`n")
     $info.FileName = 'sh'
     $info.Arguments = '"' + $scriptPath + '"'
   }
@@ -227,6 +231,9 @@ function Invoke-MsoaPluginCommand {
     }
   }
 
+  $outRead = $process.StandardOutput.ReadToEndAsync()
+  $errRead = $process.StandardError.ReadToEndAsync()
+
   $finished = $process.WaitForExit($Timeout * 1000)
   $code = 124
   if ($finished) {
@@ -235,6 +242,19 @@ function Invoke-MsoaPluginCommand {
   else {
     try { $process.Kill() } catch { }
     try { [void]$process.WaitForExit(5000) } catch { }
+  }
+
+  # What the plugin printed, kept in the two files the tail below reads. Bounded:
+  # a child the kill left running may still hold the pipe open.
+  foreach ($pair in @(@($outFile, $outRead), @($errFile, $errRead))) {
+    $captured = ''
+    try {
+      if ($pair[1].Wait(2000)) { $captured = [string]$pair[1].Result }
+    }
+    catch {
+      $captured = ''
+    }
+    try { Write-MsoaTextFile -Path $pair[0] -Text $captured } catch { }
   }
 
   $lines = @()
