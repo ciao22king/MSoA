@@ -16,7 +16,7 @@ export type EmptyStateProps = {
 export function EmptyState({ icon = 'folder', title, children, action, compact, className }: EmptyStateProps) {
   return (
     <div className={cx(styles.wrap, compact && styles.compact, className)}>
-      <span className={styles.icon}>
+      <span className={styles.icon} aria-hidden="true">
         <Icon name={icon} size={18} />
       </span>
       <div className={styles.body}>

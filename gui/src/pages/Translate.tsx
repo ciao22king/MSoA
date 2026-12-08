@@ -9,6 +9,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Field } from '../components/Field';
 import { Icon } from '../components/Icon';
 import { Input } from '../components/Input';
+import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
 import { Toggle } from '../components/Toggle';
 import { systemInfo } from '../lib/api';
@@ -248,6 +249,12 @@ export function Translate() {
         ) : null}
       </div>
 
+      {finished && run.result ? (
+        <LiveStatus>
+          Translation finished with exit {run.result.code} in {(run.result.ms / 1000).toFixed(2)} seconds.
+        </LiveStatus>
+      ) : null}
+
       {ok ? (
         <Card
           title="Translated"
@@ -257,6 +264,7 @@ export function Translate() {
                 variant="secondary"
                 size="small"
                 icon={<Icon name="folder" size={15} />}
+                aria-label="Reveal the output in its folder"
                 onClick={() => void reveal(outputPath)}
               >
                 Reveal

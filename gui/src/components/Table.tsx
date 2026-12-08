@@ -64,7 +64,18 @@ export function Table<T>({
                   key={key}
                   className={cx(styles.row, selected && styles.selected, selectable && styles.selectable)}
                   aria-selected={selectable ? selected : undefined}
+                  tabIndex={selectable ? 0 : undefined}
                   onClick={selectable ? () => onSelect?.(row) : undefined}
+                  onKeyDown={
+                    selectable
+                      ? (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            onSelect?.(row);
+                          }
+                        }
+                      : undefined
+                  }
                 >
                   {columns.map((column) => (
                     <td

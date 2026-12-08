@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/Button';
@@ -44,6 +44,8 @@ export function Plugins() {
   const [failure, setFailure] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  const opener = useRef<HTMLElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(() => {
     pluginsLoad()
@@ -60,9 +62,35 @@ export function Plugins() {
   }, [load]);
 
   useEffect(() => {
-    if (!sheet) return;
+    if (!sheet) {
+      opener.current?.focus();
+      opener.current = null;
+      return;
+    }
+    const node = sheetRef.current;
+    node?.querySelector<HTMLElement>('input, select, button')?.focus();
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSheet(null);
+      if (event.key === 'Escape') {
+        setSheet(null);
+        return;
+      }
+      if (event.key !== 'Tab' || !node) return;
+      const focusable = Array.from(
+        node.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -71,11 +99,13 @@ export function Plugins() {
   const parsed = useMemo(() => parsePlugins(lines.join('\n')), [lines]);
 
   const openAdd = () => {
+    opener.current = document.activeElement as HTMLElement | null;
     setDraft(EMPTY);
     setSheet({ mode: 'add', line: -1 });
   };
 
   const openEdit = (row: PluginRow) => {
+    opener.current = document.activeElement as HTMLElement | null;
     setDraft({ name: row.name, stage: row.stage, command: row.command });
     setSheet({ mode: 'edit', line: row.line });
   };
@@ -223,7 +253,11 @@ export function Plugins() {
             if (event.target === event.currentTarget) setSheet(null);
           }}
         >
-          <div className={styles.sheet} role="dialog" aria-modal="true" aria-label={sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}>
+          <div
+            className={styles.sheet}
+            ref={sheetRef}
+            role="dialog"
+            aria-modal="true" aria-label={sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}>
             <header className={styles.sheetHeader}>
               <h2 className={styles.sheetTitle}>{sheet.mode === 'add' ? 'Add a plugin' : 'Edit plugin'}</h2>
               <Button size="small" variant="ghost" icon={<Icon name="close" size={15} />} aria-label="Close" onClick={() => setSheet(null)} />

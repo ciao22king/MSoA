@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -7,6 +7,7 @@ import { Card } from '../components/Card';
 import { Chip } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
@@ -37,6 +38,7 @@ export function Scan() {
   const [path, setPath] = useState<string | null>(null);
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [copied, setCopied] = useState(false);
+  const json = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,6 +172,12 @@ export function Scan() {
         </Card>
       ) : null}
 
+      {run.result && !run.running ? (
+        <LiveStatus>
+          Scan finished with exit {run.result.code} in {(run.result.ms / 1000).toFixed(2)} seconds.
+        </LiveStatus>
+      ) : null}
+
       {report ? (
         <>
           <div className={styles.cards}>
@@ -254,13 +262,20 @@ export function Scan() {
             </Card>
           ) : null}
 
-          <details className={styles.details}>
+          <details
+            className={styles.details}
+            ref={json}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && json.current) json.current.open = false;
+            }}
+          >
             <summary className={styles.summary}>
               <span>Raw JSON</span>
               <Button
                 size="small"
                 variant="ghost"
                 icon={<Icon name={copied ? 'check' : 'copy'} size={15} />}
+                aria-label={copied ? 'Raw JSON copied' : 'Copy the raw JSON'}
                 onClick={(event) => {
                   event.preventDefault();
                   void copy();

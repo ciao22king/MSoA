@@ -14,12 +14,12 @@ export function Sidebar() {
       <div className={styles.brand}>
         <p className={styles.wordmark}>
           MSoA
-          <span className={styles.dot} />
+          <span className={styles.dot} aria-hidden="true" />
         </p>
         <p className={styles.tagline}>{APP_TAGLINE}</p>
       </div>
 
-      <nav className={styles.nav}>
+      <nav className={styles.nav} aria-label="Sections">
         {GROUPS.map((group) => (
           <div key={group} className={styles.group}>
             <p className={styles.groupLabel}>{group}</p>

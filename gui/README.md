@@ -25,6 +25,10 @@ npm run tauri dev
 but there is no bridge, so the System card says the CLI is unavailable and
 settings fall back to `localStorage`.
 
+The palette is checked, not assumed: `node scripts/contrast.mjs` reads
+`src/styles/tokens.css`, prints the WCAG ratio of every text/background pair of
+both themes and exits 1 under 4.5:1 (3:1 for large text).
+
 ## Build
 
 ```sh

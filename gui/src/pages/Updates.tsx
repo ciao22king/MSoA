@@ -6,6 +6,7 @@ import { Card } from '../components/Card';
 import { Chip } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
@@ -198,6 +199,9 @@ export function Updates() {
           </Button>
         ) : null}
         {run.result ? <span className={styles.muted}>exit {run.result.code}</span> : null}
+      {run.result && !run.running ? (
+        <LiveStatus>The update command finished with exit {run.result.code}.</LiveStatus>
+      ) : null}
       </div>
 
       {apps === null && failure ? (

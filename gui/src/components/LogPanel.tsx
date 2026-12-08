@@ -35,7 +35,7 @@ export function LogPanel({ title, lines, running = false, empty, className }: Lo
 
   return (
     <section className={cx(styles.panel, className)} aria-label={title}>
-      {running ? <div className={styles.bar} /> : null}
+      {running ? <div className={styles.bar} aria-hidden="true" /> : null}
       <header className={styles.header}>
         <span className={styles.title}>{title}</span>
         <span className={styles.right}>
@@ -46,12 +46,12 @@ export function LogPanel({ title, lines, running = false, empty, className }: Lo
             aria-pressed={follow}
             onClick={() => setFollow(!follow)}
           >
-            <span className={styles.followDot} />
+            <span className={styles.followDot} aria-hidden="true" />
             Follow
           </button>
         </span>
       </header>
-      <div className={styles.body} ref={body}>
+      <div className={styles.body} ref={body} role="log" aria-live="polite" aria-relevant="additions">
         {lines.length === 0 ? (
           <p className={styles.empty}>{empty ?? 'Nothing has run yet.'}</p>
         ) : (

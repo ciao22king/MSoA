@@ -112,7 +112,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.dataset.theme = settings.theme;
     root.dataset.reduceMotion = settings.reduceMotion ? 'true' : 'false';
-  }, [settings.theme, settings.reduceMotion]);
+    root.lang = settings.language;
+    try {
+      window.localStorage.setItem('msoa.theme', settings.theme);
+      window.localStorage.setItem('msoa.lang', settings.language);
+      window.localStorage.setItem('msoa.reduce-motion', settings.reduceMotion ? 'true' : 'false');
+    } catch {
+      /* a webview without storage still keeps the file as the source */
+    }
+  }, [settings.theme, settings.reduceMotion, settings.language]);
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');

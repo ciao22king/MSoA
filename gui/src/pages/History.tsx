@@ -93,7 +93,13 @@ export function History() {
       header: '',
       align: 'right',
       render: (row) => (
-        <Button size="small" variant="ghost" icon={<Icon name="history" size={15} />} onClick={() => void open(row)}>
+        <Button
+          size="small"
+          variant="ghost"
+          icon={<Icon name="history" size={15} />}
+          aria-label={`Open the log of ${row.input || row.name}`}
+          onClick={() => void open(row)}
+        >
           Open log
         </Button>
       ),
@@ -167,6 +173,7 @@ export function History() {
               size="small"
               variant="ghost"
               icon={<Icon name="folder" size={15} />}
+              aria-label="Reveal the log in its folder"
               onClick={() => {
                 void revealItemInDir(selected.path);
               }}

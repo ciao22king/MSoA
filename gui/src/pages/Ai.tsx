@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { open } from '@tauri-apps/plugin-dialog';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { Icon } from '../components/Icon';
 import { Input } from '../components/Input';
+import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
@@ -27,6 +28,7 @@ export function Ai() {
   const [path, setPath] = useState<string | null>(null);
   const [asJson, setAsJson] = useState(false);
   const [copied, setCopied] = useState(false);
+  const json = useRef<HTMLDetailsElement | null>(null);
 
   const report = useMemo(() => readAi(run.lines), [run.lines]);
   const payload = readPayload(report.payload);
@@ -80,7 +82,13 @@ export function Ai() {
 
       <Card title="Payload">
         <div className={styles.picker}>
-          <Input mono readOnly value={path ?? ''} placeholder="No file or folder chosen" />
+          <Input
+            mono
+            readOnly
+            value={path ?? ''}
+            placeholder="No file or folder chosen"
+            aria-label="Payload path"
+          />
           <Button variant="secondary" icon={<Icon name="folder" size={15} />} onClick={chooseFile} disabled={run.running}>
             Choose file
           </Button>
@@ -111,6 +119,12 @@ export function Ai() {
       />
 
       {run.error ? <p className={styles.error}>{run.error}</p> : null}
+
+      {run.result && !run.running ? (
+        <LiveStatus>
+          Dry run finished with exit {run.result.code} in {(run.result.ms / 1000).toFixed(2)} seconds.
+        </LiveStatus>
+      ) : null}
 
       {report.payload || report.profile || report.target ? (
         <Card title="Measured">
@@ -190,13 +204,20 @@ export function Ai() {
       </Card>
 
       {report.json ? (
-        <details className={styles.details}>
+        <details
+          className={styles.details}
+          ref={json}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && json.current) json.current.open = false;
+          }}
+        >
           <summary className={styles.summary}>
             <span>JSON record</span>
             <Button
               size="small"
               variant="ghost"
               icon={<Icon name={copied ? 'check' : 'copy'} size={15} />}
+              aria-label={copied ? 'JSON record copied' : 'Copy the JSON record'}
               onClick={(event) => {
                 event.preventDefault();
                 void copy();

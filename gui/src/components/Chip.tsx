@@ -43,7 +43,7 @@ export type ChipProps = {
 export function Chip({ state, children, className }: ChipProps) {
   return (
     <span className={cx(styles.chip, CLASS[state], className)}>
-      <span className={styles.dot} />
+      <span className={styles.dot} aria-hidden="true" />
       {children ?? LABEL[state]}
     </span>
   );

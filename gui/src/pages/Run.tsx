@@ -6,6 +6,7 @@ import { Card } from '../components/Card';
 import { Chip } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
+import { LiveStatus } from '../components/LiveStatus';
 import { LogPanel } from '../components/LogPanel';
 import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
@@ -200,6 +201,12 @@ export function Run() {
         )}
         {run.error ? <span className={styles.error}>{run.error}</span> : null}
       </div>
+
+      {finished && run.result ? (
+        <LiveStatus>
+          Run finished with exit {run.result.code} in {(run.result.ms / 1000).toFixed(2)} seconds.
+        </LiveStatus>
+      ) : null}
 
       {finished ? (
         <Card title="Finished" actions={exitChip(run.result?.code ?? 0)}>

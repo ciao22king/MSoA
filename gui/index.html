@@ -6,6 +6,23 @@
     <meta name="color-scheme" content="light dark" />
     <title>MSoA</title>
   </head>
+  <script>
+      /* The settings file arrives a tick after the first paint, so the theme and
+         the language are mirrored here: the window never flashes the wrong one. */
+      try {
+        var theme = localStorage.getItem('msoa.theme');
+        if (theme === 'light' || theme === 'dark' || theme === 'system') {
+          document.documentElement.dataset.theme = theme;
+        }
+        var language = localStorage.getItem('msoa.lang');
+        if (language) document.documentElement.lang = language;
+        if (localStorage.getItem('msoa.reduce-motion') === 'true') {
+          document.documentElement.dataset.reduceMotion = 'true';
+        }
+      } catch (error) {
+        /* no storage: the defaults in tokens.css still apply */
+      }
+    </script>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
