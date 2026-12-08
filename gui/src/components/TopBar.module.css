@@ -25,3 +25,8 @@
   align-items: center;
   gap: var(--space-8);
 }
+
+/* Where a page portals its primary action: keeps the bar's flex gap. */
+.slot {
+  display: contents;
+}

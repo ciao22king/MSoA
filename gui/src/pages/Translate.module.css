@@ -1,0 +1,103 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+}
+
+.picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.picker > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.switch {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+
+.switchLabel {
+  display: block;
+  font-size: var(--fs-13);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.switchHint {
+  margin-top: var(--space-4);
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-12);
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-16);
+  min-height: 32px;
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.key {
+  flex: none;
+  width: 72px;
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}
+
+.value {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--text);
+  word-break: break-all;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+
+.note {
+  font-size: var(--fs-13);
+  color: var(--text-2);
+}
+
+.muted {
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+.error {
+  font-size: var(--fs-12);
+  color: var(--brick);
+}

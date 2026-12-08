@@ -3,7 +3,14 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import styles from './TopBar.module.css';
 
-export function TopBar({ title }: { title: string }) {
+export function TopBar({
+  title,
+  slotRef,
+}: {
+  title: string;
+  /** Where the page portals its one primary action. */
+  slotRef?: (node: HTMLDivElement | null) => void;
+}) {
   const { update, resolvedTheme } = useSettings();
   const next = resolvedTheme === 'dark' ? 'light' : 'dark';
 
@@ -11,6 +18,7 @@ export function TopBar({ title }: { title: string }) {
     <header className={styles.bar}>
       <h1 className={styles.title}>{title}</h1>
       <div className={styles.actions}>
+        <div className={styles.slot} ref={slotRef} />
         <Button
           variant="ghost"
           size="small"

@@ -64,6 +64,13 @@ choose **More info** → **Run anyway**.
 the run was stopped). `MSOA_LANG` comes from the language in Settings, and a data
 directory typed there becomes the CLI's own `MSOAg_DATA` / `MSOA_DATA` override.
 
+The three screens that drive it: Scan runs `msoa compat <path> --json` and reads that
+report, Translate runs `msoa translate <app> --output <folder>` and takes the
+`output` and `report` paths from its own field lines, and Run lists the apps in
+the CLI's registry (`apps.tsv` in the data folder) and launches one through the
+same pipes — `msoa run` re-translates, so there is no CLI command to launch a copy.
+Pickers are Tauri's dialog plugin; Reveal is the opener plugin.
+
 Settings are one JSON file, `settings.json`, in the app config folder
 (`%APPDATA%\com.ciao22king.msoa` on Windows,
 `~/Library/Application Support/com.ciao22king.msoa` on macOS).

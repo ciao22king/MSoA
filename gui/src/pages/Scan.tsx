@@ -1,10 +1,278 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import { open } from '@tauri-apps/plugin-dialog';
+import { Button } from '../components/Button';
+import { Card } from '../components/Card';
+import { Chip } from '../components/Chip';
 import { EmptyState } from '../components/EmptyState';
+import { Icon } from '../components/Icon';
+import { LogPanel } from '../components/LogPanel';
+import { Table } from '../components/Table';
+import type { Column } from '../components/Table';
+import { Toolbar } from '../components/Toolbar';
+import { systemInfo } from '../lib/api';
+import type { SystemInfo } from '../lib/api';
+import { stdoutText } from '../lib/cliOutput';
+import { readCompat } from '../lib/compat';
+import type { DependencyRow } from '../lib/compat';
+import { useRun } from '../lib/run';
+import { useTopBarSlot } from '../lib/topbar';
+import styles from './Scan.module.css';
+
+const DEPENDENCY_COLUMNS: Array<Column<DependencyRow>> = [
+  { key: 'name', header: 'Library', render: (row) => <span className={styles.mono}>{row.name}</span> },
+  { key: 'state', header: 'State', render: (row) => <Chip state={row.state} /> },
+  {
+    key: 'detail',
+    header: 'Detail',
+    render: (row) => <span className={styles.muted}>{row.detail || '—'}</span>,
+  },
+];
 
 export function Scan() {
+  const navigate = useNavigate();
+  const slot = useTopBarSlot();
+  const run = useRun();
+  const [path, setPath] = useState<string | null>(null);
+  const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    systemInfo()
+      .then((value) => {
+        if (!cancelled) setInfo(value);
+      })
+      .catch(() => {
+        if (!cancelled) setInfo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const parsed = useMemo(
+    () => (run.result ? readCompat(stdoutText(run.lines)) : { report: null, error: null }),
+    [run.result, run.lines],
+  );
+  const report = parsed.report;
+
+  const chooseApp = async () => {
+    const picked = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Apps', extensions: ['app', 'exe', 'msix'] }],
+    });
+    if (typeof picked === 'string') setPath(picked);
+  };
+
+  const chooseFolder = async () => {
+    const picked = await open({ multiple: false, directory: true });
+    if (typeof picked === 'string') setPath(picked);
+  };
+
+  const start = () => {
+    if (!path) return;
+    setCopied(false);
+    void run.start(['compat', path, '--json']);
+  };
+
+  const copy = async () => {
+    if (!report) return;
+    try {
+      await navigator.clipboard.writeText(report.raw);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  if (info !== null && info.cliPath === null) {
+    return (
+      <EmptyState
+        icon="scan"
+        title="No MSoA command found"
+        action={
+          <Button variant="secondary" onClick={() => navigate('/settings')}>
+            Set path
+          </Button>
+        }
+      >
+        Scan runs <span className={styles.mono}>msoa compat --json</span>. Point the window at the
+        command in Settings and the screen fills in.
+      </EmptyState>
+    );
+  }
+
   return (
-    <EmptyState icon="scan" title="Nothing scanned yet">
-      Point MSoA at an .app, .exe or .msix and it reads the launch gate, the dependency states and
-      the verdict. The picker and the report arrive with the next piece.
-    </EmptyState>
+    <div className={styles.page}>
+      {slot
+        ? createPortal(
+            <Button
+              variant="primary"
+              icon={<Icon name="scan" size={15} />}
+              onClick={start}
+              disabled={!path || run.running}
+            >
+              Scan
+            </Button>,
+            slot,
+          )
+        : null}
+
+      <Card title="App" actions={<span className={styles.muted}>macOS .app, Windows .exe or .msix</span>}>
+        <div className={styles.picker}>
+          <Button variant="secondary" icon={<Icon name="folder" size={15} />} onClick={chooseApp} disabled={run.running}>
+            Choose app
+          </Button>
+          <Button variant="ghost" icon={<Icon name="folder" size={15} />} onClick={chooseFolder} disabled={run.running}>
+            Choose folder
+          </Button>
+        </div>
+        <p className={styles.path} title={path ?? undefined}>
+          {path ?? 'Nothing chosen yet.'}
+        </p>
+      </Card>
+
+      <LogPanel
+        title="Scan log"
+        lines={run.lines}
+        running={run.running}
+        empty="compat prints its steps here while it reads the bundle."
+      />
+
+      <Toolbar>
+        {run.running ? (
+          <Button variant="secondary" icon={<Icon name="stop" size={15} />} onClick={() => void run.stop()}>
+            Stop
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={run.clear} disabled={run.lines.length === 0}>
+            Clear log
+          </Button>
+        )}
+        {run.error ? <span className={styles.error}>{run.error}</span> : null}
+        {run.result && !run.running ? (
+          <span className={styles.muted}>
+            exit {run.result.code} in {(run.result.ms / 1000).toFixed(2)} s
+          </span>
+        ) : null}
+      </Toolbar>
+
+      {run.result && !report ? (
+        <Card title="No report">
+          <p className={styles.note}>
+            The command finished with exit {run.result.code} and printed no compat JSON
+            {parsed.error ? ` (${parsed.error})` : ''}. The log above is what it said.
+          </p>
+        </Card>
+      ) : null}
+
+      {report ? (
+        <>
+          <div className={styles.cards}>
+            {report.identity.length > 0 ? (
+              <Card title="Identity">
+                <dl className={styles.rows}>
+                  {report.identity.map((entry) => (
+                    <div key={entry.label} className={styles.row}>
+                      <dt className={styles.key}>{entry.label}</dt>
+                      <dd className={styles.value}>{entry.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            ) : null}
+
+            {report.gate.length > 0 ? (
+              <Card title="Launch gate">
+                <dl className={styles.rows}>
+                  {report.gate.map((entry) => (
+                    <div key={entry.label} className={styles.row}>
+                      <dt className={styles.key}>{entry.label}</dt>
+                      <dd className={styles.value}>{entry.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            ) : null}
+
+            <Card title="Verdict" actions={<Chip state={report.verdict.chip} />}>
+              {report.verdict.raw ? (
+                <p className={styles.note}>{report.verdict.raw}</p>
+              ) : null}
+              {report.reasons.length > 0 ? (
+                <ul className={styles.reasons}>
+                  {report.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.note}>The report gives no reason.</p>
+              )}
+            </Card>
+          </div>
+
+          <Card title="Dependencies">
+            <Table<DependencyRow>
+              label="Dependencies"
+              columns={DEPENDENCY_COLUMNS}
+              rows={report.dependencies}
+              rowKey={(row) => row.key}
+              empty="The report lists no libraries."
+            />
+          </Card>
+
+          <Card title="Frameworks">
+            <Table<DependencyRow>
+              label="Frameworks"
+              columns={DEPENDENCY_COLUMNS}
+              rows={report.frameworks}
+              rowKey={(row) => row.key}
+              empty="The report lists no frameworks."
+            />
+          </Card>
+
+          {report.plan.length > 0 || report.command ? (
+            <Card
+              title="Plan"
+              actions={
+                report.command ? <span className={styles.mono}>{report.command}</span> : undefined
+              }
+            >
+              {report.plan.length > 0 ? (
+                <ol className={styles.plan}>
+                  {report.plan.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={styles.note}>The report gives no step-by-step plan.</p>
+              )}
+            </Card>
+          ) : null}
+
+          <details className={styles.details}>
+            <summary className={styles.summary}>
+              <span>Raw JSON</span>
+              <Button
+                size="small"
+                variant="ghost"
+                icon={<Icon name={copied ? 'check' : 'copy'} size={15} />}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void copy();
+                }}
+              >
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
+            </summary>
+            <pre className={styles.json}>{report.raw}</pre>
+          </details>
+        </>
+      ) : null}
+    </div>
   );
 }

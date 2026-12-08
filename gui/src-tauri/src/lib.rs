@@ -4,11 +4,14 @@ mod system;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(cli::Runs::default())
         .invoke_handler(tauri::generate_handler![
             cli::msoa_which,
             cli::msoa_run,
             cli::msoa_stop,
+            cli::msoa_apps,
             settings::settings_load,
             settings::settings_save,
             system::system_info,

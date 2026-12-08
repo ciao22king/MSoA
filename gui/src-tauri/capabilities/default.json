@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "The main window invokes the bridge commands and listens to run events.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:default", "opener:default"]
 }

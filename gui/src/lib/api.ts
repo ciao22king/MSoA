@@ -39,9 +39,37 @@ export function systemInfo(): Promise<SystemInfo> {
   return invoke<SystemInfo>('system_info');
 }
 
-/** Starts `msoa <argv>` and streams it as `msoa://output` then `msoa://done`. */
-export function startRun(argv: string[], runId: string): Promise<void> {
-  return invoke('msoa_run', { argv, runId });
+/** An app the CLI recorded as translated, read from its own `apps.tsv`. */
+export type TranslatedApp = {
+  name: string;
+  path: string;
+  version: string;
+  bundleId: string;
+  recordedAt: string;
+};
+
+/** Runs the CLI's registry, or launches an app through the same pipes. */
+export type RunTarget = {
+  /** An app bundle to launch instead of the CLI. */
+  app?: string;
+  cwd?: string;
+};
+
+export function apps(): Promise<TranslatedApp[]> {
+  return invoke<TranslatedApp[]>('msoa_apps');
+}
+
+/**
+ * Starts `msoa <argv>` and streams it as `msoa://output` then `msoa://done`.
+ * With a target, the same pipes carry the app the Run screen launches.
+ */
+export function startRun(argv: string[], runId: string, target?: RunTarget): Promise<void> {
+  return invoke('msoa_run', {
+    argv,
+    runId,
+    program: target?.app ?? null,
+    cwd: target?.cwd ?? null,
+  });
 }
 
 export function stopRun(runId: string): Promise<void> {

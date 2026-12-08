@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { TopBarSlot } from '../lib/topbar';
 import { navTitle } from '../nav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
@@ -6,18 +8,21 @@ import styles from './AppShell.module.css';
 
 export function AppShell() {
   const { pathname } = useLocation();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   return (
-    <div className={styles.shell}>
-      <Sidebar />
-      <div className={styles.main}>
-        <TopBar title={navTitle(pathname)} />
-        <main className={styles.content}>
-          <div className={styles.inner}>
-            <Outlet />
-          </div>
-        </main>
+    <TopBarSlot.Provider value={slot}>
+      <div className={styles.shell}>
+        <Sidebar />
+        <div className={styles.main}>
+          <TopBar title={navTitle(pathname)} slotRef={setSlot} />
+          <main className={styles.content}>
+            <div className={styles.inner}>
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </TopBarSlot.Provider>
   );
 }

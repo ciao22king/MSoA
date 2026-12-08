@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::env;
+use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -37,6 +38,17 @@ struct DoneEvent {
     ms: u64,
 }
 
+/// One line of the registry the CLI keeps in `apps.tsv`: apps it translated.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslatedApp {
+    pub name: String,
+    pub path: String,
+    pub version: String,
+    pub bundle_id: String,
+    pub recorded_at: String,
+}
+
 /// `path` empty means "ignore the path in Settings and look again" (the Detect
 /// button); no argument at all means "use the path in Settings if it is there".
 #[tauri::command]
@@ -46,12 +58,18 @@ pub fn msoa_which(app: AppHandle, path: Option<String>) -> Option<String> {
 
 /// Starts the CLI and returns at once: the lines arrive as `msoa://output`
 /// events and the exit code as `msoa://done`.
+///
+/// `program` runs something else than the CLI through the same pipes: the Run
+/// screen hands it a translated app bundle, because the CLI has no command that
+/// launches one without translating it again. `cwd` is the working directory.
 #[tauri::command]
 pub fn msoa_run(
     app: AppHandle,
     runs: State<'_, Runs>,
     argv: Vec<String>,
     run_id: String,
+    program: Option<String>,
+    cwd: Option<String>,
 ) -> Result<(), String> {
     {
         let table = runs
@@ -64,7 +82,14 @@ pub fn msoa_run(
     }
 
     let settings = crate::settings::read(&app);
-    let program = resolve(&app, None).ok_or_else(|| NO_CLI.to_string())?;
+    let requested = program
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let program = match requested {
+        Some(value) => app_executable(Path::new(value))?,
+        None => resolve(&app, None).ok_or_else(|| NO_CLI.to_string())?,
+    };
 
     let mut command = command_for(&program);
     command
@@ -73,6 +98,17 @@ pub fn msoa_run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env("MSOA_LANG", language(&settings));
+    let mut directory = cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    if directory.is_none() && requested.is_some() {
+        directory = program.parent().map(Path::to_path_buf);
+    }
+    if let Some(directory) = directory {
+        command.current_dir(directory);
+    }
     let data_dir = settings.data_dir.trim();
     if !data_dir.is_empty() {
         // The CLI's own overrides: the macOS script reads MSOAg_DATA, the
@@ -413,3 +449,112 @@ fn hide_console(command: &mut Command) {
 
 #[cfg(not(windows))]
 fn hide_console(_command: &mut Command) {}
+
+/// Where the CLI keeps its own state: the registry of translated apps lives in
+/// `apps.tsv` under it. `MSOAg_*` is the macOS name, `MSOA_STATE_DIR` the one
+/// the Windows port reads; the rest are the platform defaults both use.
+fn state_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for name in ["MSOAg_STATE_DIR", "MSOA_STATE_DIR"] {
+        if let Some(value) = env::var_os(name) {
+            dirs.push(PathBuf::from(value));
+        }
+    }
+    if let Some(home) = env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        if cfg!(target_os = "macos") {
+            dirs.push(
+                home.join("Library")
+                    .join("Application Support")
+                    .join("MSoA"),
+            );
+        }
+        if cfg!(all(unix, not(target_os = "macos"))) {
+            dirs.push(home.join(".config").join("MSoA"));
+        }
+    }
+    if let Some(local) = env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(local).join("MSoA"));
+    }
+    if let Some(config) = env::var_os("XDG_CONFIG_HOME") {
+        dirs.push(PathBuf::from(config).join("MSoA"));
+    }
+    dirs
+}
+
+/// The apps the CLI recorded as translated, newest registry line last. Only
+/// paths that still exist are listed: a deleted copy is not runnable.
+#[tauri::command]
+pub fn msoa_apps() -> Vec<TranslatedApp> {
+    let mut apps: Vec<TranslatedApp> = Vec::new();
+    for dir in state_dirs() {
+        let text = match fs::read_to_string(dir.join("apps.tsv")) {
+            Ok(text) => text,
+            Err(_) => continue,
+        };
+        for line in text.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let path = match fields.first() {
+                Some(value) => value.trim(),
+                None => continue,
+            };
+            if path.is_empty() || apps.iter().any(|app| app.path == path) {
+                continue;
+            }
+            let bundle = Path::new(path);
+            if !bundle.is_dir() {
+                continue;
+            }
+            let name = bundle
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or(path)
+                .to_string();
+            apps.push(TranslatedApp {
+                name,
+                path: path.to_string(),
+                version: fields.get(1).copied().unwrap_or("").trim().to_string(),
+                bundle_id: fields.get(2).copied().unwrap_or("").trim().to_string(),
+                recorded_at: fields.get(3).copied().unwrap_or("").trim().to_string(),
+            });
+        }
+    }
+    apps.sort_by(|left, right| {
+        left.name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then(left.path.cmp(&right.path))
+    });
+    apps
+}
+
+/// A bundle is started through the executable inside it: the one named like the
+/// bundle, or the only one in `Contents/MacOS`. Files are started as they are.
+fn app_executable(program: &Path) -> Result<PathBuf, String> {
+    if !program.is_dir() {
+        return Ok(program.to_path_buf());
+    }
+    let bin = program.join("Contents").join("MacOS");
+    if !bin.is_dir() {
+        return Err(format!("{} is not an app bundle", program.display()));
+    }
+    if let Some(stem) = program.file_stem() {
+        let named = bin.join(stem);
+        if named.is_file() {
+            return Ok(named);
+        }
+    }
+    let mut found: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = fs::read_dir(&bin) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                found.push(path);
+            }
+        }
+    }
+    if found.len() == 1 {
+        return Ok(found.remove(0));
+    }
+    Err(format!("no single executable in {}", bin.display()))
+}

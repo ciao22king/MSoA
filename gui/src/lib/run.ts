@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LogLine } from '../components/LogPanel';
 import { onRunDone, onRunOutput, startRun, stopRun } from './api';
+import type { RunTarget } from './api';
 
 function stamp(): string {
   return new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -13,7 +14,7 @@ export type UseRun = {
   running: boolean;
   result: RunResult | null;
   error: string | null;
-  start: (argv: string[]) => Promise<void>;
+  start: (argv: string[], target?: RunTarget) => Promise<void>;
   stop: () => Promise<void>;
   clear: () => void;
 };
@@ -57,7 +58,7 @@ export function useRun(): UseRun {
     };
   }, []);
 
-  const start = useCallback(async (argv: string[]) => {
+  const start = useCallback(async (argv: string[], target?: RunTarget) => {
     const runId = `run-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
     current.current = runId;
     setLines([]);
@@ -65,7 +66,7 @@ export function useRun(): UseRun {
     setError(null);
     setRunning(true);
     try {
-      await startRun(argv, runId);
+      await startRun(argv, runId, target);
     } catch (reason: unknown) {
       setRunning(false);
       setError(String(reason));
