@@ -10,7 +10,7 @@ $packageArgs = @{
   fileType      = 'zip'
   url           = 'https://github.com/ciao22king/MSoA/releases/download/v0.1.2/msoa-0.1.2.zip'
   # Placeholder: replace with the sha256 of msoa-0.1.2.zip printed by the
-  # windows-package run. The digest above belonged to 0.1.1.
+  # windows-package run.
   checksum      = 'FILL_AFTER_RELEASE_SHA256_OF_MSOA_0_1_2_ZIP'
   checksumType  = 'sha256'
   unzipLocation = $toolsDir

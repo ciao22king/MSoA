@@ -75,9 +75,9 @@ jobs:
         run: npx tauri build
 
       # The name the user sees is built here, not left to the bundler: Tauri
-      # writes MSoA_0.1.1_aarch64.dmg and MSoA_0.1.1_x64-setup.exe, which do not
-      # say what machine they are for. The version is read from the bundle
-      # config, so the file and the app inside it cannot disagree.
+      # writes <product>_<version>_aarch64.dmg and <product>_<version>_x64-setup.exe,
+      # which do not say what machine they are for. The version is read from the
+      # bundle config, so the file and the app inside it cannot disagree.
       - name: Name the installer
         shell: bash
         run: |
