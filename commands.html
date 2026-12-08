@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands — MSoA</title>
+<meta name="description" content="Every MSoA command on macOS: detect, scan, compat, translate, install, run, update, sysupdate, revert, history, shim and the rest.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="Commands — MSoA">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/commands.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+<link rel="stylesheet" href="assets/site-4.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="#main">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="faq.html">FAQ</a>
+      <a href="changelog.html">Changelog</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="wrap page-head">
+    <p class="eyebrow">Commands · macOS</p>
+    <h2>Twenty commands, one of them is the job.</h2>
+    <p class="section-lede">Nothing here needs a flag you have to remember: the default is what a careful person would do. Everything that changes something has a command that takes it back, and everything that only reports on something is read-only by design.</p>
+  </section>
+
+  <section class="wrap group">
+    <h2>Before you touch anything</h2>
+    <p class="group-note">These read. None of them writes to the app you point them at.</p>
+    <table class="ref-table">
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>msoa detect</code></td><td>This Mac’s macOS version, codename, architecture, SIP state, Rosetta 2.</td></tr>
+        <tr><td><code>msoa hardware</code></td><td>The detected machine, and how translation is tuned for it.</td></tr>
+        <tr><td><code>msoa doctor</code></td><td>Checks every tool MSoA needs: <code>ditto</code>, <code>codesign</code>, <code>hdiutil</code>, <code>otool</code>, <code>PlistBuddy</code>, and the network.</td></tr>
+        <tr><td><code>msoa scan &lt;input&gt;</code></td><td>The compatibility report and a verdict, in plain words.</td></tr>
+        <tr><td><code>msoa compat &lt;input&gt;</code></td><td>The plan behind the verdict — gate, absent frameworks, missing dylibs — and the command that carries it out. <code>--json</code> for scripts.</td></tr>
+        <tr><td><code>msoa inspect &lt;input&gt;</code></td><td>Everything: bundles, Mach-O payloads, minimum OS, SDK, dependencies.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap group">
+    <h2>Doing the work</h2>
+    <p class="group-note">From here on, files change. The original is never one of them.</p>
+    <table class="ref-table">
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>msoa translate &lt;input&gt;</code></td><td>Produces the translated copy in <code>~/Applications/MSoA</code>, or <code>--output DIR</code>.</td></tr>
+        <tr><td><code>msoa install &lt;input&gt;</code></td><td>The whole job in one command: gates lowered, frameworks fetched, optimised, installed into <code>/Applications</code>, installer dropped, icon on the Desktop.</td></tr>
+        <tr><td><code>msoa run &lt;input&gt;</code></td><td>Translate, optimise for this Mac and launch, in one step.</td></tr>
+        <tr><td><code>msoa convert &lt;input&gt; -e &lt;ext&gt;</code></td><td>Carries the bytes to another container — <code>zip</code>, <code>iso</code>, <code>dmg</code>, <code>exe</code>, <code>app</code> — on any host. Patches nothing.</td></tr>
+        <tr><td><code>msoa shim &lt;app&gt;</code></td><td>Stands in for the system libraries this macOS lacks, so the app starts and the one feature that needs them degrades. <code>--trace</code> logs every call, <code>--emit-source</code> keeps the generated C.</td></tr>
+        <tr><td><code>msoa revert-shim &lt;app&gt;</code></td><td>Removes the stubs and their record again.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap group">
+    <h2>Keeping things current</h2>
+    <p class="group-note">An app you rescued should not freeze at the version you rescued.</p>
+    <table class="ref-table">
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>msoa update &lt;app|name&gt;</code></td><td>Updates an app to the newest release this macOS can run — also as <code>msoa App.app --update</code>.</td></tr>
+        <tr><td><code>msoa update-all</code></td><td>The same for every app MSoA has translated, one at a time, with a summary.</td></tr>
+        <tr><td><code>msoa sysupdate</code></td><td>Refreshes the compatibility table and adapts the framework packs to this macOS.</td></tr>
+        <tr><td><code>msoa online</code></td><td>Shows what MSoA’s network can actually reach: GitHub, the table, the mirror, each app’s update feed.</td></tr>
+        <tr><td><code>msoa --selfupdate</code></td><td>Installs the newest GitHub release of MSoA itself.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap group">
+    <h2>Undo, and know what happened</h2>
+    <p class="group-note">Reversibility is the point, not a feature: if a translation is wrong, nothing outside it changed.</p>
+    <table class="ref-table">
+      <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>msoa revert &lt;app&gt;</code></td><td>Restores the original <code>Info.plist</code> gates and Mach-O deployment targets.</td></tr>
+        <tr><td><code>msoa history</code></td><td>Past translations, their result, and where each report was written.</td></tr>
+        <tr><td><code>msoa frameworks</code></td><td>Where MSoA looks for a replacement framework before it downloads one.</td></tr>
+        <tr><td><code>msoa plugins</code></td><td>The third-party steps a translation runs, from <code>~/.msoa/plugins.tsv</code>; <code>plugins check</code> validates the file.</td></tr>
+        <tr><td><code>msoa version</code></td><td>The installed version, which is the release tag.</td></tr>
+        <tr><td><code>msoa uninstall [--purge]</code></td><td>Removes MSoA, and with <code>--purge</code> its data folder too.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="wrap model">
+    <div class="model-inner">
+      <div>
+        <p class="eyebrow">On Windows</p>
+        <h2>The same idea, different gates.</h2>
+        <p>Windows has no <code>LSMinimumSystemVersion</code>: a gate there is an MSIX <code>MinVersion</code>, a PE manifest, or a version check the app makes while it runs. The commands change with it.</p>
+      </div>
+      <div class="model-links">
+        <a class="btn btn-quiet" href="windows.html">Windows commands</a>
+        <a class="btn btn-quiet" href="https://github.com/ciao22king/MSoA/blob/main/README-macOS.md">Full macOS guide</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="windows.html">Windows</a>
+      <a href="faq.html">FAQ</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="support.html">Version support</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
