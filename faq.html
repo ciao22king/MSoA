@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — MSoA</title>
+<meta name="description" content="Honest answers about MSoA: what it changes, whether it is safe or reversible, why not OpenCore or a virtual machine, Gatekeeper, SIP, arm64 apps and what a shim really does.">
+<meta name="theme-color" content="#FBF7F2">
+<meta property="og:title" content="FAQ — MSoA">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://msoa.podu.dev/faq.html">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site-2.css">
+<link rel="stylesheet" href="assets/site-3.css">
+<link rel="stylesheet" href="assets/site-4.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="mark" href="index.html" aria-label="MSoA home">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support&nbsp;of Apps</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="#main">FAQ</a>
+      <a href="changelog.html">Changelog</a>
+    </nav>
+    <div class="top-actions">
+      <span class="pill">0.1.2 <span class="pill-tag">beta</span></span>
+      <a class="btn btn-primary" href="https://github.com/ciao22king/MSoA/releases/latest">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="wrap page-head">
+    <p class="eyebrow">Questions people actually ask</p>
+    <h2>What this tool does, and what it refuses to do.</h2>
+    <p class="section-lede">The short answers, without the marketing. If one of these is the reason you came, you already know whether MSoA is for you.</p>
+  </section>
+
+  <section class="wrap" style="padding-bottom: clamp(48px, 6vw, 88px);">
+    <dl class="faq">
+      <dt>Does it modify my macOS?</dt>
+      <dd>No. Nothing is written to <code>/System</code>, SIP stays on, there are no kernel extensions and no root. MSoA changes a copy of the app: its <code>LSMinimumSystemVersion</code>, its Mach-O <code>minos</code>, the libraries it links, and then it signs that copy again.</dd>
+
+      <dt>Can I undo it?</dt>
+      <dd>Yes. <code>msoa revert</code> restores the <code>Info.plist</code> gates and the deployment targets it lowered, per app. The original file is never modified in the first place: <code>translate</code> writes a new copy, and <code>--replace</code> deletes the old one only after the new artifact has verified.</dd>
+
+      <dt>Why not just install a newer macOS?</dt>
+      <dd>On a Mac Apple no longer updates, that is not an upgrade, it is a second hobby. A beta seed churns, OpenCore changes SIP and secure boot and makes security updates your job, a hackintosh or a VM is another operating system to maintain. MSoA changes the one piece that is actually out of date — the app — and leaves the OS Apple still signs alone.</dd>
+
+      <dt>Is this a piracy or cracking tool?</dt>
+      <dd>No. It lifts a compatibility gate, not a licence check: no DRM, no serial, no trial reset. It is Apache 2.0, the source is on GitHub, and it never ships code it did not write.</dd>
+
+      <dt>Gatekeeper blocks the app it produced. Is that a bug?</dt>
+      <dd>It is the price of an ad-hoc signature. The copy is not signed with an Apple Developer ID, so macOS asks once: right-click the app, <em>Open</em>, <em>Open</em> again. Do not turn Gatekeeper off for this — that would be the actual mistake.</dd>
+
+      <dt>My app launches and then crashes. What happened?</dt>
+      <dd>It needed an API your macOS never had — MSoA cannot invent one. Run <code>msoa scan</code> and <code>msoa inspect</code>: they name the framework or the symbol. Where a stub can stand in, <code>msoa shim</code> builds one that returns NULL so the app opens and that one feature degrades instead of the whole app failing.</dd>
+
+      <dt>Does it work with universal and arm64-only apps?</dt>
+      <dd>Universal payloads are thinned to this Mac’s slice automatically. An arm64-only app cannot run on an Intel Mac, and an x86_64-only app on Apple Silicon needs Rosetta 2 — no gate-lowering changes the instruction set.</dd>
+
+      <dt>Does the version table mean macOS 10.15 can pretend to be 15?</dt>
+      <dd>No. MSoA does not map versions to each other: it removes the gate and then tells you the truth about what is left. <a href="support.html">The support page</a> is a table of exactly what may still stop an app.</dd>
+
+      <dt>What is MSoA-0.5B?</dt>
+      <dd>A 785-parameter model shipped with the tool that picks the compression plan for a payload. It is not a language model and it reads no code; it answers one narrow question, and its measured results are published next to it.</dd>
+
+      <dt>Is it ready?</dt>
+      <dd>It is beta. Something will not work — open an issue on GitHub and it gets fixed. Contributions are welcome; other people’s code is not.</dd>
+    </dl>
+  </section>
+
+  <section class="wrap model">
+    <div class="model-inner">
+      <div>
+        <p class="eyebrow">Still stuck</p>
+        <h2>The guides go deeper.</h2>
+        <p>Every command, option, framework lookup and stub decision is documented in the two guides in the repository.</p>
+      </div>
+      <div class="model-links">
+        <a class="btn btn-quiet" href="https://github.com/ciao22king/MSoA/blob/main/README-macOS.md">macOS guide</a>
+        <a class="btn btn-quiet" href="https://github.com/ciao22king/MSoA/blob/main/README-Windows.md">Windows guide</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <div class="foot-mark">
+      <span class="mark-name">MSoA</span>
+      <span class="mark-sub">More Support of Apps · 0.1.2</span>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href="index.html">What it is</a>
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="windows.html">Windows</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="support.html">Version support</a>
+      <a href="https://github.com/ciao22king/MSoA">GitHub</a>
+      <a href="https://github.com/ciao22king/MSoA/blob/main/LICENSE">Apache 2.0</a>
+    </nav>
+    <p class="foot-note">Built by Ciao. One app at a time, nothing else touched.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
