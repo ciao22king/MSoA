@@ -1623,6 +1623,21 @@ CheckMatch 'and is reported as finished' 'plugin marker finished' $runPlugins.Ou
 Check 'the copy survives the plugin' (Test-Path -LiteralPath (Join-Path $plugDir 'TestApp.exe'))
 Check 'the launcher is written after the plugin' (Test-Path -LiteralPath (Join-Path $plugDir 'TestApp.msoa.cmd'))
 
+# A tab inside the command: the macOS CLI reads with `IFS=$tab read -r name
+# stage command`, so the command is the rest of the line. The Windows parser
+# must do the same (split on the first two tabs), or `plugins` hides a step
+# the runner would run and `plugins check` rejects a valid file.
+$tabFile = Join-Path $work 'plugins-tab.tsv'
+Write-MsoaTextFile -Path $tabFile -Text "tabbed`tpost-translate`techo`tsecond`n"
+$env:MSOA_PLUGIN_FILE = $tabFile
+$tabCheck = Invoke-MsoaChild -CliArguments @('plugins', 'check')
+CheckEqual 'plugins check passes when the command holds a tab' '0' $tabCheck.Code $tabCheck.Output
+$tabList = Invoke-MsoaChild -CliArguments @('plugins')
+CheckMatch 'plugins list shows the tabbed command whole' 'echo\tsecond' $tabList.Output
+$tabEntries = @(Get-MsoaPluginEntries -File $tabFile)
+CheckEqual 'the parser keeps the tabbed command whole' "echo`tsecond" $(if ($tabEntries.Count -gt 0) { $tabEntries[0].Command } else { '<none>' })
+$env:MSOA_PLUGIN_FILE = $pluginFile
+
 $dryPlugins = Invoke-MsoaChild -CliArguments @('translate', $exePath, '--output', (Join-Path $work 'plug-dry'), '--dry-run')
 CheckEqual '--dry-run with a plugin file exits 0' '0' $dryPlugins.Code $dryPlugins.Output
 Check 'and runs no plugin' (-not ($dryPlugins.Output -match 'plugins:')) $dryPlugins.Output

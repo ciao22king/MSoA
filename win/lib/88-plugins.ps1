@@ -87,6 +87,26 @@ function New-MsoaPluginEntry {
   return @{ Line = $Line; Name = $Name; Stage = $Stage; Command = $Command }
 }
 
+# Split-MsoaPluginLine — name, stage and command from one file line, or $null
+# when the line has fewer than two tabs. The command is the rest of the line:
+# the macOS CLI reads with `IFS=$tab read -r name stage command`, so a tab
+# inside the command is part of the command, not a fourth field. Splitting on
+# every tab (the old code) hid such a plugin from the list, rejected it in
+# `plugins check`, and still ran it — three parsers, three answers.
+function Split-MsoaPluginLine {
+  param([string]$Text)
+
+  $first = $Text.IndexOf("`t")
+  if ($first -lt 0) { return $null }
+  $second = $Text.IndexOf("`t", $first + 1)
+  if ($second -lt 0) { return $null }
+  return @(
+    $Text.Substring(0, $first)
+    $Text.Substring($first + 1, $second - $first - 1)
+    $Text.Substring($second + 1)
+  )
+}
+
 # Get-MsoaPluginEntries — every well-formed line, in the order the file lists
 # them. The lister and the runner share this parser, so `msoa plugins` can never
 # show a step that would not run, or hide one that would.
@@ -95,8 +115,8 @@ function Get-MsoaPluginEntries {
 
   $entries = @()
   foreach ($record in (Read-MsoaPluginRecords -File $File)) {
-    $fields = @($record.Text -split "`t")
-    if ($fields.Count -ne 3) { continue }
+    $fields = Split-MsoaPluginLine -Text $record.Text
+    if ($null -eq $fields) { continue }
     $entries += (New-MsoaPluginEntry -Line $record.Line -Name $fields[0] -Stage $fields[1] -Command $fields[2])
   }
   return $entries
@@ -108,8 +128,8 @@ function Get-MsoaPluginProblems {
 
   $problems = @()
   foreach ($record in (Read-MsoaPluginRecords -File $File)) {
-    $fields = @($record.Text -split "`t")
-    if ($fields.Count -ne 3) {
+    $fields = Split-MsoaPluginLine -Text $record.Text
+    if ($null -eq $fields) {
       $problems += ('{0}:{1}: expected name, stage and command separated by TABs' -f $File, $record.Line)
       continue
     }
