@@ -26,6 +26,7 @@ shim-survey.sh	linux,macos	otool/nm/file are stubbed inside
 sign-bundle.sh	linux,macos	part 1 anywhere; part 2 needs macOS codesign and SKIP inside
 smoke.sh	linux,macos	full POSIX suite with stubbed macOS tools; bash 3.2 safe
 translate-opts.sh	linux,macos	pure option parsing
+translate-report.sh	linux,macos	fake app plus a PlistBuddy stub; python3 check is SKIP without python3
 translate-profiles.sh	linux,macos	pure text checks on data/translate-profiles.tsv
 translate-profiles-lookup.sh	linux,macos	profile lookup with the PlistBuddy stub; real PlistBuddy on macOS
 run-all.sh	linux,macos	the runner itself; excluded from its own glob

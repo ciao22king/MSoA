@@ -792,6 +792,49 @@ PLIST
   return 0
 }
 
+# msoa_write_translation_report <app> <target> — leave a JSON report inside
+# the translated app (Contents/Resources/msoa-translation.json) that says what
+# was forced on it: lowered gates, profile blockers, payload count.
+#
+# It must run after the patches (the counters are final) and before
+# msoa_sign_bundle, so the report file is inside the signature.
+msoa_write_translation_report() { # <app> <target>
+  local app="${1%/}" target="$2" n bid p_class p_blockers p_strategy p_note
+  local date resdir outfile
+  n=$( { msoa_sign_payloads "$app"; msoa_sign_nested "$app"; } | grep -c . )
+  bid=$(msoa_plist_get "$(msoa_app_plist "$app")" CFBundleIdentifier)
+  # shellcheck disable=SC2034 # fields printed below by name
+  IFS="$(printf '\t')" read -r p_class p_blockers p_strategy p_note <<EOF
+$(msoa_profile_fields "$bid")
+EOF
+  date=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+  resdir="$app/Contents/Resources"
+  mkdir -p "$resdir" 2>/dev/null || true
+  outfile="$resdir/msoa-translation.json"
+  {
+    printf '{\n'
+    printf '  "schema": 1,\n'
+    printf '  "generator": "msoa %s",\n' "$(msoa_json_escape "$MSOAg_VERSION")"
+    printf '  "app": "%s",\n' "$(msoa_json_escape "$(basename "$app")")"
+    printf '  "bundleId": "%s",\n' "$(msoa_json_escape "$bid")"
+    printf '  "target": "%s",\n' "$(msoa_json_escape "$target")"
+    printf '  "date": "%s",\n' "$(msoa_json_escape "$date")"
+    if [ -z "$p_class$p_blockers$p_strategy$p_note" ]; then
+      printf '  "profile": null,\n'
+    else
+      printf '  "profile": {"class": "%s", "blockers": "%s", "strategy": "%s", "note": "%s"},\n' \
+        "$(msoa_json_escape "$p_class")" "$(msoa_json_escape "$p_blockers")" \
+        "$(msoa_json_escape "$p_strategy")" "$(msoa_json_escape "$p_note")"
+    fi
+    printf '  "plists": %s,\n' "${MSOAg_PATCHED_PLISTS:-0}"
+    printf '  "binaries": %s,\n' "${MSOAg_PATCHED_BINARIES:-0}"
+    printf '  "payloads": %s\n' "${n:-0}"
+    printf '}\n'
+  } >"$outfile" || return 0
+  msoa_note "translation report: Contents/Resources/msoa-translation.json"
+  return 0
+}
+
 # msoa_sign_bundle <app> — sign every payload, then the bundle, and say whether
 # it worked. --deep is deprecated and picks its own order for nested code, so it
 # is not used. A note on stderr with exit 0 is not a failure; a non-zero exit is
@@ -1235,6 +1278,8 @@ msoa_translate() {
     msoa_plugins_run "post-translate" "$dest_app" "$input"
   fi
 
+  msoa_write_translation_report "$dest_app" "$target"
+
   msoa_step "[6/8] re-signing"
   if [ "$MSOAg_OPT_SIGN" = "1" ]; then
     if msoa_sign_bundle "$dest_app"; then
@@ -1317,6 +1362,11 @@ msoa_translate() {
   msoa_field "workers" "$MSOAg_JOBS"
   if [ "$MSOAg_OPT_OPTIMIZE" = "1" ] && [ "$MSOAg_THINNED" -gt 0 ]; then
     msoa_field "optimised" "$MSOAg_THINNED payload(s) thinned to $(msoa_host_arch)"
+  fi
+  if [ "$format" = "app" ]; then
+    msoa_field "translation report" "$dest_app/Contents/Resources/msoa-translation.json"
+  else
+    msoa_field "translation report" "Contents/Resources/msoa-translation.json (inside $MSOAg_LAST_OUTPUT)"
   fi
   [ -n "$MSOAg_LAST_REPORT" ] && msoa_field "report" "$MSOAg_LAST_REPORT"
   msoa_say ""
