@@ -71,8 +71,8 @@ check "$(contains "$out" 'objective      size' && echo 1 || echo 0)" \
 first_plan=$(printf '%s\n' "$out" | awk '/^ +-?[0-9.]+ +level/ { print $3 " " $4; exit }')
 # Whatever the method, "make it smaller" on a compressible tree must ask for the
 # strongest level: bzip2 is smaller on larger text, deflate 9 on small trees.
-check "$(case "$first_plan" in "9 deflate" | "9 bzip2") echo 1 ;; *) echo 0 ;; esac)" \
-  "compressible text chooses level 9 (got: ${first_plan:-none})"
+case "$first_plan" in "9 deflate" | "9 bzip2") plan_ok=1 ;; *) plan_ok=0 ;; esac
+check "$plan_ok" "compressible text chooses level 9 (got: ${first_plan:-none})"
 
 check "$(contains "$out" 'unzip -t passed' && echo 1 || echo 0)" \
   "the archive it wrote verifies with unzip -t"
@@ -96,8 +96,8 @@ ranked=$( {
   printf 'plan 0 store\nplan 1 deflate\nplan 6 deflate\nplan 9 deflate\n'
 } | awk -v model="$root/data/ai/student.tsv" -f "$root/lib/msoa/ai/score.awk" | sort -rn)
 awk_best=$(printf '%s\n' "$ranked" | head -1 | cut -f2,3 | tr '\t' ' ')
-check "$(case "$awk_best" in "9 deflate" | "9 bzip2") echo 1 ;; *) echo 0 ;; esac)" \
-  "score.awk alone picks level 9 for a text tree (got: $awk_best)"
+case "$awk_best" in "9 deflate" | "9 bzip2") awk_ok=1 ;; *) awk_ok=0 ;; esac
+check "$awk_ok" "score.awk alone picks level 9 for a text tree (got: $awk_best)"
 check "$([ "$(printf '%s\n' "$ranked" | wc -l | tr -d ' ')" = "4" ] && echo 1 || echo 0)" \
   "score.awk scores every candidate plan"
 

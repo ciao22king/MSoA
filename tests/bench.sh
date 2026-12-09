@@ -141,8 +141,8 @@ tree_status=$(
     [ "$store" -gt $((deflate * 3)) ] && echo "ok $store $deflate" || echo "no $store $deflate"
   ' bench "$root" "$work"
 )
-check "$(case "$tree_status" in ok*) echo 1 ;; *) echo 0 ;; esac)" \
-  "a tree packed with store is far bigger than the same tree packed with deflate (${tree_status:-no output})"
+case "$tree_status" in ok*) tree_ok=1 ;; *) tree_ok=0 ;; esac
+check "$tree_ok" "a tree packed with store is far bigger than the same tree packed with deflate (${tree_status:-no output})"
 
 # --- 4. the Windows port agrees -----------------------------------------
 
@@ -184,16 +184,30 @@ assert set(m) == set(w), "different cases or objectives"
 assert win["cases"] == mac["cases"], "different case count"
 
 digests = sorted({k[0] for k in m if m[k]["digest"] != w[k]["digest"]})
-chosen = sorted(k for k in m if m[k]["chosen"] != w[k]["chosen"])
+# Two builds must choose a plan with the same bytes. A different plan name
+# with the same bytes and regret is a tie (6 deflate and 9 deflate can write
+# the same archive), not a divergence: it is printed, but does not fail.
+divergent = []
+ties = []
+for k in sorted(m):
+    same_bytes = (m[k]["bytes"] == w[k]["bytes"] and m[k]["bytes_best"] == w[k]["bytes_best"])
+    same_regret = abs(float(m[k]["regret"]) - float(w[k]["regret"])) < 0.00005
+    if not (same_bytes and same_regret):
+        divergent.append(k)
+    elif m[k]["chosen"] != w[k]["chosen"]:
+        ties.append(k)
 if digests:
     print("payloads differ: %s" % ", ".join(digests))
-elif chosen:
-    print("decisions differ: %s" % ", ".join("%s/%s" % k for k in chosen))
+elif divergent:
+    print("decisions differ: %s" % ", ".join("%s/%s" % k for k in divergent))
+elif ties:
+    print("tie: %s" % ", ".join("%s/%s" % k for k in ties))
 else:
     print("ok")
 PY
 )
-    check "$([ "$parity" = "ok" ] && echo 1 || echo 0)" \
+    case "$parity" in ok|tie:*) parity_ok=1 ;; *) parity_ok=0 ;; esac
+    check "$parity_ok" \
       "same twelve payloads, same twelve decisions on both builds ($parity)"
   fi
 fi
