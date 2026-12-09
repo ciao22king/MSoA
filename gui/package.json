@@ -1,7 +1,7 @@
 {
   "name": "msoa-gui",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "The MSoA desktop app: a window over the msoa command line.",
   "scripts": {

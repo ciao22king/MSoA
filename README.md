@@ -59,15 +59,15 @@ scoop install msoa
 
 ### Release assets
 
-Release [v0.1.4](https://github.com/ciao22king/MSoA/releases/tag/v0.1.4) has four
+Release [v0.1.5](https://github.com/ciao22king/MSoA/releases/tag/v0.1.5) has four
 files:
 
 | File | For |
 | --- | --- |
-| `MSoA-0.1.4-windows-x64-setup.exe` | Windows x64, NSIS installer for the current user |
-| `MSoA-0.1.4-macos-x64.dmg` | Intel Mac |
-| `MSoA-0.1.4-macos-arm64.dmg` | Apple Silicon Mac |
-| `msoa-0.1.4.zip` | the command line tool alone, for a machine with no package manager |
+| `MSoA-0.1.5-windows-x64-setup.exe` | Windows x64, NSIS installer for the current user |
+| `MSoA-0.1.5-macos-x64.dmg` | Intel Mac |
+| `MSoA-0.1.5-macos-arm64.dmg` | Apple Silicon Mac |
+| `msoa-0.1.5.zip` | the command line tool alone, for a machine with no package manager |
 
 The installers are not signed with a vendor certificate. On macOS, open the app
 with the right mouse button, choose **Open**, then **Open** again. On Windows,
@@ -207,7 +207,7 @@ The full guide, including the compatibility layers and the limits, is in
 
 ## Project status
 
-Version **0.1.4**, released 2026-12-09. The project is in beta.
+Version **0.1.5**, released 2026-12-09. The project is in beta.
 
 **Stable enough to use:**
 

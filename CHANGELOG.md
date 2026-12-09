@@ -6,6 +6,39 @@ All notable changes to MSoA are written here. The format is
 macOS source archive and the two desktop installers of one release share the
 same tag.
 
+## [0.1.5] — 2026-12-09
+
+This release makes MSoA translate much more than an Info.plist.
+
+### Added
+
+- **A catalogue of hard-to-translate apps** (`0535d27`): `data/translate-profiles.tsv`
+  lists 62 widely used apps with their class, their blockers (hardened runtime,
+  library validation, nested XPC services, Swift runtime, arm64-only binaries,
+  kernel extensions, the VM framework, Metal) and the strategy for each one.
+- **The runtime exceptions a re-sign needs** (`0142357`): signing adds
+  `disable-library-validation`, `allow-dyld-environment-variables`, and
+  `allow-jit` plus `allow-unsigned-executable-memory` for apps that use a JIT,
+  merged into the original entitlements instead of replacing them.
+- **A translation report inside the app** (`e615b02`): every translated app carries
+  `Contents/Resources/msoa-translation.json` with what was patched, how many
+  plists and binaries were lowered, how many payloads were signed, the profile
+  and the target.
+- **A guide to the hard apps** (`0535d27`): `docs/translate-harder-apps.md` explains
+  each blocker and the real limit — MSoA can force the gates and the signature,
+  but it cannot invent a missing operating-system API.
+
+### Changed
+
+- **`translate` reads the profile first** (`1935cec`): it looks the app up in the
+  catalogue and says what will be forced, and warns when a blocker makes the app
+  impossible to run on the target.
+- **`msoa compat` and the GUI Scan screen show the profile** (`d50530e`): the JSON,
+  the normal text output and the Scan screen carry the class and the blockers.
+- **Nested payloads are all signed** (`1935cec`): frameworks, XPC services, plug-ins,
+  library folders, `.node` modules and `.dof` files are signed too, even without
+  the executable bit.
+
 ## [0.1.4] — 2026-12-09
 
 Fixes that make the app and the tests run on every machine the project
