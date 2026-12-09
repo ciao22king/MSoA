@@ -39,6 +39,7 @@ export function useRun(): UseRun {
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const current = useRef<string | null>(null);
+  const runningRef = useRef(false);
   const counter = useRef(0);
 
   useEffect(() => {
@@ -54,6 +55,7 @@ export function useRun(): UseRun {
       }),
       onRunDone((event) => {
         if (disposed || event.runId !== current.current) return;
+        runningRef.current = false;
         setRunning(false);
         setResult({ code: event.code, ms: event.ms });
       }),
@@ -69,6 +71,11 @@ export function useRun(): UseRun {
   }, []);
 
   const start = useCallback(async (argv: string[], target?: RunTarget) => {
+    // One run at a time, enforced here and not only by disabled buttons: a
+    // second start would orphan the first child (its events stop matching
+    // current.current, and Stop then targets only the new run).
+    if (runningRef.current) return;
+    runningRef.current = true;
     const runId = `run-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
     current.current = runId;
     setLines([]);
@@ -78,6 +85,7 @@ export function useRun(): UseRun {
     try {
       await startRun(argv, runId, target);
     } catch (reason: unknown) {
+      runningRef.current = false;
       setRunning(false);
       setError(String(reason));
     }

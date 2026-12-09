@@ -39,4 +39,15 @@ eq(fieldValue(realLines, 'version'), '1.2.3', 'cliOutput: a padded field still p
 eq(fieldValue(realLines, 'already compatible'), 'yes', 'cliOutput: a label longer than 14 still parses');
 eq(fieldIn('  version' + ' '.repeat(8) + '1.2.3', 'version'), '1.2.3', 'cliOutput: fieldIn still parses a real field');
 
+
+// useRun.start must refuse a second start while a run is already going:
+// every page disables its button, but the hook is the one place all of them
+// share, and two overlapping starts leave the first run un-stoppable (its
+// events are filtered out by the new run id) while its child keeps going.
+import { readFileSync } from 'node:fs';
+const runSource = readFileSync(new URL('../gui/src/lib/run.ts', import.meta.url), 'utf8');
+eq(/if \(runningRef\.current\) return;/.test(runSource), true, 'run: a second start is refused while one run is active');
+eq(/runningRef\.current = true;/.test(runSource), true, 'run: the active flag is set when a run starts');
+eq(/runningRef\.current = false;/.test(runSource), true, 'run: the active flag is cleared on done and on failure');
+
 if (fail) process.exit(1);
