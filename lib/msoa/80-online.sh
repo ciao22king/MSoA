@@ -76,11 +76,13 @@ msoa_cmd_online() {
       --no-feeds) feeds=0 ;;
       --strict) strict=1 ;;
       --timeout)
-        shift
-        MSOA_NET_TIMEOUT="${1:-}"
+        [ $# -ge 2 ] || msoa_die "online: --timeout needs a value (seconds)"
+        MSOA_NET_TIMEOUT="$2"
         export MSOA_NET_TIMEOUT
+        shift
         ;;
       --timeout=*)
+        [ -n "${1#*=}" ] || msoa_die "online: --timeout needs a value (seconds)"
         MSOA_NET_TIMEOUT="${1#*=}"
         export MSOA_NET_TIMEOUT
         ;;
