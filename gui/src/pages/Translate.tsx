@@ -28,6 +28,7 @@ export function Translate() {
   const [output, setOutput] = useState<string | null>(null);
   const [force, setForce] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [info, setInfo] = useState<SystemInfo | null>(null);
 
   useEffect(() => {
@@ -49,19 +50,29 @@ export function Translate() {
   const finished = run.result !== null && !run.running;
   const ok = finished && run.result?.code === 0;
 
-  const chooseInput = async () => {
-    const picked = await open({
-      multiple: false,
-      directory: false,
-      filters: [{ name: 'Apps', extensions: ['app', 'exe', 'msix'] }],
-    });
-    if (typeof picked === 'string') setInput(picked);
+  const choose = async (directory: boolean) => {
+    try {
+      const picked = await open(
+        directory
+          ? { multiple: false, directory: true }
+          : {
+              multiple: false,
+              directory: false,
+              filters: [{ name: 'Apps', extensions: ['app', 'exe', 'msix'] }],
+            },
+      );
+      if (typeof picked === 'string') {
+        if (directory) setOutput(picked);
+        else setInput(picked);
+      }
+    } catch (reason: unknown) {
+      setFailure(String(reason));
+    }
   };
 
-  const chooseOutput = async () => {
-    const picked = await open({ multiple: false, directory: true });
-    if (typeof picked === 'string') setOutput(picked);
-  };
+  const chooseInput = () => void choose(false);
+
+  const chooseOutput = () => void choose(true);
 
   const start = () => {
     if (!input || !output) return;
@@ -236,6 +247,7 @@ export function Translate() {
             Clear log
           </Button>
         )}
+        {failure ? <span className={styles.error}>{failure}</span> : null}
         {run.error ? <span className={styles.error}>{run.error}</span> : null}
         {finished ? (
           <span className={styles.muted}>

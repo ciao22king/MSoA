@@ -39,6 +39,7 @@ export function Scan() {
   const [path, setPath] = useState<string | null>(null);
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [copied, setCopied] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const json = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
@@ -61,19 +62,26 @@ export function Scan() {
   );
   const report = parsed.report;
 
-  const chooseApp = async () => {
-    const picked = await open({
-      multiple: false,
-      directory: false,
-      filters: [{ name: 'Apps', extensions: ['app', 'exe', 'msix'] }],
-    });
-    if (typeof picked === 'string') setPath(picked);
+  const choose = async (directory: boolean) => {
+    try {
+      const picked = await open(
+        directory
+          ? { multiple: false, directory: true }
+          : {
+              multiple: false,
+              directory: false,
+              filters: [{ name: 'Apps', extensions: ['app', 'exe', 'msix'] }],
+            },
+      );
+      if (typeof picked === 'string') setPath(picked);
+    } catch (reason: unknown) {
+      setFailure(String(reason));
+    }
   };
 
-  const chooseFolder = async () => {
-    const picked = await open({ multiple: false, directory: true });
-    if (typeof picked === 'string') setPath(picked);
-  };
+  const chooseApp = () => void choose(false);
+
+  const chooseFolder = () => void choose(true);
 
   const start = () => {
     if (!path) return;
@@ -156,6 +164,7 @@ export function Scan() {
             Clear log
           </Button>
         )}
+        {failure ? <span className={styles.error}>{failure}</span> : null}
         {run.error ? <span className={styles.error}>{run.error}</span> : null}
         {run.result && !run.running ? (
           <span className={styles.muted}>

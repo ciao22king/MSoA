@@ -50,4 +50,38 @@ eq(/if \(runningRef\.current\) return;/.test(runSource), true, 'run: a second st
 eq(/runningRef\.current = true;/.test(runSource), true, 'run: the active flag is set when a run starts');
 eq(/runningRef\.current = false;/.test(runSource), true, 'run: the active flag is cleared on done and on failure');
 
+// Every `await open(` in a page must sit inside a try block: the dialog
+// plugin can reject, and an unguarded await leaves the rejection unhandled
+// and the page silent. The check is brace-aware over each handler body.
+import { readFileSync as readSrc } from 'node:fs';
+import { readdirSync } from 'node:fs';
+const pagesDir = new URL('../gui/src/pages/', import.meta.url);
+function awaitsInsideTry(src) {
+  const bad = [];
+  let depth = 0;
+  const tryDepths = [];
+  let lineNo = 0;
+  for (const line of src.split('\n')) {
+    lineNo++;
+    if (/\btry\s*\{/.test(line)) tryDepths.push(depth + 1);
+    if (/await\s+open\s*\(/.test(line)) {
+      const inside = tryDepths.length > 0 && depth >= tryDepths[tryDepths.length - 1];
+      if (!inside) bad.push(lineNo);
+    }
+    for (const ch of line) {
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        while (tryDepths.length && depth < tryDepths[tryDepths.length - 1]) tryDepths.pop();
+      }
+    }
+  }
+  return bad;
+}
+for (const name of readdirSync(pagesDir).filter((f) => f.endsWith('.tsx')).sort()) {
+  const src = readSrc(new URL(name, pagesDir), 'utf8');
+  const bad = awaitsInsideTry(src);
+  eq(bad, [], `dialog: every await open( in ${name} is inside a try`);
+}
+
 if (fail) process.exit(1);

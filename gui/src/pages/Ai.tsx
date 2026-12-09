@@ -29,6 +29,7 @@ export function Ai() {
   const [path, setPath] = useState<string | null>(null);
   const [asJson, setAsJson] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const json = useRef<HTMLDetailsElement | null>(null);
 
   const report = useMemo(() => readAi(run.lines), [run.lines]);
@@ -36,15 +37,18 @@ export function Ai() {
   const profile = readProfile(report.profile);
   const model = readModel(report.model);
 
-  const chooseFile = async () => {
-    const picked = await open({ multiple: false, directory: false });
-    if (typeof picked === 'string') setPath(picked);
+  const choose = async (directory: boolean) => {
+    try {
+      const picked = await open({ multiple: false, directory });
+      if (typeof picked === 'string') setPath(picked);
+    } catch (reason: unknown) {
+      setFailure(String(reason));
+    }
   };
 
-  const chooseFolder = async () => {
-    const picked = await open({ multiple: false, directory: true });
-    if (typeof picked === 'string') setPath(picked);
-  };
+  const chooseFile = () => void choose(false);
+
+  const chooseFolder = () => void choose(true);
 
   const start = () => {
     if (!path) return;
@@ -121,6 +125,7 @@ export function Ai() {
 
       {run.result && !run.running ? <Outcome code={run.result.code} lines={run.lines} /> : null}
 
+      {failure ? <p className={styles.error}>{failure}</p> : null}
       {run.error ? <p className={styles.error}>{run.error}</p> : null}
 
       {run.result && !run.running ? (
