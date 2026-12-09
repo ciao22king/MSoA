@@ -146,6 +146,27 @@ line "$base" "codesign is not available: skipping signature verification" \
 line "$base" "verification skipped (--no-sign)" \
   "verifica saltata (--no-sign)" \
   "検証を省略しました (--no-sign)"
+line "$base" "the signature does not verify: the app would be killed at launch" \
+  "la firma non verifica: l'app verrebbe uccisa all'avvio" \
+  "署名が検証できません: 起動時にアプリは強制終了されます"
+line "$base" "the -10810 error from Launch Services comes after that; it is not the cause" \
+  "l'errore -10810 di Launch Services arriva dopo: non è la causa" \
+  "-10810 エラーは Launch Services が後から返すもので、原因ではありません"
+line "$base" "the translated copy is not installed: it would be killed at launch" \
+  "la copia tradotta non viene installata: verrebbe uccisa all'avvio" \
+  "変換したコピーはインストールされません: 起動時に強制終了されます"
+line "$base" "codesign failed on the payloads listed above" \
+  "codesign ha fallito sui payload elencati sopra" \
+  "上に挙げたペイロードで codesign が失敗しました"
+line "$base" "the original signature cannot be restored: reinstall the app from the vendor" \
+  "la firma originale non si può ripristinare: reinstalla l'app dal fornitore" \
+  "元の署名は戻せません: ベンダーから再インストールしてください"
+line "$base" "the shimmed bundle does not verify: the app would be killed at launch" \
+  "il bundle con lo shim non verifica: l'app verrebbe uccisa all'avvio" \
+  "シムを適用したバンドルが検証できません: 起動時に強制終了されます"
+line "$base" "putting the bundle back the way it was" \
+  "sto rimettendo il bundle com'era" \
+  "バンドルを元の状態に戻しています"
 line "$base" "optimisation skipped (--no-optimize)" \
   "ottimizzazione saltata (--no-optimize)" \
   "最適化を省略しました (--no-optimize)"

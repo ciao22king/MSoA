@@ -46,6 +46,13 @@ transport only: bytes are carried over, nothing is patched or signed	転送の�
 the app may still launch; Gatekeeper will ask you to confirm once	アプリは起動できる可能性があります。Gatekeeper が一度だけ確認を求めます
 codesign is not available: skipping signature verification	codesign が利用できないため、署名の検証を省略します
 verification skipped (--no-sign)	検証を省略しました (--no-sign)
+the signature does not verify: the app would be killed at launch	署名が検証できません: 起動時にアプリは強制終了されます
+the -10810 error from Launch Services comes after that; it is not the cause	-10810 エラーは Launch Services が後から返すもので、原因ではありません
+the translated copy is not installed: it would be killed at launch	変換したコピーはインストールされません: 起動時に強制終了されます
+codesign failed on the payloads listed above	上に挙げたペイロードで codesign が失敗しました
+the original signature cannot be restored: reinstall the app from the vendor	元の署名は戻せません: ベンダーから再インストールしてください
+the shimmed bundle does not verify: the app would be killed at launch	シムを適用したバンドルが検証できません: 起動時に強制終了されます
+putting the bundle back the way it was	バンドルを元の状態に戻しています
 optimisation skipped (--no-optimize)	最適化を省略しました (--no-optimize)
 no framework packs configured	フレームワークパックが設定されていません
 offline mode: no request was made (MSOA_OFFLINE=1)	オフラインモード: リクエストは送信されていません (MSOA_OFFLINE=1)

@@ -46,6 +46,13 @@ transport only: bytes are carried over, nothing is patched or signed	solo traspo
 the app may still launch; Gatekeeper will ask you to confirm once	l'app potrebbe partire lo stesso; Gatekeeper chiederà conferma una volta
 codesign is not available: skipping signature verification	codesign non è disponibile: salto la verifica della firma
 verification skipped (--no-sign)	verifica saltata (--no-sign)
+the signature does not verify: the app would be killed at launch	la firma non verifica: l'app verrebbe uccisa all'avvio
+the -10810 error from Launch Services comes after that; it is not the cause	l'errore -10810 di Launch Services arriva dopo: non è la causa
+the translated copy is not installed: it would be killed at launch	la copia tradotta non viene installata: verrebbe uccisa all'avvio
+codesign failed on the payloads listed above	codesign ha fallito sui payload elencati sopra
+the original signature cannot be restored: reinstall the app from the vendor	la firma originale non si può ripristinare: reinstalla l'app dal fornitore
+the shimmed bundle does not verify: the app would be killed at launch	il bundle con lo shim non verifica: l'app verrebbe uccisa all'avvio
+putting the bundle back the way it was	sto rimettendo il bundle com'era
 optimisation skipped (--no-optimize)	ottimizzazione saltata (--no-optimize)
 no framework packs configured	nessun pacchetto di framework configurato
 offline mode: no request was made (MSOA_OFFLINE=1)	modalità offline: nessuna richiesta effettuata (MSOA_OFFLINE=1)
