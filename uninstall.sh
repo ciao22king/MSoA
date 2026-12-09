@@ -39,6 +39,15 @@ if [ -z "$MSOA_PREFIX" ]; then
   done
 fi
 
+# Refuse a root prefix: lib would be /share/msoa and the link /bin/msoa.
+case "$MSOA_PREFIX" in
+  / | //)
+    printf 'msoa-uninstall: --prefix must not be the filesystem root\n' >&2
+    exit 1
+    ;;
+esac
+MSOA_PREFIX="${MSOA_PREFIX%/}"
+
 if [ -z "$MSOA_PREFIX" ] || [ ! -d "$MSOA_PREFIX/share/msoa" ]; then
   printf 'msoa-uninstall: MSoA is not installed in /usr/local or ~/.local\n' >&2
   printf 'msoa-uninstall: pass --prefix DIR if you installed it elsewhere\n' >&2

@@ -62,7 +62,7 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --prefix) shift; PREFIX="${1:-}"; [ -n "$PREFIX" ] || die "--prefix needs a directory" ;;
-    --prefix=*) PREFIX="${1#*=}" ;;
+    --prefix=*) PREFIX="${1#*=}"; [ -n "$PREFIX" ] || die "--prefix needs a directory" ;;
     --ref) shift; MSOA_REF="${1:-main}" ;;
     --ref=*) MSOA_REF="${1#*=}" ;;
     --system) MODE=system ;;
@@ -90,6 +90,10 @@ if [ -z "$PREFIX" ]; then
   fi
 fi
 PREFIX="${PREFIX%/}"
+# A root prefix turns lib/link into /share/msoa and /bin/msoa, and the empty
+# prefix above meant the uninstall path could be ./share/msoa instead. Refuse
+# both here, for install and uninstall alike.
+[ -n "$PREFIX" ] || die "--prefix must not be the filesystem root"
 
 lib="$PREFIX/share/msoa"
 link="$PREFIX/bin/msoa"

@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
       MSOA_PREFIX="${1:-}"
       [ -n "$MSOA_PREFIX" ] || die "--prefix needs a directory"
       ;;
-    --prefix=*) MSOA_PREFIX="${1#*=}" ;;
+    --prefix=*) MSOA_PREFIX="${1#*=}"; [ -n "$MSOA_PREFIX" ] || die "--prefix needs a directory" ;;
     --ref)
       shift
       MSOA_REF="${1:-main}"
@@ -125,6 +125,10 @@ if [ -z "$MSOA_PREFIX" ]; then
     MSOA_PREFIX="$HOME/.local"
   fi
 fi
+
+# Refuse a root prefix: lib would be /share/msoa and the link /bin/msoa.
+MSOA_PREFIX="${MSOA_PREFIX%/}"
+[ -n "$MSOA_PREFIX" ] || die "--prefix must not be the filesystem root"
 
 lib="$MSOA_PREFIX/share/msoa"
 say "Installing to $lib"
