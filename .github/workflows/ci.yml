@@ -32,7 +32,6 @@ jobs:
       - name: bash -n on every shell script
         run: |
           set -eu
-          fail=0
           find . -path ./.git -prune -o -name '*.sh' -type f -print | sort | while IFS= read -r f; do
             bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }
           done
@@ -144,7 +143,10 @@ jobs:
           $exclude = @('PSAvoidUsingWriteHost', 'PSUseApprovedVerbs', 'PSAvoidUsingEmptyCatchBlock')
           $rootScripts = @(Get-ChildItem -Path . -Filter '*.ps1' -File)
           if ($rootScripts.Count -gt 0) {
-            $results = @(Invoke-ScriptAnalyzer -Path $rootScripts.FullName -Severity Error,Warning -ExcludeRule $exclude)
+            $results = @()
+            foreach ($f in $rootScripts) {
+              $results += @(Invoke-ScriptAnalyzer -Path $f.FullName -Severity Error,Warning -ExcludeRule $exclude)
+            }
             $results | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 200 | Write-Host
             # Every finding also goes to the job summary as a table.
             if ($env:GITHUB_STEP_SUMMARY) {

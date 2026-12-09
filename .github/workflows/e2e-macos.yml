@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-15, macos-15-intel ]
+        os: [ macos-15, macos-13 ]  # macos-13 is the last hosted Intel image
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -354,7 +354,6 @@ jobs:
         run: |
           set -e
           export PATH="$HOME/.local/bin:$PATH"
-          before=$(find /tmp -maxdepth 2 -name 'FutureApp.app' 2>/dev/null | sort)
           msoa translate /tmp/FutureApp.app --dry-run --output /tmp/dryout
           test ! -e /tmp/dryout
           echo "DRY-RUN OK"

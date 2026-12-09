@@ -77,7 +77,7 @@ jobs:
             exit "$STATUS"
           fi
           if [ -d "$BIN/Frameworks" ]; then
-            echo "dylibs bundled: $(ls "$BIN/Frameworks" | wc -l | tr -d ' ')"
+            echo "dylibs bundled: $(find "$BIN/Frameworks" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
           fi
 
       - name: Check the bundled runtime and no /usr/lib/swift

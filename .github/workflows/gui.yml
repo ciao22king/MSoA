@@ -41,7 +41,7 @@ jobs:
           # 2 November 2026) and a job aimed at them is cancelled before it
           # starts, so this asks for the current Intel and Apple Silicon images.
           - name: macOS x64
-            os: macos-15-intel
+            os: macos-13  # macos-13 is the last hosted Intel image
             artifact: MSoA-macos-x64
             bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
             installer: macos-x64.dmg
