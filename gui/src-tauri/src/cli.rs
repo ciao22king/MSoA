@@ -6,12 +6,18 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const NO_CLI: &str = "no msoa command found — set its path in Settings";
+
+/// How long the run waiter still waits for the output pipes to drain after
+/// the child has exited, before it reports the run as done. A grandchild the
+/// child started can keep stdout open indefinitely; without a deadline the
+/// `done` event would not fire until that writer closes the pipe.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Every run the window started, so a Stop can find its child.
 #[derive(Default)]
@@ -200,8 +206,14 @@ pub fn msoa_run(
         return Err(error);
     }
 
+    // Each reader reports on this channel when its pipe reaches EOF. The
+    // waiter below waits on it with a deadline (DRAIN_TIMEOUT): a child that
+    // exits while a grandchild it started keeps the pipe open must not hold
+    // the window in "running" until that writer closes it.
+    let (drained_tx, drained_rx) = mpsc::channel::<()>();
     let out_app = app.clone();
     let out_id = run_id.clone();
+    let out_tx = drained_tx.clone();
     let out_thread = thread::spawn(move || {
         pump(stdout, |line| {
             let _ = out_app.emit(
@@ -213,6 +225,7 @@ pub fn msoa_run(
                 },
             );
         });
+        let _ = out_tx.send(());
     });
 
     let err_app = app.clone();
@@ -228,6 +241,7 @@ pub fn msoa_run(
                 },
             );
         });
+        let _ = drained_tx.send(());
     });
 
     thread::spawn(move || {
@@ -254,10 +268,23 @@ pub fn msoa_run(
             }
         }
 
-        // The readers drain the pipes before the last event, so the log is
-        // complete by the time the window is told the run ended.
-        let _ = out_thread.join();
-        let _ = err_thread.join();
+        // The readers normally drain the pipes before the last event, so
+        // the log is complete by the time the window is told the run ended.
+        // But the wait is bounded: if a writer the child spawned outlives
+        // it, the done event still fires after DRAIN_TIMEOUT. Joining the
+        // reader threads is what no longer happens — their handles are
+        // dropped here, and a reader still blocked on a live pipe ends on
+        // its own when the pipe finally closes (its events keep the old
+        // run id, so the window ignores any line that arrives late).
+        let deadline = Instant::now() + DRAIN_TIMEOUT;
+        for _ in 0..2 {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || drained_rx.recv_timeout(left).is_err() {
+                break;
+            }
+        }
+        drop(out_thread);
+        drop(err_thread);
 
         let code = if run.stopped.load(Ordering::SeqCst) {
             124
