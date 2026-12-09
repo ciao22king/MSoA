@@ -38,12 +38,18 @@ export function parsePlugins(text: string): ParsedPlugins {
     .forEach((line, index) => {
       const trimmed = line.trim();
       if (trimmed === '' || trimmed.startsWith('#')) return;
-      const fields = line.split('\t');
-      if (fields.length !== 3) {
+      // The CLI reads with `IFS=$tab read -r name stage command`, so the
+      // command is the rest of the line — a tab inside it is part of the
+      // command, not an extra field. Split on the first two tabs only.
+      const first = line.indexOf('\t');
+      const second = first < 0 ? -1 : line.indexOf('\t', first + 1);
+      if (first < 0 || second < 0) {
         problems.push(`line ${index + 1}: expected name, stage and command separated by tabs`);
         return;
       }
-      const [name, stage, command] = fields;
+      const name = line.slice(0, first);
+      const stage = line.slice(first + 1, second);
+      const command = line.slice(second + 1);
       if (name.trim() === '') problems.push(`line ${index + 1}: a plugin with no name`);
       if (!STAGES.includes(stage)) problems.push(`line ${index + 1}: unknown stage: ${stage}`);
       if (command.trim() === '') problems.push(`line ${index + 1}: ${name} has no command`);

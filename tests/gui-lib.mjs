@@ -1,4 +1,5 @@
 import { readRoots } from '../gui/src/lib/libraries.ts';
+import { parsePlugins } from '../gui/src/lib/plugins.ts';
 import { fieldIn, fieldValue } from '../gui/src/lib/cliOutput.ts';
 let fail = 0;
 function eq(got, want, label) {
@@ -15,4 +16,11 @@ const text = '  version       9.9\n  version       1.2 (build 240)';
 eq(fieldIn(text, 'version'), '1.2 (build 240)', 'cliOutput: fieldIn returns the last value, like fieldValue');
 const lines = [{id:1,at:'',stream:'stdout',text:'  version       9.9'},{id:2,at:'',stream:'stdout',text:'  version       1.2 (build 240)'}];
 eq(fieldValue(lines, 'version'), '1.2 (build 240)', 'cliOutput: fieldValue returns the last value');
+// CLI truth (lib/msoa/57-plugins.sh): `IFS=$tab read -r name st cmd` puts the
+// rest of the line, tabs included, into the command. So a command containing
+// a tab is a valid plugin the CLI will run; the GUI must not reject it.
+const tabPlugin = parsePlugins('demo\tpost-translate\tsh -c "echo\tok"');
+eq(tabPlugin.problems, [], 'plugins: a tab inside the command is accepted');
+eq(tabPlugin.rows[0]?.command, 'sh -c "echo\tok"', 'plugins: command keeps its tab');
+eq(tabPlugin.rows[0]?.name, 'demo', 'plugins: name parses with tabbed command');
 if (fail) process.exit(1);
