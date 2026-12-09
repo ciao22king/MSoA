@@ -56,8 +56,8 @@ putting the bundle back the way it was	バンドルを元の状態に戻して�
 optimisation skipped (--no-optimize)	最適化を省略しました (--no-optimize)
 no framework packs configured	フレームワークパックが設定されていません
 offline mode: no request was made (MSOA_OFFLINE=1)	オフラインモード: リクエストは送信されていません (MSOA_OFFLINE=1)
-no translated apps recorded yet.	変換したアプリはまだ記録されていません。
-no translations recorded yet	変換の記録はまだありません
+  no translated apps recorded yet.	  変換したアプリはまだ記録されていません。
+  no translations recorded yet	  変換の記録はまだありません
 MSoA is ready	MSoA の準備ができました
 ad-hoc signature applied	ad-hoc 署名を適用しました
 quarantine flag cleared	隔離属性を解除しました

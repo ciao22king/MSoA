@@ -176,12 +176,12 @@ line "$base" "no framework packs configured" \
 line "$base" "offline mode: no request was made (MSOA_OFFLINE=1)" \
   "modalità offline: nessuna richiesta effettuata (MSOA_OFFLINE=1)" \
   "オフラインモード: リクエストは送信されていません (MSOA_OFFLINE=1)"
-line "$base" "no translated apps recorded yet." \
-  "nessuna app tradotta registrata." \
-  "変換したアプリはまだ記録されていません。"
-line "$base" "no translations recorded yet" \
-  "nessuna traduzione registrata" \
-  "変換の記録はまだありません"
+line "$base" "  no translated apps recorded yet." \
+  "  nessuna app tradotta registrata." \
+  "  変換したアプリはまだ記録されていません。"
+line "$base" "  no translations recorded yet" \
+  "  nessuna traduzione registrata" \
+  "  変換の記録はまだありません"
 
 # --- what MSoA reports as done ----------------------------------------------
 line "$base" "MSoA is ready" "MSoA è pronto" "MSoA の準備ができました"
