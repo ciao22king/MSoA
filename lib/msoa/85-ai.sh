@@ -480,19 +480,28 @@ msoa_cmd_ai() {
 
   while [ $# -gt 0 ]; do
     case "$1" in
-      --goal) goal="$2"; shift 2 ;;
+      --goal)
+        [ $# -ge 2 ] || msoa_die "ai: --goal needs a value (size, speed or balanced)"
+        goal="$2"; shift 2
+        ;;
       --goal=*) goal="${1#*=}"; shift ;;
       -n | --dry-run) dry=1; shift ;;
       --web) web=1; shift ;;
       --fetch) fetch=1; shift ;;
       --train) do_train=1; shift ;;
       --pull) do_pull=1; shift ;;
-      --learn | --research) learn="$2"; shift 2 ;;
+      --learn | --research)
+        [ $# -ge 2 ] || msoa_die "ai: --learn needs a question"
+        learn="$2"; shift 2
+        ;;
       --learn=* | --research=*) learn="${1#*=}"; shift ;;
       -k | --knowledge) show_knowledge=1; shift ;;
       --json) as_json=1; shift ;;
       --strip-junk) strip=1; shift ;;
-      -o | --output) out="$2"; shift 2 ;;
+      -o | --output)
+        [ $# -ge 2 ] || msoa_die "ai: --output needs a directory"
+        out="$2"; shift 2
+        ;;
       -o?*) out="${1#-o}"; shift ;;
       -f | --force) force=1; shift ;;
       -h | --help) msoa_cmd_help ai; return 0 ;;
