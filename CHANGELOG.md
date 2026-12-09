@@ -6,6 +6,51 @@ All notable changes to MSoA are written here. The format is
 macOS source archive and the two desktop installers of one release share the
 same tag.
 
+## [0.1.4] — 2026-12-09
+
+Fixes that make the app and the tests run on every machine the project
+supports, and a CI that shows every failure instead of the last lines.
+
+### Fixed
+
+- **The GUI on macOS 10.15**: the app asks for macOS 10.15, weak-links the
+  framework that macOS 11 introduced, and says why a launch failed instead
+  of staying silent (`faca894`, `832270`).
+- **The GUI file dialogs**: a rejected dialog now shows its error on screen
+  instead of failing quietly (`cd2f912`).
+- **GUI runs cannot hang forever**: a second start is refused while a run
+  is active, runs claim their id atomically, and the version probe has a
+  deadline and an output cap (`135da18`, `6672dcf`, `ef41c10`, `ed90400`).
+- **Options without a value are refused**: `online --timeout`, `translate
+  --format`, `bench --keep` and a trailing `ai` option no longer loop or
+  run with a made-up value (`d318abc`, `ad5fc13`, `d5caa1b`, `d2bb9cb`).
+- **The installer on Windows**: `setup.ps1` no longer reports success when
+  an installer failed, and `install.ps1` falls back when `LOCALAPPDATA`
+  is unset (`204ade8`, `790e434`).
+- **The root `.ps1` lint step in CI**: PSScriptAnalyzer now analyzes one
+  file at a time; passing both file paths at once made the cmdlet refuse
+  the call before any analysis ran (`670b30c`).
+
+### Changed
+
+- **Tests run on macOS without GNU timeout**: a portable timeout helper
+  runs the real checks on macOS, where `timeout` is not installed by
+  default, and reports a missing tool as a failure instead of a refusal
+  (`3dc275f`).
+- **Bench is bash 3.2 safe**: no `case` inside a command substitution, and
+  equal plans at equal bytes are reported as a tie, not a failure
+  (`fa9e07b`).
+- **CI failures are readable**: the test runner prints every FAIL line of
+  a red test, the summary carries one block per red test with its
+  reproduce command, and the full log is kept as a build artifact
+  (`6897e2e`).
+- **Intel macOS jobs use `macos-15-intel`**: the `macos-13` image was
+  retired, so jobs aimed at it never started; actionlint learns the new
+  label from its own configuration file (`289a45b`).
+- **Shell lint is clean at warning severity**: the false positives of a
+  sourced library are declared once, and the real findings are fixed in
+  the code (`ef03371`).
+
 ## [0.1.2] — 2026-12-08
 
 The release that puts a window on the command line.
