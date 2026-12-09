@@ -315,7 +315,7 @@ check "$g9" "inspect reports the rebuilt symbols"
 # --- 4. signing: a note is not a failure, a failure is not a note ----------
 
 # Put the stub bundle back the way it was, so the shim has work to do again.
-"$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || true
+"$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || { printf 'FAIL  revert-shim could not restore the bundle before the codesign cases\n' >&2; exit 1; }
 
 out=$(MSOA_TEST_MISSING_LIB="$missing_uti $missing_sck" MSOA_STUB_CODESIGN_NOTE=1 \
   "$MSOA" shim "$stubapp" 2>&1)
@@ -330,7 +330,7 @@ if [ "$s1$s2$s3" != "111" ]; then
   { echo '--- msoa shim said ---'; printf '%s\n' "$out"; } >&2
 fi
 
-"$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || true
+"$MSOA" revert-shim "$stubapp" >/dev/null 2>&1 || { printf 'FAIL  revert-shim could not restore the bundle before the codesign cases\n' >&2; exit 1; }
 out=$(MSOA_TEST_MISSING_LIB="$missing_uti $missing_sck" \
   MSOA_STUB_CODESIGN_FAIL='*/StubApp.app' MSOA_STUB_CODESIGN_VERIFY_FAIL=1 \
   "$MSOA" shim "$stubapp" 2>&1)
