@@ -523,6 +523,7 @@ msoa_cmd_doctor() {
   msoa_step "framework packs"
   printf '%s' "$MSOAg_FW_DIRS" | tr ':' '\n' | while IFS= read -r dir; do
     [ -n "$dir" ] || continue
+    # shellcheck disable=SC2088 # the literal ~/ prefix is matched on purpose, then expanded by hand
     case "$dir" in
       "~/"*) dir="$HOME/${dir#\~/}" ;;
     esac
@@ -568,6 +569,7 @@ msoa_cmd_frameworks() {
   msoa_say ""
   printf '%s' "$MSOAg_FW_DIRS" | tr ':' '\n' | while IFS= read -r dir; do
     [ -n "$dir" ] || continue
+    # shellcheck disable=SC2088 # the literal ~/ prefix is matched on purpose, then expanded by hand
     case "$dir" in
       "~/"*) dir="$HOME/${dir#\~/}" ;;
     esac
@@ -701,7 +703,7 @@ msoa_main() {
 
   # "msoa SomeApp.app --update" means the same as "msoa --update SomeApp.app".
   case "$cmd" in
-    -* | help | version | --version | -V | info | detect | hardware | hw | doctor | \
+    -* | help | version | info | detect | hardware | hw | doctor | \
       scan | inspect | compat | translate | patch | convert | install | run | revert | \
       history | frameworks | self-update | update | online | net | plugins | \
       shim | revert-shim | uninstall | ai | optimize | optimise | ottimizza | opt | bench) ;;

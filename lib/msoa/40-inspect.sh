@@ -241,6 +241,8 @@ msoa_verdict() {
   printf 'ready\n'
 }
 
+# Called with an argument from 50-translate.sh (brief mode); shellcheck reads this file alone.
+# shellcheck disable=SC2120
 msoa_print_analysis() { # [brief]
   local brief="${1:-0}" verdict
   verdict=$(msoa_verdict)

@@ -212,6 +212,7 @@ msoa_find_framework() {
   dirs=$(printf '%s' "$MSOAg_FW_DIRS" | tr ':' '\n')
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
+    # shellcheck disable=SC2088 # the literal ~/ prefix is matched on purpose, then expanded by hand
     case "$dir" in
       "~/"*) dir="$HOME/${dir#\~/}" ;;
       "~") dir="$HOME" ;;

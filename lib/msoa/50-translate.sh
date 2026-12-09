@@ -364,7 +364,7 @@ msoa_fetch_pack() {
   case "$cand" in
     *.framework | *.framework/*)
       fw=$(printf '%s' "$cand" | sed 's#\(.*\.framework\).*#\1#')
-      rm -rf "$pack/$name" 2>/dev/null || true
+      rm -rf "${pack:?}/$name" 2>/dev/null || true
       ditto "$fw" "$pack/$name" >/dev/null 2>&1 || return 1
       target="$pack/$name"
       ;;
@@ -559,7 +559,7 @@ msoa_fetch_dep() {
     case "$cand" in
       *.framework | *.framework/*)
         fw=$(printf '%s' "$cand" | sed 's#\(.*\.framework\).*#\1#')
-        rm -rf "$pack/$name" 2>/dev/null || true
+        rm -rf "${pack:?}/$name" 2>/dev/null || true
         ditto "$fw" "$pack/$name" >/dev/null 2>&1 || continue
         target="$pack/$name"
         ;;
@@ -1012,6 +1012,7 @@ msoa_translate() {
   fi
 
   outdir="${MSOAg_OPT_OUTPUT:-$MSOAg_DEFAULT_OUTPUT}"
+  # shellcheck disable=SC2088 # the literal ~/ prefix is matched on purpose, then expanded by hand
   case "$outdir" in
     "~/"*) outdir="$HOME/${outdir#\~/}" ;;
     "~") outdir="$HOME" ;;

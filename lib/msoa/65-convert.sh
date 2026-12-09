@@ -309,7 +309,8 @@ msoa_parse_convert_opts() {
 }
 
 msoa_convert_payload() { # <input> <tmpdir> — sets MSOAg_CONV_PAYLOAD to a .zip
-  local input="$1" tmp="$2" payload="$tmp/payload.zip"
+  local input="$1" tmp="$2" payload
+  payload="$tmp/payload.zip"
   MSOAg_CONV_PAYLOAD=""
   if [ -d "$input" ]; then
     ditto -c -k --sequesterRsrc --keepParent "$input" "$payload" 2>/dev/null \
@@ -372,6 +373,7 @@ msoa_cmd_convert() {
   input="$MSOAg_CONV_INPUT"
 
   outdir="${MSOAg_CONV_OUTPUT:-$MSOAg_DEFAULT_OUTPUT}"
+  # shellcheck disable=SC2088 # the literal ~/ prefix is matched on purpose, then expanded by hand
   case "$outdir" in
     "~/"*) outdir="$HOME/${outdir#\~/}" ;;
     "~") outdir="$HOME" ;;

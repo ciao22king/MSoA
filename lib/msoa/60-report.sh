@@ -38,7 +38,11 @@ msoa_report_end() {
 msoa_trim_reports() {
   local dir="$MSOAg_STATE_DIR/reports" n f
   [ -d "$dir" ] || return 0
-  n=$(ls -1 "$dir" 2>/dev/null | grep -c '\.log$')
+  n=0
+  for f in "$dir"/*.log; do
+    [ -e "$f" ] || continue
+    n=$((n + 1))
+  done
   [ "$n" -gt "$MSOAg_MAX_REPORTS" ] || return 0
   ls -1t "$dir"/*.log 2>/dev/null | tail -n +"$((MSOAg_MAX_REPORTS + 1))" | while IFS= read -r f; do
     rm -f "$f" 2>/dev/null || true

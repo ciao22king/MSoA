@@ -1,0 +1,4 @@
+# the shell library is sourced in pieces, so variables defined in one file
+# and used in another are false positives.
+external-sources=true
+disable=SC2034,SC2154,SC1090,SC1091
