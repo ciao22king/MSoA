@@ -40,7 +40,9 @@
     "shortDescription": "app compatibility, quietly",
     "copyright": "MSoA, Apache-2.0",
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "minimumSystemVersion": "10.15",
+      "hardenedRuntime": false
     },
     "windows": {
       "nsis": {

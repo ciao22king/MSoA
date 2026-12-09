@@ -35,6 +35,8 @@ jobs:
             artifact: MSoA-windows-x64
             bundle: gui/src-tauri/target/release/bundle/nsis/*.exe
             installer: windows-x64-setup.exe
+            max_minos: ''
+            min_system_version: ''
           # macos-13 and macos-14 were retired by GitHub (macOS 14 went on
           # 2 November 2026) and a job aimed at them is cancelled before it
           # starts, so this asks for the current Intel and Apple Silicon images.
@@ -43,11 +45,21 @@ jobs:
             artifact: MSoA-macos-x64
             bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
             installer: macos-x64.dmg
+            # 10.15 is the oldest macOS Tauri 2 supports, and the Mac this app
+            # is tried on. The runner's SDK is macOS 15, so the number has to
+            # be said out loud: `tauri build` turns it into
+            # MACOSX_DEPLOYMENT_TARGET and into LSMinimumSystemVersion.
+            max_minos: '10.15'
+            min_system_version: ''
           - name: macOS arm64
             os: macos-15
             artifact: MSoA-macos-arm64
             bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
             installer: macos-arm64.dmg
+            # No Apple Silicon Mac runs anything older than 11, and an arm64
+            # binary cannot be built for 10.15 at all, so this job says 11.
+            max_minos: '11.0'
+            min_system_version: '11.0'
     steps:
       - name: Checkout MSoA
         uses: actions/checkout@v4
@@ -72,7 +84,86 @@ jobs:
 
       - name: Build the app
         working-directory: gui
-        run: npx tauri build
+        shell: bash
+        run: |
+          extra=()
+          if [ -n "${{ matrix.min_system_version }}" ]; then
+            extra=(--config "{\"bundle\":{\"macOS\":{\"minimumSystemVersion\":\"${{ matrix.min_system_version }}\"}}}")
+          fi
+          npx tauri build "${extra[@]}"
+
+      # A bundle that cannot start on the macOS it claims is worse than a red
+      # build: the icon was clicked on 10.15 and nothing happened, because the
+      # binary carried a hard link to a framework macOS 11 introduced. This
+      # prints what the bundle really asks for and stops when that is more.
+      - name: Check the bundle's minimum macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APP: gui/src-tauri/target/release/bundle/macos/MSoA.app
+          MAX: ${{ matrix.max_minos }}
+        run: |
+          set -u
+          as_number() { echo "$1" | awk -F. '{printf "%d%03d%03d", $1, $2, $3}'; }
+          failures=$(mktemp)
+          export failures
+          fail() { echo "$1" >> "$failures"; }
+
+          plist="$APP/Contents/Info.plist"
+          declared=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")
+          echo "LSMinimumSystemVersion: $declared (allowed up to $MAX)"
+          if [ "$(as_number "$declared")" -gt "$(as_number "$MAX")" ]; then
+            fail "Info.plist asks for macOS $declared, above $MAX"
+          fi
+
+          while IFS= read -r file; do
+            if ! file -b "$file" | grep -q 'Mach-O'; then
+              continue
+            fi
+            echo "--- $file"
+            otool -l "$file" | grep -A4 -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX'
+            otool -L "$file"
+
+            minos=$(otool -l "$file" | awk '/LC_BUILD_VERSION/{found=1} found && $1=="minos"{print $2; exit}')
+            if [ -z "$minos" ]; then
+              minos=$(otool -l "$file" | awk '/LC_VERSION_MIN_MACOSX/{found=1} found && $1=="version"{print $2; exit}')
+            fi
+            if [ -z "$minos" ]; then
+              fail "$file carries no macOS version"
+            elif [ "$(as_number "$minos")" -gt "$(as_number "$MAX")" ]; then
+              fail "$file is built for macOS $minos, above $MAX"
+            else
+              echo "$file: minos $minos, within $MAX"
+            fi
+
+            otool -L "$file" | tail -n +2 | awk '{print $1}' | while IFS= read -r lib; do
+              case "$lib" in
+                /System/*|/usr/lib/*|/Library/Apple/*|@rpath/*|@executable_path/*|@loader_path/*) ;;
+                *) echo "$file links $lib, which does not travel with the bundle" >> "$failures" ;;
+              esac
+            done
+
+            # Weak links are fine: they resolve to nothing on an older macOS.
+            # A hard link to a framework that did not exist yet is the failure
+            # that made the icon do nothing on 10.15.
+            if [ "$(as_number "$MAX")" -lt "$(as_number 11.0)" ]; then
+              otool -l "$file" | awk '/cmd LC_LOAD_DYLIB/{want=1; next} want && $1=="name"{print $2; want=0}' \
+                | while IFS= read -r lib; do
+                    case "$lib" in
+                      */UniformTypeIdentifiers.framework/*|*/ScreenCaptureKit.framework/*|*/AppIntents.framework/*)
+                        echo "$file hard-links $lib, which arrived after macOS 10.15" >> "$failures" ;;
+                    esac
+                  done
+            fi
+          done < <(find "$APP" -type f)
+
+          if [ -s "$failures" ]; then
+            while IFS= read -r line; do echo "::error::$line"; done < "$failures"
+            rm -f "$failures"
+            exit 1
+          fi
+          rm -f "$failures"
+          echo "the bundle asks for no more than macOS $MAX"
 
       # The name the user sees is built here, not left to the bundler: Tauri
       # writes <product>_<version>_aarch64.dmg and <product>_<version>_x64-setup.exe,

@@ -1,0 +1,19 @@
+# The Intel dmg is built on a macOS 15 runner, whose SDK is newer than the
+# Macs this app has to start on. Without a deployment target the linker is
+# free to pick one from the SDK, and the app then asks for a macOS it does
+# not need: on 10.15 the icon is clicked and nothing happens at all.
+#
+# `tauri build` also sets MACOSX_DEPLOYMENT_TARGET from
+# bundle.macOS.minimumSystemVersion, so the two values have to agree.
+# arm64 is left alone: no Apple Silicon Mac runs anything older than 11, and
+# an arm64 binary cannot be built for 10.15.
+[target.x86_64-apple-darwin]
+rustflags = [
+  "-C", "link-arg=-mmacosx-version-min=10.15",
+  # Xcode 16's new linker turns libraries that must stay weakly linked into
+  # hard ones. WebKit pulls UniformTypeIdentifiers (macOS 11+) in that way,
+  # and dyld then refuses to load the app on 10.15 before main() runs. The
+  # classic linker keeps it weak, which is what the deployment target asks
+  # for. The CI check after the build fails if a hard link comes back.
+  "-C", "link-arg=-ld_classic",
+]

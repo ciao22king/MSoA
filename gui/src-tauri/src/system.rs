@@ -85,17 +85,17 @@ fn os_name() -> &'static str {
 }
 
 #[cfg(target_os = "macos")]
-fn os_version() -> String {
+pub(crate) fn os_version() -> String {
     capture("sw_vers", &["-productVersion"]).unwrap_or_else(|| "unknown".to_string())
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn os_version() -> String {
+pub(crate) fn os_version() -> String {
     capture("uname", &["-r"]).unwrap_or_else(|| "unknown".to_string())
 }
 
 #[cfg(windows)]
-fn os_version() -> String {
+pub(crate) fn os_version() -> String {
     // ver prints "Microsoft Windows [Version 10.0.19045.3803]".
     let text = capture("cmd", &["/C", "ver"]).unwrap_or_default();
     if let Some(start) = text.find("[Version ") {
