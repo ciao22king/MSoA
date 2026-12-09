@@ -83,6 +83,14 @@ jobs:
         run: npm run build
 
       - name: Build the app
+        if: runner.os == 'Windows'
+        working-directory: gui
+        run: npx tauri build
+
+      # On macOS the bundle is built in two halves, because the load commands
+      # of the binary need one bit changed before the app is signed.
+      - name: Build the app
+        if: runner.os == 'macOS'
         working-directory: gui
         shell: bash
         run: |
@@ -90,7 +98,28 @@ jobs:
           if [ -n "${{ matrix.min_system_version }}" ]; then
             extra=(--config "{\"bundle\":{\"macOS\":{\"minimumSystemVersion\":\"${{ matrix.min_system_version }}\"}}}")
           fi
-          npx tauri build "${extra[@]}"
+          npx tauri build --no-bundle "${extra[@]}"
+
+      # The macOS 15 SDK links UniformTypeIdentifiers (macOS 11+) as a hard
+      # dependency of this binary, which made 10.15 stop before main(): the
+      # icon was clicked and nothing happened. Weak linking is what the
+      # deployment target asks for, and it is what this restores.
+      - name: Make the macOS 11 framework a weak link
+        if: runner.os == 'macOS'
+        working-directory: gui
+        run: python3 scripts/weaken-framework.py UniformTypeIdentifiers src-tauri/target/release/msoa-gui
+
+      # Signs the app again, so the patched bytes are covered by the signature.
+      - name: Bundle the app
+        if: runner.os == 'macOS'
+        working-directory: gui
+        shell: bash
+        run: |
+          extra=()
+          if [ -n "${{ matrix.min_system_version }}" ]; then
+            extra=(--config "{\"bundle\":{\"macOS\":{\"minimumSystemVersion\":\"${{ matrix.min_system_version }}\"}}}")
+          fi
+          npx tauri bundle --bundles dmg "${extra[@]}"
 
       # A bundle that cannot start on the macOS it claims is worse than a red
       # build: the icon was clicked on 10.15 and nothing happened, because the
