@@ -91,6 +91,14 @@ jobs:
             cat "$RUN_ALL_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Upload the full run-all log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-all-${{ matrix.os }}
+          path: ${{ runner.temp }}/run-all.log
+          if-no-files-found: warn
+
   windows:
     name: Windows (PowerShell lint and tests)
     runs-on: windows-latest
@@ -138,6 +146,16 @@ jobs:
           if ($rootScripts.Count -gt 0) {
             $results = @(Invoke-ScriptAnalyzer -Path $rootScripts.FullName -Severity Error,Warning -ExcludeRule $exclude)
             $results | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 200 | Write-Host
+            # Every finding also goes to the job summary as a table.
+            if ($env:GITHUB_STEP_SUMMARY) {
+              $lines = @('### PSScriptAnalyzer: root .ps1 files', '', '| RuleName | Severity | ScriptName | Line | Message |', '| --- | --- | --- | --- | --- |')
+              foreach ($r in $results) {
+                $msg = [string]$r.Message -replace '\|', '/'
+                $lines += "| $($r.RuleName) | $($r.Severity) | $($r.ScriptName) | $($r.Line) | $msg |"
+              }
+              if ($results.Count -eq 0) { $lines += '| (none) |  |  |  |  |' }
+              ($lines -join "`n") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
             $errors = @($results | Where-Object { $_.Severity -eq 'Error' })
             if ($errors.Count -gt 0) {
               Write-Host "PSScriptAnalyzer errors in root scripts: $($errors.Count)"

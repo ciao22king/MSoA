@@ -140,7 +140,7 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-runall.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT INT TERM
 
-printf '%-24s %-10s %6s  %s\n' "TEST" "RESULT" "SEC" "LAST LINE"
+printf '%-24s %-10s %6s %6s  %s\n' "TEST" "RESULT" "SEC" "FAILS" "LAST LINE"
 printf '%s\n' "--------------------------------------------------------------------------------"
 
 total=0
@@ -149,6 +149,8 @@ failed=0
 skipped=0
 summary_file="$work/summary.tsv"
 : >"$summary_file"
+failed_list="$work/failed-list.txt"
+: >"$failed_list"
 
 for f in $found; do
   base=$(basename "$f")
@@ -173,19 +175,19 @@ for f in $found; do
 
   if [ "$list_only" = "1" ]; then
     if [ -n "$skip_reason" ]; then
-      printf '%-24s %-10s %6s  %s\n' "$base" "SKIP" "-" "$skip_reason"
-      printf '%s\t%s\t%s\n' "$base" "SKIP" "$skip_reason" >>"$summary_file"
+      printf '%-24s %-10s %6s %6s  %s\n' "$base" "SKIP" "-" "-" "$skip_reason"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$base" "SKIP" "-" "-" "$skip_reason" >>"$summary_file"
     else
-      printf '%-24s %-10s %6s  %s\n' "$base" "LIST" "-" "$note"
-      printf '%s\t%s\t%s\n' "$base" "LIST" "$note" >>"$summary_file"
+      printf '%-24s %-10s %6s %6s  %s\n' "$base" "LIST" "-" "-" "$note"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$base" "LIST" "-" "-" "$note" >>"$summary_file"
     fi
     continue
   fi
 
   if [ -n "$skip_reason" ]; then
     [ -n "$skip_reason" ] || skip_reason="not supported on $host_key"
-    printf '%-24s %-10s %6s  %s\n' "$base" "SKIP" "-" "$skip_reason"
-    printf '%s\t%s\t%s\n' "$base" "SKIP" "$skip_reason" >>"$summary_file"
+    printf '%-24s %-10s %6s %6s  %s\n' "$base" "SKIP" "-" "-" "$skip_reason"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$base" "SKIP" "-" "-" "$skip_reason" >>"$summary_file"
     skipped=$((skipped + 1))
     continue
   fi
@@ -210,12 +212,17 @@ for f in $found; do
     result="FAIL"
     failed=$((failed + 1))
   fi
-  printf '%-24s %-10s %6s  %s\n' "$base" "$result" "$secs" "$last"
-  printf '%s\t%s\t%s\n' "$base" "$result" "$secs" >>"$summary_file"
+  fails=$(grep -c '^FAIL' "$out" 2>/dev/null || true)
+  [ -n "$fails" ] || fails=0
+  printf '%-24s %-10s %6s %6s  %s\n' "$base" "$result" "$secs" "$fails" "$last"
+  printf '%s\t%s\t%s\t%s\n' "$base" "$result" "$secs" "$fails" >>"$summary_file"
 
   if [ "$result" != "PASS" ]; then
-    printf '%s\n' "----- output of $base (last 30 lines) -----"
-    tail -n 30 "$out" 2>/dev/null
+    printf '%s\n' "$base" >>"$failed_list"
+    printf '%s\n' "----- $base: every FAIL/SKIP/not ok line -----"
+    grep -E '^FAIL|^SKIP|^not ok' "$out" 2>/dev/null || true
+    printf '%s\n' "----- $base: last 10 lines -----"
+    tail -n 10 "$out" 2>/dev/null
     printf '%s\n' "----- end of $base -----"
   fi
 done
@@ -228,11 +235,18 @@ printf 'run-all: %s test(s), %s passed, %s failed, %s skipped (host: %s, per-tes
 if [ -n "${RUN_ALL_SUMMARY:-}" ]; then
   {
     printf '### tests/run-all.sh on %s\n\n' "$host_key"
-    printf '| Test | Result | Seconds |\n| --- | --- | --- |\n'
-    while IFS="$(printf '\t')" read -r b r s; do
+    printf '| Test | Result | Seconds | FAILS |\n| --- | --- | --- | --- |\n'
+    while IFS="$(printf '\t')" read -r b r s n rest; do
       [ -n "$b" ] || continue
-      printf '| %s | %s | %s |\n' "$b" "$r" "$s"
+      printf '| %s | %s | %s | %s |\n' "$b" "$r" "$s" "$n"
     done <"$summary_file"
+    while IFS= read -r fb; do
+      [ -n "$fb" ] || continue
+      printf '\n#### %s failed\n\nReproduce: `bash tests/%s`\n\n' "$fb" "$fb"
+      printf '%s\n' '```text'
+      grep -E '^FAIL|^SKIP|^not ok' "$work/$fb.out" 2>/dev/null || true
+      printf '%s\n' '```'
+    done <"$failed_list"
   } >"$RUN_ALL_SUMMARY"
 fi
 
