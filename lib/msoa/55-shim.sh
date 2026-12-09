@@ -933,7 +933,13 @@ msoa_cmd_shim() {
   msoa_step "re-signing the shimmed bundle"
   msoa_sign_bundle "$app" || msoa_warn "some payloads in the bundle could not be signed"
   if ! msoa_verify_bundle "$app"; then
-    msoa_warn "the shimmed bundle does not verify: fix the signature before launching it"
+    # The same rule as translate: never leave a bundle that the kernel would
+    # kill. Reverting the shim puts the load commands back, and the previous
+    # signature over them is then re-made here.
+    msoa_err "the shimmed bundle does not verify: the app would be killed at launch"
+    msoa_note "putting the bundle back the way it was"
+    msoa_cmd_revert_shim "$app" >/dev/null 2>&1 ||
+      msoa_warn "the shim could not be removed; run: msoa revert-shim \"$app\""
     return 1
   fi
   msoa_heading "Result"

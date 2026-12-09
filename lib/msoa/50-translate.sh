@@ -378,7 +378,7 @@ msoa_fetch_pack() {
       perl "$MSOAg_LIB/macho-minos.pl" "$f" "$host" >/dev/null 2>&1 || true
     fi
     if [ "$MSOAg_OPT_SIGN" = "1" ] && msoa_have codesign; then
-      codesign --force --sign - "$f" >/dev/null 2>&1 || true
+      msoa_sign_payload "$f" || return 1
     fi
   done <<EOF
 $(msoa_macho_list "$target")
@@ -573,7 +573,7 @@ msoa_fetch_dep() {
         perl "$MSOAg_LIB/macho-minos.pl" "$f" "$host" >/dev/null 2>&1 || true
       fi
       if [ "$MSOAg_OPT_SIGN" = "1" ] && msoa_have codesign; then
-        codesign --force --sign - "$f" >/dev/null 2>&1 || true
+        msoa_sign_payload "$f" || return 1
       fi
     done <<EOF
 $(msoa_macho_list "$target")
@@ -591,7 +591,7 @@ EOF
 # then look outside the bundle. Rewriting the id to @rpath makes the copy
 # self-contained, which is what apps fail on after a naive copy.
 msoa_fix_bundled_frameworks() {
-  local app="${1%/}" dir f id changed=0
+  local app="${1%/}" dir f id changed=0 sign_failed=0
   dir="$app/Contents/Frameworks"
   [ -d "$dir" ] || return 0
   msoa_have install_name_tool || return 0
@@ -601,13 +601,17 @@ msoa_fix_bundled_frameworks() {
     if install_name_tool -id "$id" "$f" 2>/dev/null; then
       changed=$((changed + 1))
       if [ "$MSOAg_OPT_SIGN" = "1" ] && msoa_have codesign; then
-        codesign --force --sign - "$f" >/dev/null 2>&1 || true
+        msoa_sign_payload "$f" || sign_failed=$((sign_failed + 1))
       fi
     fi
   done <<EOF
 $(msoa_macho_list "$dir")
 EOF
   [ "$changed" -gt 0 ] && msoa_ok "fixed the install name of $changed bundled librar(ies)"
+  if [ "$sign_failed" -gt 0 ]; then
+    msoa_warn "$sign_failed rewritten librar(ies) could not be signed again"
+    return 1
+  fi
   return 0
 }
 
@@ -648,37 +652,143 @@ msoa_thin_to_host() { # <app>
   return 0
 }
 
-# Sign one payload and keep what codesign said. A warning on stderr with exit 0
-# is not a failure; a non-zero exit is not something to swallow. Both are kept
-# because a signature that is silently wrong is worse than one that fails loudly.
+# --- signing ---------------------------------------------------------------
 #
-# Signed one payload at a time, inside out, and the bundle last: --deep is
-# deprecated and picks its own order for nested code.
+# A bundle works only when its signature covers every byte in it. macOS does not
+# report that at launch: the kernel kills a process whose signature does not
+# verify, and Launch Services then answers
+# "LSOpenURLsWithRole() failed with error -10810". The launch error comes after
+# the real cause, so this step decides the result.
+#
+# Three rules make a re-sign of a vendor app survive:
+#   1. keep what the old signature carried: the entitlements and the hardened
+#      runtime flag. `codesign --force --sign -` starts from nothing, so a helper
+#      that needs its JIT entitlement comes out weaker than it went in.
+#   2. sign each nested code object once, from the inside out. A framework keeps
+#      its code in Versions/<x>/; signing the framework covers that code, so the
+#      version binary and the Versions/Current symlink are not separate payloads.
+#   3. never drop an error: an unsigned payload inside a signed bundle makes the
+#      whole bundle invalid, and that is the state the kernel kills.
+
+# msoa_sign_nested <app> — every nested code object, innermost first.
+msoa_sign_nested() { # <app>
+  local app="${1%/}"
+  # Depth is the number of path components, not the length of the path: a
+  # bundle must be signed after everything it contains.
+  find "$app" -mindepth 1 -type d \
+    \( -name '*.framework' -o -name '*.appex' -o -name '*.xpc' \
+    -o -name '*.bundle' -o -name '*.app' \) \
+    ! -name 'Current' -print 2>/dev/null |
+    awk -F/ '{ print NF "\t" $0 }' |
+    sort -rn -k1,1 | cut -f2- | sed '/^$/d'
+}
+
+# msoa_sign_payloads <app> — Mach-O files that no nested bundle covers.
+# A framework's own binary is signed by signing the framework; signing it here
+# as well leaves two signatures over one file.
+msoa_sign_payloads() { # <app>
+  local app="${1%/}" tmpd
+  tmpd=$(msoa_tmpdir)
+  msoa_macho_list "$app" >"$tmpd/machos"
+  msoa_sign_nested "$app" >"$tmpd/nested"
+  awk -v nested="$tmpd/nested" '
+    BEGIN { while ((getline line < nested) > 0) { if (line != "") dirs[++n] = line } }
+    {
+      for (i = 1; i <= n; i++) {
+        d = dirs[i]
+        if (substr($0, 1, length(d) + 1) == d "/") { next }
+      }
+      print
+    }' "$tmpd/machos"
+}
+
+# msoa_sign_capture <app> <items> <dir> — what a re-sign must not lose.
+#
+# Taken before anything is signed, because once a payload is signed its old
+# entitlements are gone. "Signed" is recorded too: --preserve-metadata on code
+# that never had a signature is not worth the risk.
+msoa_sign_capture() { # <app> <items> <dir>
+  local app="${1%/}" items="$2" dir="${3%/}" item rel ent
+  : >"$dir/signed"
+  : >"$dir/runtime"
+  while IFS= read -r item; do
+    [ -n "$item" ] || continue
+    rel="${item#"$app"/}"
+    [ "$item" = "$app" ] && rel="."
+    codesign -d --verbose=4 "$item" >/dev/null 2>&1 || continue
+    printf '%s\n' "$rel" >>"$dir/signed"
+    ent="$dir/entitlements/$rel"
+    mkdir -p "${ent%/*}" 2>/dev/null || continue
+    if codesign -d --entitlements :- "$item" >"$ent" 2>/dev/null && [ -s "$ent" ]; then
+      :
+    else
+      rm -f "$ent" 2>/dev/null || true
+    fi
+    if codesign -d --verbose=4 "$item" 2>&1 | grep -q 'flags=.*runtime'; then
+      printf '%s\n' "$rel" >>"$dir/runtime"
+    fi
+  done <"$items"
+}
+
+# msoa_sign_payload <file> — sign one payload that is not a bundle (a fetched
+# dylib, a framework binary whose id was rewritten). The answer is kept: an
+# unsigned library inside a signed app is the case the kernel kills.
+msoa_sign_payload() { # <file>
+  local f="$1" out
+  if out=$(codesign --force --sign - "$f" 2>&1 >/dev/null); then
+    return 0
+  fi
+  out=$(printf '%s\n' "$out" | grep -v 'replacing existing signature' | head -n 1)
+  msoa_warn "codesign could not sign ${f##*/}: ${out:-no answer}"
+  return 1
+}
+
+# msoa_sign_bundle <app> — sign every payload, then the bundle, and say whether
+# it worked. --deep is deprecated and picks its own order for nested code, so it
+# is not used. A note on stderr with exit 0 is not a failure; a non-zero exit is
+# never dropped.
 msoa_sign_bundle() { # <app>
-  local app="${1%/}" f item tmpd jobs notes fails failed=0 err
+  local app="${1%/}" item tmpd meta items notes fails failed=0 err
   if ! msoa_have codesign; then
     msoa_warn "codesign is not available; the bundle is left unsigned"
     return 0
   fi
   tmpd=$(msoa_tmpdir)
-  jobs="${MSOAg_JOBS:-$(msoa_hw_jobs)}"
-  case "$jobs" in '' | *[!0-9]*) jobs=1 ;; esac
+  meta="$tmpd/sign-meta"
+  items="$tmpd/sign-items"
+  mkdir -p "$meta" 2>/dev/null || true
   notes="$tmpd/sign-notes"
   fails="$tmpd/sign-fails"
   : >"$notes"
   : >"$fails"
 
-  # One script, so the parallel and the serial path report exactly the same way:
-  # first line of stderr, and the exit status decides which log it goes to.
+  # One script: the first line of stderr, and the exit status decides which log
+  # it goes to. Nothing here is allowed to swallow a non-zero exit.
   cat >"$tmpd/sign" <<'SIGN'
 #!/bin/sh
-# $1 is the payload; the app and the two logs come from the environment.
-# "replacing existing signature" is a note codesign prints on success, so it is
-# dropped: what is kept is the line that explains a failure.
-err=$(codesign --force --sign - "$1" 2>&1 >/dev/null)
+# $1 is the item; the app, the saved metadata and the two logs come from the
+# environment. "replacing existing signature" is a note codesign prints on
+# success, so it is dropped: what is kept is the line that explains a failure.
+item="$1"
+rel=${item#"$MSOAg_SIGN_APP"/}
+[ "$item" = "$MSOAg_SIGN_APP" ] && rel="."
+# Keep the entitlements and the hardened runtime flag when the old signature had
+# them. Without this a Chrome helper loses the entitlement that lets it JIT and
+# the kernel kills it before it draws a window.
+set -- --force --sign -
+if [ -f "$MSOAg_SIGN_META/signed" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/signed"; then
+  if [ -f "$MSOAg_SIGN_META/entitlements/$rel" ]; then
+    set -- "$@" --preserve-metadata=flags --entitlements "$MSOAg_SIGN_META/entitlements/$rel"
+  else
+    set -- "$@" --preserve-metadata=entitlements,flags
+  fi
+fi
+if [ -f "$MSOAg_SIGN_META/runtime" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/runtime"; then
+  set -- "$@" --options runtime
+fi
+err=$(codesign "$@" "$item" 2>&1 >/dev/null)
 status=$?
 [ -n "$err" ] && err=$(printf '%s\n' "$err" | grep -v 'replacing existing signature' | head -n 3 | tr '\n' ' ')
-rel=${1#"$MSOAg_SIGN_APP"/}
 if [ "$status" -eq 0 ]; then
   [ -z "$err" ] && exit 0
   printf '%s\t%s\n' "$rel" "$err" >>"$MSOAg_SIGN_NOTES"
@@ -691,38 +801,23 @@ SIGN
   MSOAg_SIGN_APP="$app"
   MSOAg_SIGN_NOTES="$notes"
   MSOAg_SIGN_FAILS="$fails"
-  export MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
+  MSOAg_SIGN_META="$meta"
+  export MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS MSOAg_SIGN_META
 
-  msoa_macho_list "$app" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- >"$tmpd/items"
-  # Serial, deepest path first, bundle last. Signing these in parallel signs a
-  # nested payload while codesign is reading the bundle around it, and codesign
-  # answers "code object is not signed at all / In subcomponent: …" — the order
-  # is the requirement, not an optimisation.
-  if [ -s "$tmpd/items" ]; then
-    while IFS= read -r f; do
-      [ -n "$f" ] || continue
-      sh "$tmpd/sign" "$f" || true
-    done <"$tmpd/items"
-  fi
-
-  find "$app" -mindepth 1 -depth -type d \
-    \( -name '*.framework' -o -name '*.appex' -o -name '*.xpc' \
-    -o -name '*.bundle' -o -name '*.app' \) 2>/dev/null >"$tmpd/bundles"
+  # Order: loose payloads, then nested bundles from the inside out, then the
+  # bundle. Serial on purpose: signing a payload while codesign reads the bundle
+  # around it is what produces "code object is not signed at all".
+  : >"$items"
+  msoa_sign_payloads "$app" >>"$items"
+  msoa_sign_nested "$app" >>"$items"
+  printf '%s\n' "$app" >>"$items"
+  msoa_sign_capture "$app" "$items" "$meta"
   while IFS= read -r item; do
     [ -n "$item" ] || continue
     sh "$tmpd/sign" "$item" || true
-  done <"$tmpd/bundles"
+  done <"$items"
 
-  err=$(codesign --force --sign - "$app" 2>&1 >/dev/null)
-  status=$?
-  [ -n "$err" ] && err=$(printf '%s\n' "$err" | grep -v 'replacing existing signature' | head -n 3 | tr '\n' ' ')
-  if [ "$status" -ne 0 ]; then
-    printf '%s\t%s\n' "." "$err" >>"$fails"
-  elif [ -n "$err" ]; then
-    printf '%s\t%s\n' "." "$err" >>"$notes"
-  fi
-
-  unset MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS
+  unset MSOAg_SIGN_APP MSOAg_SIGN_NOTES MSOAg_SIGN_FAILS MSOAg_SIGN_META
   if [ -s "$notes" ]; then
     while IFS=$'\t' read -r item err; do
       [ -n "$item" ] || continue
@@ -756,6 +851,8 @@ msoa_verify_bundle() { # <app>
     return 0
   fi
   msoa_warn "signature verification failed: ${out%%$'\n'*}"
+  msoa_warn "the signature does not verify: the app would be killed at launch"
+  msoa_warn "the -10810 error from Launch Services comes after that; it is not the cause"
   return 1
 }
 
@@ -808,6 +905,33 @@ msoa_replace_source() { # <input> <output>
   return 1
 }
 
+# msoa_discard_copy <dest> [<previous>] — leave no half-made app behind.
+#
+# A copy whose signature does not verify is worse than no copy: the kernel kills
+# it at launch and the user sees a launch error, not a signing error. The copy
+# that was in place, if any, goes back.
+msoa_discard_copy() { # <dest> [<previous>]
+  local dest="${1%/}" previous="${2:-}"
+  if [ -n "$previous" ] && [ -d "$previous" ]; then
+    rm -rf "$dest" 2>/dev/null || true
+    if mv "$previous" "$dest" 2>/dev/null; then
+      msoa_ok "the app that was in place is back: $dest"
+      return 0
+    fi
+    msoa_warn "could not put back the app that was in place: $previous"
+    return 1
+  fi
+  if [ -e "$dest" ]; then
+    if rm -rf "$dest" 2>/dev/null; then
+      msoa_ok "the copy that could not be signed was removed: $dest"
+      return 0
+    fi
+    msoa_warn "could not remove the broken copy: $dest"
+    return 1
+  fi
+  return 0
+}
+
 msoa_register_app() {
   local lsr="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
   if [ -x "$lsr" ]; then
@@ -822,7 +946,7 @@ msoa_register_app() {
 
 msoa_translate() {
   local input="$1" host target app outdir format base work
-  local dest_app final_out volname verdict can_replace=0
+  local dest_app final_out volname verdict can_replace=0 dest_backup="" sign_failed=0
   local dep depsfile fetched tried
 
   msoa_require_macos
@@ -930,8 +1054,22 @@ msoa_translate() {
   msoa_step "[3/8] copying bundle"
   msoa_hw_check_space "$app" || true
   mkdir -p "$(dirname "$dest_app")" || msoa_die "cannot create $(dirname "$dest_app")"
-  [ -e "$dest_app" ] && rm -rf "$dest_app"
-  ditto "$app" "$dest_app" || msoa_die "copy failed: ditto \"$app\" \"$dest_app\""
+  # What is in place stays in place until the new copy verifies: if the signature
+  # does not hold, the old app comes back instead of a broken one.
+  if [ -e "$dest_app" ]; then
+    dest_backup="$dest_app.msoa-previous"
+    rm -rf "$dest_backup" 2>/dev/null || true
+    if ! mv "$dest_app" "$dest_backup" 2>/dev/null; then
+      msoa_report_end "failed: output"
+      msoa_die "could not move the copy in place aside: $dest_app"
+    fi
+    msoa_note "the copy in place was moved aside until the new one verifies: $dest_backup"
+  fi
+  if ! ditto "$app" "$dest_app"; then
+    msoa_discard_copy "$dest_app" "$dest_backup"
+    msoa_report_end "failed: copy"
+    msoa_die "copy failed: ditto \"$app\" \"$dest_app\""
+  fi
   msoa_ok "copied the bundle"
 
   if [ "$MSOAg_OPT_OPTIMIZE" = "1" ]; then
@@ -1021,6 +1159,7 @@ msoa_translate() {
     if msoa_sign_bundle "$dest_app"; then
       msoa_ok "ad-hoc signature applied"
     else
+      sign_failed=1
       msoa_warn "the signature is incomplete: some payloads could not be signed"
     fi
   else
@@ -1037,11 +1176,16 @@ msoa_translate() {
     if msoa_verify_bundle "$dest_app"; then
       can_replace=1
     else
-      if [ "$MSOAg_OPT_STRICT" = "1" ]; then
-        msoa_report_end "failed: verification"
-        msoa_die "strict mode: the translated bundle does not verify"
+      # A signature that does not verify has one outcome: the kernel kills the
+      # app. Claiming success here is how an app was left in /Applications in a
+      # state the user could do nothing with.
+      if [ "$sign_failed" = "1" ]; then
+        msoa_err "codesign failed on the payloads listed above"
       fi
-      msoa_note "the app may still launch; Gatekeeper will ask you to confirm once"
+      msoa_err "the translated copy is not installed: it would be killed at launch"
+      msoa_discard_copy "$dest_app" "$dest_backup"
+      msoa_report_end "failed: signature"
+      exit 1
     fi
   else
     msoa_note "verification skipped (--no-sign)"
@@ -1063,6 +1207,12 @@ msoa_translate() {
   fi
   if [ "$format" = "app" ]; then
     msoa_registry_record "$MSOAg_LAST_OUTPUT"
+  fi
+
+  # The new copy verified: the one that was in place is no longer needed.
+  if [ -n "$dest_backup" ] && [ -d "$dest_backup" ]; then
+    rm -rf "$dest_backup" 2>/dev/null ||
+      msoa_warn "could not remove the previous copy: $dest_backup"
   fi
 
   if [ "$MSOAg_OPT_REPLACE" = "1" ]; then
@@ -1250,6 +1400,13 @@ msoa_cmd_revert() {
       msoa_ok "re-signed after restore"
     else
       msoa_warn "the app was restored but its signature is incomplete"
+    fi
+    # The vendor's original signature cannot be put back: revert restores the
+    # plists and the minos, not Google's certificate. If the ad-hoc signature
+    # does not verify either, the honest answer is a reinstall.
+    if ! msoa_verify_bundle "$app"; then
+      msoa_warn "the original signature cannot be restored: reinstall the app from the vendor"
+      return 1
     fi
   else
     msoa_note "no MSoA changes found in $app"
