@@ -119,7 +119,7 @@ jobs:
           if [ -n "${{ matrix.min_system_version }}" ]; then
             extra=(--config "{\"bundle\":{\"macOS\":{\"minimumSystemVersion\":\"${{ matrix.min_system_version }}\"}}}")
           fi
-          npx tauri bundle --bundles dmg "${extra[@]}"
+          npx tauri bundle --bundles app,dmg "${extra[@]}"
 
       # A bundle that cannot start on the macOS it claims is worse than a red
       # build: the icon was clicked on 10.15 and nothing happened, because the
@@ -132,23 +132,41 @@ jobs:
           APP: gui/src-tauri/target/release/bundle/macos/MSoA.app
           MAX: ${{ matrix.max_minos }}
         run: |
+          # GitHub starts a bash step with -e and pipefail: one command that
+          # reports "no match" would end the step with no message at all.
+          set +e
+          set +o pipefail
           set -u
-          as_number() { echo "$1" | awk -F. '{printf "%d%03d%03d", $1, $2, $3}'; }
+          trap 'status=$?; if [ "$status" -ne 0 ] && [ -z "${finished:-}" ]; then echo "::error::the check stopped at line $LINENO, status $status"; fi' EXIT
+
+          as_number() { echo "$1" | awk -F. '{printf "%d%03d%03d", $1+0, $2+0, $3+0}'; }
+          newer_than() { [ "$(as_number "$1")" -gt "$(as_number "$2")" ]; }
           failures=$(mktemp)
           export failures
           fail() { echo "$1" >> "$failures"; }
+          note() { echo "::notice::$1"; }
+
+          if [ ! -d "$APP" ]; then
+            echo "::error::the build produced no $APP"
+            finished=1
+            exit 1
+          fi
 
           plist="$APP/Contents/Info.plist"
-          declared=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")
-          echo "LSMinimumSystemVersion: $declared (allowed up to $MAX)"
-          if [ "$(as_number "$declared")" -gt "$(as_number "$MAX")" ]; then
+          declared=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist" 2>/dev/null)
+          note "LSMinimumSystemVersion ${declared:-missing}, allowed up to $MAX"
+          if [ -z "$declared" ]; then
+            fail "Info.plist has no LSMinimumSystemVersion"
+          elif newer_than "$declared" "$MAX"; then
             fail "Info.plist asks for macOS $declared, above $MAX"
           fi
 
+          checked=0
           while IFS= read -r file; do
-            if ! file -b "$file" | grep -q 'Mach-O'; then
+            if ! file -b "$file" 2>/dev/null | grep -q 'Mach-O'; then
               continue
             fi
+            checked=$((checked + 1))
             echo "--- $file"
             otool -l "$file" | grep -A4 -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX'
             otool -L "$file"
@@ -159,7 +177,7 @@ jobs:
             fi
             if [ -z "$minos" ]; then
               fail "$file carries no macOS version"
-            elif [ "$(as_number "$minos")" -gt "$(as_number "$MAX")" ]; then
+            elif newer_than "$minos" "$MAX"; then
               fail "$file is built for macOS $minos, above $MAX"
             else
               echo "$file: minos $minos, within $MAX"
@@ -175,7 +193,7 @@ jobs:
             # Weak links are fine: they resolve to nothing on an older macOS.
             # A hard link to a framework that did not exist yet is the failure
             # that made the icon do nothing on 10.15.
-            if [ "$(as_number "$MAX")" -lt "$(as_number 11.0)" ]; then
+            if ! newer_than "$MAX" 10.15; then
               otool -l "$file" | awk '/cmd LC_LOAD_DYLIB/{want=1; next} want && $1=="name"{print $2; want=0}' \
                 | while IFS= read -r lib; do
                     case "$lib" in
@@ -186,12 +204,15 @@ jobs:
             fi
           done < <(find "$APP" -type f)
 
+          note "checked $checked Mach-O file(s) under $APP"
           if [ -s "$failures" ]; then
             while IFS= read -r line; do echo "::error::$line"; done < "$failures"
             rm -f "$failures"
+            finished=1
             exit 1
           fi
           rm -f "$failures"
+          finished=1
           echo "the bundle asks for no more than macOS $MAX"
 
       # The name the user sees is built here, not left to the bundler: Tauri
