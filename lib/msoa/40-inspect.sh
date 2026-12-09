@@ -22,11 +22,50 @@ AN_DEPS_MISSING=""
 AN_ADVISORY=""
 AN_ANALYZED=0
 AN_SIGNED=""
+AN_HARDENING=""
 AN_NEEDS_METAL=0
 
 msoa_field() {
   printf '  %-14s %s\n' "$1" "$2"
   msoa_log "  $1: $2"
+}
+
+# msoa_hardening_line <app> — is this app hardened, and does it validate libraries?
+#
+# This is the case a re-sign can still lose. msoa_sign_bundle keeps the
+# entitlements and the runtime flag, but library validation demands that every
+# library an app loads is signed by the same team as the app, and an ad-hoc
+# signature has no team. Saying it before the launch is the difference between
+# "it runs" and a kernel kill the user cannot explain.
+msoa_hardening_line() { # <app>
+  local app="${1%/}" p out runtime=no libval=off tmpd
+  [ -n "$app" ] || return 0
+  msoa_have codesign || return 0
+  tmpd=$(msoa_tmpdir)
+  {
+    printf '%s\n' "$app"
+    find "$app" -mindepth 1 -type d \
+      \( -name '*.app' -o -name '*.appex' -o -name '*.xpc' \) 2>/dev/null
+  } >"$tmpd/bundles"
+  # A helper with the runtime is enough: it is the process that gets killed.
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    out=$(codesign -d --verbose=4 "$p" 2>&1)
+    case "$out" in *'(runtime)'*) runtime=yes ;; esac
+  done <"$tmpd/bundles"
+  if [ "$runtime" = "no" ]; then
+    printf 'hardened runtime: no'
+    return 0
+  fi
+  # Library validation is on unless the main app opts out of it.
+  out=$(codesign -d --entitlements :- "$app" 2>/dev/null)
+  case "$out" in
+    *disable-library-validation*) libval=off ;;
+    *) libval=on ;;
+  esac
+  printf 'hardened runtime: yes; library validation: %s' "$libval"
+  [ "$libval" = "on" ] && printf ' (a re-sign can still be killed at launch)'
+  return 0
 }
 
 msoa_analyze() {
@@ -53,6 +92,7 @@ msoa_analyze() {
   AN_ADVISORY=""
   AN_ANALYZED=0
   AN_SIGNED=""
+  AN_HARDENING=""
   AN_NEEDS_METAL=0
 
   if ! msoa_is_app_bundle "$app"; then
@@ -156,6 +196,12 @@ msoa_analyze() {
     else
       AN_SIGNED="ad-hoc, modified or unsigned"
     fi
+    AN_HARDENING=$(msoa_hardening_line "$app")
+    case "$AN_HARDENING" in
+      *'library validation: on'*)
+        AN_ADVISORY="${AN_ADVISORY}this app validates libraries: an ad-hoc signature has no team, so a translated copy can be killed at launch\n"
+        ;;
+    esac
   fi
 
   if [ "$AN_NEEDS_METAL" = "1" ] && [ -n "$HW_METAL" ] && [ "$HW_METAL" != "Supported" ]; then
@@ -224,6 +270,7 @@ msoa_print_analysis() { # [brief]
   msoa_field "architectures" "${AN_ARCHS:-unknown}"
   msoa_field "mach-o files" "$AN_MACHO_COUNT"
   [ -n "$AN_SIGNED" ] && msoa_field "signature" "$AN_SIGNED"
+  [ -n "$AN_HARDENING" ] && msoa_field "hardened" "$AN_HARDENING"
   msoa_field "verdict" "$verdict"
 
   if [ "$AN_ARCH_OK" != "1" ]; then
