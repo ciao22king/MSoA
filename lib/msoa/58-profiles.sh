@@ -10,16 +10,42 @@ msoa_profile_path() {
   printf '%s\n' "${MSOAg_DATA:-$MSOAg_ROOT/data}/translate-profiles.tsv"
 }
 
-# msoa_profile_lookup <app> — print the catalogue row for <app>, or return 1.
-msoa_profile_lookup() { # <app>
-  local app="${1%/}" file id row
+# msoa_profile_row <bundle-id> — print the catalogue row for an id, or return 1.
+msoa_profile_row() { # <bundle-id>
+  local file row
   file=$(msoa_profile_path)
   [ -f "$file" ] || return 1
-  id=$(msoa_plist_get "$(msoa_app_plist "$app")" CFBundleIdentifier) || return 1
-  [ -n "$id" ] || return 1
-  row=$(awk -F'\t' -v id="$id" 'NR>1 && $1==id { print; exit }' "$file")
+  [ -n "$1" ] || return 1
+  row=$(awk -F'\t' -v id="$1" 'NR>1 && $1==id { print; exit }' "$file")
   [ -n "$row" ] || return 1
   printf '%s\n' "$row"
+}
+
+# msoa_profile_lookup <app> — print the catalogue row for <app>, or return 1.
+msoa_profile_lookup() { # <app>
+  local app="${1%/}" id
+  id=$(msoa_plist_get "$(msoa_app_plist "$app")" CFBundleIdentifier) || return 1
+  [ -n "$id" ] || return 1
+  msoa_profile_row "$id"
+}
+
+# msoa_profile_fields <bundle-id> — one tab line: class, blockers, strategy,
+# note. An id that is not in the catalogue prints four empty fields (three
+# tabs) and still returns 0, so JSON and text output can use it without a
+# branch.
+msoa_profile_fields() { # <bundle-id>
+  local row class blockers strategy note
+  row=$(msoa_profile_row "$1") || row=""
+  if [ -z "$row" ]; then
+    printf '\t\t\t\n'
+    return 0
+  fi
+  # shellcheck disable=SC2034 # fields 1 and 2 are not needed here
+  IFS="$(printf '\t')" read -r _id _name class blockers strategy note <<EOF
+$row
+EOF
+  printf '%s\t%s\t%s\t%s\n' "$class" "$blockers" "$strategy" "$note"
+  return 0
 }
 
 # msoa_profile_summary <app> — say what translate will force on this app.

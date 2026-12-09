@@ -37,6 +37,11 @@ msoa_field() {
 # library an app loads is signed by the same team as the app, and an ad-hoc
 # signature has no team. Saying it before the launch is the difference between
 # "it runs" and a kernel kill the user cannot explain.
+#
+# Since 0142357 `msoa translate` adds the entitlement
+# com.apple.security.cs.disable-library-validation to the re-signed copy, so
+# this limit is about the original app, not about the translated copy: the
+# copy carries the exception and loads MSoA's own libraries.
 msoa_hardening_line() { # <app>
   local app="${1%/}" p out runtime=no libval=off tmpd
   [ -n "$app" ] || return 0

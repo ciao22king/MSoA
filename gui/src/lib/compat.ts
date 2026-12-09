@@ -22,6 +22,7 @@ export type DependencyRow = {
 export type CompatReport = {
   identity: ReportRow[];
   gate: ReportRow[];
+  profile: { class: string; blockers: string | null; strategy: string | null; note: string | null } | null;
   dependencies: DependencyRow[];
   frameworks: DependencyRow[];
   verdict: { raw: string; chip: ChipState };
@@ -146,6 +147,16 @@ export function normaliseCompat(value: unknown, raw: string): CompatReport | nul
   const host = record(report.host);
   const gate = record(report.gate);
   const architecture = record(report.architecture);
+  const profileRecord = record(report.profile);
+  const profileClass = profileRecord ? text(profileRecord.class) : null;
+  const profile = profileClass
+    ? {
+        class: profileClass,
+        blockers: text(profileRecord?.blockers),
+        strategy: text(profileRecord?.strategy),
+        note: text(profileRecord?.note),
+      }
+    : null;
   const verdict = text(report.verdict) ?? '';
 
   const identity = keep([
@@ -175,6 +186,7 @@ export function normaliseCompat(value: unknown, raw: string): CompatReport | nul
       ? [...identity, ...keep([row('Runs here', architecture.ok === true ? 'yes' : 'no')])]
       : identity,
     gate: gateRows,
+    profile,
     dependencies: libraryRows(report.libraries),
     frameworks: frameworkRows(report.frameworks),
     verdict: { raw: verdict, chip: VERDICT_CHIP[verdict] ?? 'idle' },

@@ -67,6 +67,18 @@ make_app "$unknown" com.example.NotInTheCatalogue || exit 1
   fi
 )
 
+# --- msoa compat --json carries the profile -------------------------------
+
+if [ "$(uname -s)" != "Darwin" ]; then
+  printf 'SKIP  (compat runs on macOS only)\n'
+else
+  cout=$(bash "$root/bin/msoa" compat "$chrome" --json 2>&1) || cout=""
+  case "$cout" in
+    *'"profile"'*) good "compat --json prints a profile key" ;;
+    *) bad "compat --json output has no profile key: $cout" ;;
+  esac
+fi
+
 # --- a blocker that translation cannot fix -------------------------------
 
 # Take the first catalogue row that lists kext-required, and use its id.

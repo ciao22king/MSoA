@@ -201,15 +201,26 @@ EOF
   return 0
 }
 
-# Schema 1. One object per framework and library, plus the verdict.
+# Schema 1. One object per framework and library, plus the verdict, plus the
+# catalogue profile of the app ("profile"), null when the app is not listed.
 msoa_compat_json() {
-  local name lib minv state sep
+  local name lib minv state sep p_class p_blockers p_strategy p_note
+  IFS="$(printf '\t')" read -r p_class p_blockers p_strategy p_note <<EOF
+$(msoa_profile_fields "$AN_ID")
+EOF
   printf '{\n'
   printf '  "schema": 1,\n'
   printf '  "generator": "msoa %s",\n' "$(msoa_json_escape "$MSOAg_VERSION")"
   printf '  "app": "%s",\n' "$(msoa_json_escape "$AN_APP")"
   printf '  "name": "%s",\n' "$(msoa_json_escape "$AN_NAME")"
   printf '  "bundleId": "%s",\n' "$(msoa_json_escape "$AN_ID")"
+  if [ -z "$p_class$p_blockers$p_strategy$p_note" ]; then
+    printf '  "profile": null,\n'
+  else
+    printf '  "profile": {"class": "%s", "blockers": "%s", "strategy": "%s", "note": "%s"},\n' \
+      "$(msoa_json_escape "$p_class")" "$(msoa_json_escape "$p_blockers")" \
+      "$(msoa_json_escape "$p_strategy")" "$(msoa_json_escape "$p_note")"
+  fi
   printf '  "version": "%s",\n' "$(msoa_json_escape "$AN_VERSION")"
   printf '  "host": {"os": "%s", "arch": "%s"},\n' \
     "$(msoa_json_escape "$(msoa_os_version)")" "$(msoa_json_escape "$(msoa_host_arch)")"
@@ -282,7 +293,7 @@ EOF
 }
 
 msoa_cmd_compat() {
-  local input="" json=0
+  local input="" json=0 p_fields p_class p_blockers p_strategy p_note
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) json=1 ;;
@@ -315,6 +326,18 @@ msoa_cmd_compat() {
   msoa_field "name" "$AN_NAME"
   [ -n "$AN_ID" ] && msoa_field "bundle id" "$AN_ID"
   [ -n "$AN_VERSION" ] && msoa_field "version" "$AN_VERSION"
+  # Catalogue profile, same fields as the JSON block.
+  p_fields=$(msoa_profile_fields "$AN_ID")
+  IFS="$(printf '\t')" read -r p_class p_blockers p_strategy p_note <<EOF
+$p_fields
+EOF
+  if [ -n "$p_class" ]; then
+    msoa_field "profile" "$p_class"
+    [ -n "$p_blockers" ] && msoa_field "blockers" "$p_blockers"
+    [ -n "$p_strategy" ] && msoa_field "strategy" "$p_strategy"
+  else
+    msoa_field "profile" "none"
+  fi
   msoa_compat_print
   return 0
 }

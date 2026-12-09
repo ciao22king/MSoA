@@ -219,6 +219,23 @@ export function Scan() {
               </Card>
             ) : null}
 
+            {report.profile ? (
+              <Card title="Profile">
+                <dl className={styles.rows}>
+                  <div className={styles.row}>
+                    <dt className={styles.key}>Profile</dt>
+                    <dd className={styles.value}>{report.profile.class}</dd>
+                  </div>
+                  {report.profile.blockers ? (
+                    <div className={styles.row}>
+                      <dt className={styles.key}>Blockers</dt>
+                      <dd className={styles.value}>{report.profile.blockers}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </Card>
+            ) : null}
+
             <Card title="Verdict" actions={<Chip state={report.verdict.chip} />}>
               {report.verdict.raw ? (
                 <p className={styles.note}>{report.verdict.raw}</p>
