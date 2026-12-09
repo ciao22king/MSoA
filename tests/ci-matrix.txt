@@ -1,0 +1,28 @@
+# file	systems	note
+# systems: comma list of linux,macos,windows where the test can run.
+# A test not listed for the current system is SKIP in run-all.sh, with the
+# note as the reason. Windows hosts run the PowerShell suite instead
+# (win/tests/smoke.ps1); the shell tests here are POSIX/bash tests.
+ai-opts.sh	linux,macos	uses bin/msoa on a POSIX host; needs a built fixture only
+ai.sh	linux,macos	POSIX tools and python3; SKIP lines inside for missing pieces
+bench-opts.sh	linux,macos	uses bin/msoa option parsing
+bench.sh	linux,macos	POSIX payloads; SKIP lines inside when a plan is unavailable
+bot-ai.sh	linux,macos	pure POSIX text handling
+compat-lint.sh	linux,macos	POSIX lint of the shell sources
+convert-matrix.sh	linux,macos	POSIX zip/iso handling; macOS-only steps are stubbed inside
+corpus.sh	linux,macos	needs python3; SKIP inside without it
+gui-lib.sh	linux,macos	wrapper only: forwards to gui-lib.mjs with node; SKIP without node
+gui-run.sh	linux,macos	source contract checks with grep
+i18n-keys.sh	linux,macos	pure text lookup in data/i18n
+online-opts.sh	linux,macos	pure option parsing, stubbed network
+probe-timeout.sh	linux,macos	POSIX timing checks
+review.sh	linux,macos	pure text checks, needs grep/sed
+run-claim.sh	linux,macos	source contract checks with grep
+settings-atomic.sh	linux,macos	source contract checks with grep
+setup-prefix.sh	linux,macos	setup/install/uninstall prefix handling, stubbed uname
+shim-api.sh	linux,macos	SKIP inside when clang or macOS tools are absent
+shim-survey.sh	linux,macos	otool/nm/file are stubbed inside
+sign-bundle.sh	linux,macos	part 1 anywhere; part 2 needs macOS codesign and SKIP inside
+smoke.sh	linux,macos	full POSIX suite with stubbed macOS tools; bash 3.2 safe
+translate-opts.sh	linux,macos	pure option parsing
+run-all.sh	linux,macos	the runner itself; excluded from its own glob

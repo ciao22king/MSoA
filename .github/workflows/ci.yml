@@ -1,0 +1,255 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (shell, python, perl, workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck perl python3
+
+      - name: bash -n on every shell script
+        run: |
+          set -eu
+          fail=0
+          find . -path ./.git -prune -o -name '*.sh' -type f -print | sort | while IFS= read -r f; do
+            bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }
+          done
+
+      - name: shellcheck (warning and above) on every shell script
+        run: |
+          set -eu
+          # Every .sh in the repo, including the test suite itself.
+          find . -path ./.git -prune -o -name '*.sh' -type f -print | sort > "$RUNNER_TEMP/shell-files.txt"
+          xargs -a "$RUNNER_TEMP/shell-files.txt" shellcheck --severity=warning --shell=bash
+
+      - name: python3 compile check
+        run: |
+          set -eu
+          python3 -m py_compile tools/*.py lib/msoa/ai/*.py gui/scripts/*.py
+
+      - name: perl syntax check
+        run: |
+          set -eu
+          for f in lib/msoa/*.pl; do
+            perl -c "$f"
+          done
+
+      - name: actionlint on workflows
+        run: |
+          set -eu
+          version=1.7.7
+          mkdir -p "$RUNNER_TEMP/actionlint"
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/actionlint" actionlint
+          "$RUNNER_TEMP/actionlint/actionlint" -version
+          "$RUNNER_TEMP/actionlint/actionlint" .github/workflows/*.yml
+
+  shell:
+    name: Shell tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-13, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run every shell test
+        env:
+          RUN_ALL_SUMMARY: ${{ runner.temp }}/run-all-summary.md
+        run: |
+          set -eu
+          bash tests/run-all.sh --timeout 300 | tee "$RUNNER_TEMP/run-all.log"
+          if [ -s "${RUN_ALL_SUMMARY:-}" ]; then
+            cat "$RUN_ALL_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  windows:
+    name: Windows (PowerShell lint and tests)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          Import-Module PSScriptAnalyzer
+
+      - name: PSScriptAnalyzer on win/ (errors fail the build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Excluded rules are noise for this codebase, each named on purpose:
+          #  - PSAvoidUsingWriteHost: the CLI prints through Write-Host by design.
+          #  - PSUseApprovedVerbs: the public verbs here predate the analyzer
+          #    (Show-MsoaHelp, Get-Msoa*, Invoke-Msoa* are stable API names).
+          #  - PSAvoidUsingEmptyCatchBlock: several catches intentionally
+          #    ignore a cleanup failure; the message path is tested elsewhere.
+          $exclude = @('PSAvoidUsingWriteHost', 'PSUseApprovedVerbs', 'PSAvoidUsingEmptyCatchBlock')
+          $results = @(Invoke-ScriptAnalyzer -Path win -Recurse -Severity Error,Warning -ExcludeRule $exclude)
+          $results | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 200 | Write-Host
+          $errors = @($results | Where-Object { $_.Severity -eq 'Error' })
+          if ($errors.Count -gt 0) {
+            Write-Host "PSScriptAnalyzer errors: $($errors.Count)"
+            exit 1
+          }
+          $warnings = @($results | Where-Object { $_.Severity -eq 'Warning' })
+          Write-Host "PSScriptAnalyzer warnings (not failing): $($warnings.Count)"
+
+      - name: PSScriptAnalyzer on root .ps1 files (errors fail the build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exclude = @('PSAvoidUsingWriteHost', 'PSUseApprovedVerbs', 'PSAvoidUsingEmptyCatchBlock')
+          $rootScripts = @(Get-ChildItem -Path . -Filter '*.ps1' -File)
+          if ($rootScripts.Count -gt 0) {
+            $results = @(Invoke-ScriptAnalyzer -Path $rootScripts.FullName -Severity Error,Warning -ExcludeRule $exclude)
+            $results | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize | Out-String -Width 200 | Write-Host
+            $errors = @($results | Where-Object { $_.Severity -eq 'Error' })
+            if ($errors.Count -gt 0) {
+              Write-Host "PSScriptAnalyzer errors in root scripts: $($errors.Count)"
+              exit 1
+            }
+          }
+
+      - name: Windows test suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & pwsh -NoProfile -File win/tests/smoke.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: setup.ps1 in a temporary folder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('msoa-setup-ci-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+          try {
+            & pwsh -NoProfile -ExecutionPolicy Bypass -File setup.ps1 -Prefix $tmp -Force
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not (Test-Path -LiteralPath (Join-Path $tmp 'share/msoa'))) {
+              Write-Host 'setup.ps1 did not create share/msoa'
+              exit 1
+            }
+          }
+          finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+  gui:
+    name: GUI typecheck and build (Node 20)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: gui
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+  rust:
+    name: Rust fmt, clippy and build (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: gui/src-tauri
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: cargo fmt check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo build
+        run: cargo build
+
+  ci-ok:
+    name: CI ok (all jobs green)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    needs: [lint, shell, windows, gui, rust]
+    if: always()
+    steps:
+      - name: Require every job to be green
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -eu
+          printf '%s\n' "$NEEDS_JSON"
+          failed=$(printf '%s' "$NEEDS_JSON" | python3 -c '
+          import json, sys
+          needs = json.load(sys.stdin)
+          bad = [name for name, job in needs.items() if job.get("result") != "success"]
+          for name in bad:
+              print(name)
+          ')
+          if [ -n "$failed" ]; then
+            printf 'CI failed, these jobs are not green: %s\n' "$failed"
+            exit 1
+          fi
+          printf 'CI ok: lint, shell, windows, gui and rust are all green.\n'
