@@ -75,6 +75,13 @@ pub fn settings_load(app: tauri::AppHandle) -> Settings {
     read(&app)
 }
 
+/// Write through a sibling temp file and rename, like `plugins_save`:
+/// `fs::write` truncates `settings.json` first, so a crash or a kill in the
+/// middle of the write left invalid JSON behind, and `read` then fell back
+/// to defaults — losing the configured CLI path, language and theme. With
+/// temp+rename the destination keeps the old complete file until the new
+/// one is fully written. A leftover `.new` file is harmless: the next save
+/// overwrites it.
 #[tauri::command]
 pub fn settings_save(app: tauri::AppHandle, settings: Settings) -> Result<(), String> {
     let path = file(&app)?;
@@ -84,6 +91,9 @@ pub fn settings_save(app: tauri::AppHandle, settings: Settings) -> Result<(), St
     }
     let text = serde_json::to_string_pretty(&clean(settings))
         .map_err(|error| format!("cannot encode the settings: {error}"))?;
-    fs::write(&path, text + "\n")
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))
+    let staged = path.with_extension("json.new");
+    fs::write(&staged, text + "\n")
+        .map_err(|error| format!("cannot write {}: {error}", staged.display()))?;
+    fs::rename(&staged, &path)
+        .map_err(|error| format!("cannot replace {}: {error}", path.display()))
 }
