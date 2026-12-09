@@ -24,6 +24,8 @@ else
     [ -f "$f" ] || continue
     # this file names the very patterns it forbids, so it cannot lint itself
     [ "$f" = "$root/tests/compat-lint.sh" ] && continue
+    # portable-tools.sh holds the same patterns as data for its scan
+    [ "$f" = "$root/tests/portable-tools.sh" ] && continue
     files="$files $f"
   done
 fi

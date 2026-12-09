@@ -16,6 +16,7 @@ gui-run.sh	linux,macos	source contract checks with grep
 i18n-keys.sh	linux,macos	pure text lookup in data/i18n
 online-opts.sh	linux,macos	pure option parsing, stubbed network
 probe-timeout.sh	linux,macos	POSIX timing checks
+portable-tools.sh	linux,macos	fails on GNU-only tool calls in tests without a fallback
 review.sh	linux,macos	pure text checks, needs grep/sed
 run-claim.sh	linux,macos	source contract checks with grep
 settings-atomic.sh	linux,macos	source contract checks with grep

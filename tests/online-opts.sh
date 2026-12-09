@@ -40,7 +40,9 @@ check_rc() { # <label> <want-rc> <args...>
   local label="$1" want="$2"; shift 2
   ( msoa_cmd_online "$@" ) >/dev/null 2>&1
   local got=$?
-  if [ "$got" = "$want" ]; then
+  if [ "$got" = "127" ]; then
+    printf 'FAIL  %s: tool missing, not a refusal (rc=127)\n' "$label"; fail=1
+  elif [ "$got" = "$want" ]; then
     printf 'PASS  %s (rc=%s)\n' "$label" "$got"
   else
     printf 'FAIL  %s: got rc=%s want rc=%s\n' "$label" "$got" "$want"
