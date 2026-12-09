@@ -37,11 +37,11 @@ jobs:
             installer: windows-x64-setup.exe
             max_minos: ''
             min_system_version: ''
-          # macos-13 and macos-14 were retired by GitHub (macOS 14 went on
-          # 2 November 2026) and a job aimed at them is cancelled before it
-          # starts, so this asks for the current Intel and Apple Silicon images.
+          # The macOS 13 and macOS 14 images were retired by GitHub, and a job
+          # aimed at them never starts. The valid Intel label is macos-15-intel, the
+          # last hosted Intel image (available until August 2027).
           - name: macOS x64
-            os: macos-13  # macos-13 is the last hosted Intel image
+            os: macos-15-intel
             artifact: MSoA-macos-x64
             bundle: gui/src-tauri/target/release/bundle/dmg/*.dmg
             installer: macos-x64.dmg
