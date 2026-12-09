@@ -27,8 +27,10 @@
 
 set -o pipefail
 
-target=""
-inputs=""
+# Inputs are collected one argument at a time: a path with a space in it
+# ("My App.app") is a single argument and must stay one. Joining them into a
+# string and letting the for loop split it silently dropped every such app.
+inputs=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --target)
@@ -44,12 +46,12 @@ while [ $# -gt 0 ]; do
       printf 'shim-survey: unknown option %s\n' "$1" >&2
       exit 1
       ;;
-    *) inputs="$inputs $1" ;;
+    *) inputs+=("$1") ;;
   esac
   shift
 done
 
-[ -n "$inputs" ] || { printf 'usage: shim-survey.sh [--target VERSION] <app-or-directory>...\n' >&2; exit 1; }
+[ "${#inputs[@]}" -gt 0 ] || { printf 'usage: shim-survey.sh [--target VERSION] <app-or-directory>...\n' >&2; exit 1; }
 command -v otool >/dev/null 2>&1 || { printf 'shim-survey: otool not found (xcode-select --install)\n' >&2; exit 1; }
 command -v nm >/dev/null 2>&1 || { printf 'shim-survey: nm not found (xcode-select --install)\n' >&2; exit 1; }
 
@@ -101,7 +103,7 @@ gated() {
 # One row per (app, framework, symbol): the raw material for the ranking.
 : >"$work/refs"
 
-for input in $inputs; do
+for input in "${inputs[@]}"; do
   [ -e "$input" ] || continue
   app=$(basename "$input" .app)
   find "$input" -type f -perm -u+x 2>/dev/null | while IFS= read -r candidate; do
