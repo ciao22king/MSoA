@@ -19,7 +19,11 @@ export type LibraryRoot = {
   detail: string;
 };
 
-const LINE = /^\s*\[(\s*(?:ok|\+)?\s*)\]\s*(.+?)\s+\((.+?)\)\s*$/;
+// The note is the last parenthesised group on the line: `msoa frameworks`
+// prints `(3 framework(s))`, whose own parentheses must not end the match
+// early, and a folder name may carry parentheses of its own. The note shapes
+// are fixed (`missing`, `N framework(s)`, `1 .dll`, `N .dll`).
+const LINE = /^\s*\[(\s*(?:ok|\+)?\s*)\]\s*(.+?)\s+\((missing|\d+ framework\(s\)|\d+ \.dll)\)\s*$/;
 
 export function readRoots(text: string): LibraryRoot[] {
   const plain = text.replace(/\u001b\[[0-9;]*m/g, '');
