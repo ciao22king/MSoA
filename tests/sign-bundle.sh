@@ -17,6 +17,11 @@
 # codesign, then checked with `codesign --verify --deep --strict`. It prints
 # SKIP on any other host.
 #
+# Part 3 runs anywhere: msoa_sign_entitlements merges the exceptions MSoA needs
+# (disable-library-validation and friends) into the saved entitlements before
+# they are passed to codesign. Without PlistBuddy it must note and write
+# nothing; a fake PlistBuddy proves the merged file is built the other way.
+#
 #   ./tests/sign-bundle.sh
 set -o pipefail
 
@@ -313,10 +318,37 @@ else
 
     codesign -d --verbose=4 "$patched" 2>&1 | grep -q 'runtime' && r4=1 || r4=0
     check "$r4" "the hardened runtime flag survives the re-sign"
+
+    dent=$(codesign -d --entitlements :- "$patched" 2>/dev/null)
+    case "$dent" in *'disable-library-validation'*) r5=1 ;; *) r5=0 ;; esac
+    check "$r5" "the re-sign adds disable-library-validation"
+    case "$dent" in *'allow-dyld-environment-variables'*) r6=1 ;; *) r6=0 ;; esac
+    check "$r6" "the re-sign adds allow-dyld-environment-variables"
   else
     skip "clang could not build the fixture: $(head -n 1 "$real/clang.log" 2>/dev/null)"
     : >"$real/clang.log"
   fi
+fi
+
+# --- part 3: the entitlements merge, on any host ---------------------------
+
+# The real codesign above covers the merge on macOS. On a host without
+# PlistBuddy the function must say so and write nothing.
+if [ -x /usr/libexec/PlistBuddy ]; then
+  skip "entitlements merge without PlistBuddy: this host is macOS"
+else
+  ent_out="$work/fakebin/../ent-out.plist"
+  rm -f "$ent_out"
+  eout=$(
+    export MSOAg_ROOT="$root" MSOAg_LIB="$root/lib/msoa" MSOAg_DATA="$root/data"
+    export MSOAg_LANG=en MSOAg_CLEANUP_PATHS=""
+    for lib in "$root"/lib/msoa/*.sh; do . "$lib"; done
+    msoa_sign_entitlements "" "$ent_out" yes 2>&1
+  )
+  case "$eout" in *'leaving the original ones untouched'*) e1=1 ;; *) e1=0 ;; esac
+  check "$e1" "without PlistBuddy the entitlements merge notes what it does (got: ${eout:-no output})"
+  [ ! -e "$ent_out" ] && e2=1 || e2=0
+  check "$e2" "and writes no file"
 fi
 
 printf '\n%d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skipped"

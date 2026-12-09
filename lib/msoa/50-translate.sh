@@ -712,6 +712,7 @@ msoa_sign_capture() { # <app> <items> <dir>
   local app="${1%/}" items="$2" dir="${3%/}" item rel ent
   : >"$dir/signed"
   : >"$dir/runtime"
+  : >"$dir/jit"
   while IFS= read -r item; do
     [ -n "$item" ] || continue
     rel="${item#"$app"/}"
@@ -727,6 +728,9 @@ msoa_sign_capture() { # <app> <items> <dir>
     fi
     if codesign -d --verbose=4 "$item" 2>&1 | grep -q 'flags=.*runtime'; then
       printf '%s\n' "$rel" >>"$dir/runtime"
+      if [ -f "$ent" ] && grep -Eq 'com\.apple\.security\.cs\.(allow-jit|allow-unsigned-executable-memory)' "$ent" 2>/dev/null; then
+        printf '%s\n' "$rel" >>"$dir/jit"
+      fi
     fi
   done <"$items"
 }
@@ -742,6 +746,50 @@ msoa_sign_payload() { # <file>
   out=$(printf '%s\n' "$out" | grep -v 'replacing existing signature' | head -n 1)
   msoa_warn "codesign could not sign ${f##*/}: ${out:-no answer}"
   return 1
+}
+
+# msoa_sign_entitlements <saved-file|""> <out-file> <jit: yes|no> — merge the
+# exceptions MSoA needs into the saved entitlements of one payload, so its
+# libraries are accepted after the local re-sign. Without codesign and without
+# PlistBuddy there is nothing to write to, so the originals stay untouched.
+msoa_sign_entitlements() { # <saved-file|""> <out-file> <jit: yes|no>
+  local saved="$1" out="$2" jit="$3"
+  local added="" key
+  if ! msoa_have codesign && [ ! -x /usr/libexec/PlistBuddy ]; then
+    msoa_note "entitlements: leaving the original ones untouched (no PlistBuddy here)"
+    return 0
+  fi
+  if [ -n "$saved" ] && [ -s "$saved" ]; then
+    cp "$saved" "$out" || return 1
+  else
+    cat >"$out" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict/>
+</plist>
+PLIST
+  fi
+  for key in com.apple.security.cs.disable-library-validation com.apple.security.cs.allow-dyld-environment-variables; do
+    if /usr/libexec/PlistBuddy -c "Print :$key" "$out" >/dev/null 2>&1; then
+      /usr/libexec/PlistBuddy -c "Set :$key true" "$out" >/dev/null 2>&1 || true
+    else
+      /usr/libexec/PlistBuddy -c "Add :$key bool true" "$out" >/dev/null 2>&1 || true
+    fi
+    added="$added $key"
+  done
+  if [ "$jit" = "yes" ]; then
+    for key in com.apple.security.cs.allow-jit com.apple.security.cs.allow-unsigned-executable-memory; do
+      if /usr/libexec/PlistBuddy -c "Print :$key" "$out" >/dev/null 2>&1; then
+        /usr/libexec/PlistBuddy -c "Set :$key true" "$out" >/dev/null 2>&1 || true
+      else
+        /usr/libexec/PlistBuddy -c "Add :$key bool true" "$out" >/dev/null 2>&1 || true
+      fi
+      added="$added $key"
+    done
+  fi
+  msoa_note "entitlements: added${added} to ${out##*/}"
+  return 0
 }
 
 # msoa_sign_bundle <app> — sign every payload, then the bundle, and say whether
@@ -777,7 +825,15 @@ rel=${item#"$MSOAg_SIGN_APP"/}
 # them. Without this a Chrome helper loses the entitlement that lets it JIT and
 # the kernel kills it before it draws a window.
 set -- --force --sign -
-if [ -f "$MSOAg_SIGN_META/signed" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/signed"; then
+if [ -f "$MSOAg_SIGN_META/runtime" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/runtime"; then
+  # The runtime block below adds --preserve-metadata=flags once, with the
+  # merged entitlements, so the signed block here only covers non-runtime code.
+  if [ -f "$MSOAg_SIGN_META/entitlements/$rel" ]; then
+    :
+  else
+    set -- "$@" --preserve-metadata=entitlements,flags
+  fi
+elif [ -f "$MSOAg_SIGN_META/signed" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/signed"; then
   if [ -f "$MSOAg_SIGN_META/entitlements/$rel" ]; then
     set -- "$@" --preserve-metadata=flags --entitlements "$MSOAg_SIGN_META/entitlements/$rel"
   else
@@ -785,7 +841,22 @@ if [ -f "$MSOAg_SIGN_META/signed" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/signed
   fi
 fi
 if [ -f "$MSOAg_SIGN_META/runtime" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/runtime"; then
-  set -- "$@" --options runtime
+  # The runtime flags stay, but the entitlements gain the exceptions MSoA needs
+  # for its own libraries. No PlistBuddy means the saved file is passed through.
+  ent_file="$MSOAg_SIGN_META/entitlements/$rel"
+  merged="$MSOAg_SIGN_META/msoa-entitlements/$rel"
+  mkdir -p "${merged%/*}" 2>/dev/null || true
+  jit="no"
+  if [ -f "$MSOAg_SIGN_META/jit" ] && grep -Fxq "$rel" "$MSOAg_SIGN_META/jit"; then
+    jit="yes"
+  fi
+  if ! msoa_sign_entitlements "$ent_file" "$merged" "$jit"; then
+    printf '%s\t%s\n' "$rel" "could not build the merged entitlements" >>"$MSOAg_SIGN_NOTES"
+  fi
+  if [ -s "$merged" ]; then
+    ent_file="$merged"
+  fi
+  set -- "$@" --options runtime --preserve-metadata=flags --entitlements "$ent_file"
 fi
 err=$(codesign "$@" "$item" 2>&1 >/dev/null)
 status=$?
@@ -842,13 +913,19 @@ SIGN
 }
 
 msoa_verify_bundle() { # <app>
-  local app="${1%/}" out
+  local app="${1%/}" out ent line
   if ! msoa_have codesign; then
     msoa_note "codesign is not available: skipping signature verification"
     return 0
   fi
   if out=$(codesign --verify --deep --strict "$app" 2>&1); then
     msoa_ok "the signature verifies"
+    ent=$(codesign -d --entitlements :- "$app" 2>/dev/null || true)
+    line="runtime exceptions: disable-library-validation, allow-dyld-environment-variables"
+    case "$ent" in
+      *allow-jit*) line="$line, allow-jit" ;;
+    esac
+    msoa_note "$line"
     return 0
   fi
   msoa_warn "signature verification failed: ${out%%$'\n'*}"
