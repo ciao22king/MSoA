@@ -183,10 +183,22 @@ pub fn msoa_run(
         child: Mutex::new(child),
         stopped: AtomicBool::new(false),
     });
-    runs.0
-        .lock()
-        .map_err(|_| "the run table is locked".to_string())?
-        .insert(run_id.clone(), Arc::clone(&run));
+    // Claim the id atomically, here where the child exists. The check at the
+    // top of this command only gave an early error; between it and this
+    // insert a second call with the same id could pass the check, spawn its
+    // own child, and then overwrite the first entry here — leaving the first
+    // run un-stoppable and its `done` event racing the second. So: insert
+    // only into the free slot, and kill our own just-spawned child when the
+    // slot was already taken.
+    if let Err(error) = claim_run(&runs.0, &run_id, Arc::clone(&run)) {
+        // We spawned a child we cannot register: kill and reap it so the
+        // loser of the claim leaves no process behind.
+        if let Ok(mut child) = run.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        return Err(error);
+    }
 
     let out_app = app.clone();
     let out_id = run_id.clone();
@@ -763,4 +775,60 @@ pub fn msoa_report_text(path: String) -> Result<String, String> {
     }
     fs::read_to_string(wanted)
         .map_err(|error| format!("could not read {}: {error}", wanted.display()))
+}
+
+/// Atomically claim `run_id` in the table: the first caller wins, the second
+/// gets its id back as the error. `msoa_run` used a check-then-insert across
+/// the spawn, which let two parallel calls with the same id both spawn (the
+/// second insert overwrote the first run, leaving it un-stoppable).
+fn claim_run(
+    table: &Mutex<HashMap<String, Arc<Run>>>,
+    run_id: &str,
+    run: Arc<Run>,
+) -> Result<(), String> {
+    use std::collections::hash_map::Entry;
+    let mut table = table
+        .lock()
+        .map_err(|_| "the run table is locked".to_string())?;
+    match table.entry(run_id.to_string()) {
+        Entry::Vacant(slot) => {
+            slot.insert(run);
+            Ok(())
+        }
+        Entry::Occupied(_) => Err(format!("{run_id} is already running")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn dummy_run() -> Arc<Run> {
+        let child = Command::new(if cfg!(windows) { "cmd" } else { "/bin/true" })
+            .args(if cfg!(windows) {
+                vec!["/C", "ver"]
+            } else {
+                vec![]
+            })
+            .spawn()
+            .expect("dummy child");
+        Arc::new(Run {
+            child: Mutex::new(child),
+            stopped: AtomicBool::new(false),
+        })
+    }
+
+    #[test]
+    fn a_run_id_can_be_claimed_once() {
+        let table: Mutex<HashMap<String, Arc<Run>>> = Mutex::new(HashMap::new());
+        let runs: Vec<Arc<Run>> = (0..8).map(|_| dummy_run()).collect();
+        let outcomes: Vec<Result<(), String>> = runs
+            .into_iter()
+            .map(|run| claim_run(&table, "run-1", run))
+            .collect();
+        let won = outcomes.iter().filter(|r| r.is_ok()).count();
+        assert_eq!(won, 1, "exactly one claim must win: {outcomes:?}");
+        assert_eq!(table.lock().unwrap().len(), 1);
+    }
 }
