@@ -18,14 +18,15 @@ setup.bat only finds a PowerShell.
 
 | Channel | Command | State |
 | --- | --- | --- |
-| Homebrew tap | `brew install ciao22king/msoa/msoa` | live, v0.1.2 |
+| Homebrew tap | `brew install ciao22king/msoa/msoa` | live, v0.1.5 |
 | winget | `winget install Ciao22King.MSoA` | PR microsoft/winget-pkgs#499218, waiting for a moderator |
-| Scoop | `scoop bucket add msoa https://github.com/ciao22king/scoop-msoa` then `scoop install msoa` | live, v0.1.2 |
+| Scoop | `scoop bucket add msoa https://github.com/ciao22king/scoop-msoa` then `scoop install msoa` | live, v0.1.5 |
 | Chocolatey | `choco install msoa` | package in packaging/chocolatey, needs an API key to push |
 | MacPorts | `sudo port install msoa` | Portfile in packaging/macports, not submitted yet |
 
 Every channel points at the same release: the source archive of the tag for
 macOS, and the `msoa-<version>.zip` asset for Windows.
+The v0.1.5 assets are `msoa-0.1.5.zip` (`1f1171031ac873a6400e69b96997dacc45171d622cd7d4d769a91bdc22b7d11a`), `MSoA-0.1.5-windows-x64-setup.exe` (`1e49138e2e78074a64054cf4588a1d6d6e5284c0a6c5dac7c8ed3fc015ff8c30`), `MSoA-0.1.5-macos-x64.dmg` (`8c38b9124713946d6334ba22e3dde4124651d6063cb1a33a2d2522f68993f493`), `MSoA-0.1.5-macos-arm64.dmg` (`0994ee2932d1857daaf3cdc7b794c687fe456d63172a1c69e7c59b23c99a3d30`), and the source tarball (`e9b9d05511464df29e6bca7bb5ffd41637c72be0af6612d22fa4b87037d38564`).
 
 ## A new release, per channel
 

@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>msoa</id>
-    <version>0.1.2</version>
+    <version>0.1.5</version>
     <title>MSoA</title>
     <authors>ciao22king</authors>
     <owners>ciao22king</owners>
@@ -15,7 +15,7 @@
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <description>MSoA (More Support of Apps) runs apps and installers built for a newer Windows on the one you have, by lowering the PE subsystem version gate and re-binding the shims they need, reversibly and without administrator rights. The same tool also carries its macOS side for people who want both in one place.</description>
     <summary>Run newer-Windows apps on the Windows you already have.</summary>
-    <releaseNotes>https://github.com/ciao22king/MSoA/releases/tag/v0.1.2</releaseNotes>
+    <releaseNotes>https://github.com/ciao22king/MSoA/releases/tag/v0.1.5</releaseNotes>
     <tags>msoa compatibility windows subsystem portable admin-free</tags>
   </metadata>
   <files>
