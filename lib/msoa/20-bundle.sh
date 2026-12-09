@@ -54,8 +54,16 @@ msoa_is_macho() {
   file -b "$1" 2>/dev/null | grep -q 'Mach-O'
 }
 
+# Every Mach-O a re-sign must reach: executables, libraries, and the binaries
+# bundles keep under Frameworks, XPCServices, PlugIns and Library, plus the
+# Node and .dof add-ons that ship without the execute bit or a library name.
+# msoa_macho_list still asks `file` about the batch, so the wider find stays
+# cheap on a large bundle.
 msoa_macho_candidates() {
-  find "${1%/}" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) \
+  find "${1%/}" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \
+    -o -path '*/Contents/Frameworks/*' -o -path '*/Contents/XPCServices/*' \
+    -o -path '*/Contents/PlugIns/*' -o -path '*/Contents/Library/*' \
+    -o -name '*.node' -o -name '*.dof' \) \
     ! -name '*.msoa-orig' 2>/dev/null
 }
 

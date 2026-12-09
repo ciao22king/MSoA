@@ -27,4 +27,5 @@ sign-bundle.sh	linux,macos	part 1 anywhere; part 2 needs macOS codesign and SKIP
 smoke.sh	linux,macos	full POSIX suite with stubbed macOS tools; bash 3.2 safe
 translate-opts.sh	linux,macos	pure option parsing
 translate-profiles.sh	linux,macos	pure text checks on data/translate-profiles.tsv
+translate-profiles-lookup.sh	linux,macos	profile lookup with the PlistBuddy stub; real PlistBuddy on macOS
 run-all.sh	linux,macos	the runner itself; excluded from its own glob

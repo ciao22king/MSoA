@@ -1072,6 +1072,8 @@ msoa_translate() {
   [ -n "$app" ] || msoa_die "no .app bundle found in the input"
   msoa_ok "bundle: $app"
 
+  msoa_profile_summary "$app"
+
   msoa_step "[2/8] analysing bundle"
   msoa_analyze "$app"
   if [ "$AN_ANALYZED" != "1" ]; then
