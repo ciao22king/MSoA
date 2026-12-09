@@ -54,13 +54,17 @@ export function allText(lines: LogLine[]): string {
   return lines.map((line) => line.text).join('\n');
 }
 
-/** `fieldValue` over a block of text rather than a line list. */
+/** `fieldValue` over a block of text rather than a line list. The last match
+ * wins, as in `fieldValue`: a run can print the same label twice (the update
+ * command prints `version` in its analysis and again on its own line). */
 export function fieldIn(text: string, label: string): string | null {
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp(`^\\s+${escaped}\\s+\\S`, 'm');
-  const match = pattern.exec(text);
-  if (!match) return null;
-  const start = match.index + match[0].length - 1;
-  const end = text.indexOf('\n', start);
-  return text.slice(start, end < 0 ? undefined : end).trim();
+  const pattern = new RegExp(`^\\s+${escaped}\\s+\\S`, 'gm');
+  let value: string | null = null;
+  for (const match of text.matchAll(pattern)) {
+    const start = match.index + match[0].length - 1;
+    const end = text.indexOf('\n', start);
+    value = text.slice(start, end < 0 ? undefined : end).trim();
+  }
+  return value;
 }
