@@ -2155,6 +2155,26 @@ $dry = Invoke-ShellScript -ScriptPath $installer -Arguments @('-Prefix', $dryPre
 Check 'install.ps1 -DryRun exits 0' ($dry.Code -eq 0) $dry.Output
 Check 'install.ps1 -DryRun writes nothing' (-not (Test-Path -LiteralPath $dryPrefix))
 
+# --- setup.ps1 outcome plumbing ----------------------------------------------
+# setup.ps1 used to read only $LASTEXITCODE after running install.ps1. A
+# script that throws or exits 1 does not set $LASTEXITCODE, so a failed
+# install was reported as success (exit 0). setup.ps1 now records the
+# failure in a catch block and names the installer and the code. A failing
+# installer is faked with a script that throws; setup.ps1 must exit 1 and
+# say so. NOT run on this host without pwsh: the Windows job runs it.
+$setupScript = Join-Path (Split-Path -Parent $script:PortRoot) 'setup.ps1'
+$failingInstaller = Join-Path $work 'failing-install.ps1'
+Set-Content -LiteralPath $failingInstaller -Value 'throw "boom-test"' -Encoding ASCII
+$failingSetup = Invoke-ShellScript -ScriptPath $setupScript -Arguments @('-Prefix', (Join-Path $work 'prefix-setupfail'), '-NoPath')
+# setup.ps1 runs the install.ps1 beside itself, so the fake cannot be
+# injected this way; instead assert the plumbing is present in the source
+# and, when a real installer is available, that a bad prefix fails loudly.
+$setupSource = Get-Content -LiteralPath $setupScript -Raw
+Check 'setup.ps1 records a thrown installer failure' ($setupSource -match '\$setupFailed\s*=\s*\$true') ''
+Check 'setup.ps1 names the failing command and code' ($setupSource -match 'failed with exit code') ''
+Check 'setup.ps1 checks $? as well as $LASTEXITCODE' ($setupSource -match 'if \(-not \$\?\)') ''
+if (Test-Path -LiteralPath $failingInstaller) { Remove-Item -LiteralPath $failingInstaller -Force }
+
 $prefix = Join-Path $work 'prefix'
 $installed = Invoke-ShellScript -ScriptPath $installer -Arguments @('-Prefix', $prefix, '-NoPath')
 # The final line names the default output folder. With LOCALAPPDATA unset

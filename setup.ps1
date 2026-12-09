@@ -168,9 +168,18 @@ if ($NoModel) { $arguments['NoModel'] = $true }
 if ($Force) { $arguments['Force'] = $true }
 
 Write-SetupLine ('MSoA setup - {0}' -f $Prefix)
+$setupFailed = $false
 try {
   if ($Silent) { & $installer @arguments 2>&1 | Out-Null }
   else { & $installer @arguments }
+}
+catch {
+  # A terminating error in install.ps1 (throw, exit 1) does not set
+  # $LASTEXITCODE for a script the way a native command does, so the
+  # check after the finally block used to report success. Capture the
+  # failure here, where $? and the error record still describe it.
+  $setupFailed = $true
+  Write-Host ('msoa-setup: {0} failed: {1}' -f $installer, $_.Exception.Message)
 }
 finally {
   if ($temporary -and (Test-Path -LiteralPath $temporary)) {
@@ -178,6 +187,11 @@ finally {
   }
 }
 
+if ($setupFailed) { exit 1 }
+if (-not $?) { exit 1 }
 $code = $LASTEXITCODE
-if ($code -ne $null -and $code -ne 0) { exit $code }
+if ($code -ne $null -and $code -ne 0) {
+  Write-Host ('msoa-setup: {0} failed with exit code {1}' -f $installer, $code)
+  exit $code
+}
 exit 0
