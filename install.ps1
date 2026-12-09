@@ -302,7 +302,13 @@ try {
   Write-InstallerLine ('  "{0}" doctor' -f $shim)
   Write-InstallerLine ('  "{0}" online' -f $shim)
   Write-InstallerLine ''
-  Write-InstallerLine ('Translated apps go to {0}\MSoA\apps by default.' -f $env:LOCALAPPDATA)
+  # The default folder the CLI itself uses (win/lib/00-common.ps1 falls back
+  # to the temp folder when LOCALAPPDATA is unset), so the message must not
+  # print an empty base like "\MSoA\apps" on a machine without it.
+  $localData = $env:LOCALAPPDATA
+  if (-not $localData) { $localData = [System.Environment]::GetFolderPath('LocalApplicationData') }
+  if (-not $localData) { $localData = [System.IO.Path]::GetTempPath() }
+  Write-InstallerLine ('Translated apps go to {0}\MSoA\apps by default.' -f $localData)
 }
 finally {
   if (Test-Path -LiteralPath $temporary) {

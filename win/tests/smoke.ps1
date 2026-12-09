@@ -2157,6 +2157,25 @@ Check 'install.ps1 -DryRun writes nothing' (-not (Test-Path -LiteralPath $dryPre
 
 $prefix = Join-Path $work 'prefix'
 $installed = Invoke-ShellScript -ScriptPath $installer -Arguments @('-Prefix', $prefix, '-NoPath')
+# The final line names the default output folder. With LOCALAPPDATA unset
+# the old code formatted an empty base and printed "\MSoA\apps"; the
+# fallback must name a real folder instead. The environment variable is
+# restored afterwards so later checks (and the runner) are unaffected.
+$savedLocal = $env:LOCALAPPDATA
+try {
+  Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue
+  $noLocalPrefix = Join-Path $work 'prefix-nolocal'
+  $noLocal = Invoke-ShellScript -ScriptPath $installer -Arguments @('-Prefix', $noLocalPrefix, '-NoPath', '-NoModel')
+  Check 'install.ps1 without LOCALAPPDATA still exits 0' ($noLocal.Code -eq 0) $noLocal.Output
+  Check 'the final line does not print an empty base' ($noLocal.Output -notmatch '(?m)^Translated apps go to\\MSoA') $noLocal.Output
+  $folderPath = [System.Environment]::GetFolderPath('LocalApplicationData')
+  if ($folderPath) {
+    Check 'the fallback names the LocalApplicationData folder' ($noLocal.Output -match ('Translated apps go to ' + [regex]::Escape($folderPath))) $noLocal.Output
+  }
+}
+finally {
+  if ($null -ne $savedLocal) { $env:LOCALAPPDATA = $savedLocal }
+}
 Check 'install.ps1 exits 0' ($installed.Code -eq 0) $installed.Output
 $shareDir = Join-Path (Join-Path $prefix 'share') 'msoa'
 $installedScript = Join-Path (Join-Path $shareDir 'bin') 'msoa.ps1'
