@@ -83,7 +83,8 @@ msoa_parse_translate_opts() {
       --frameworks=*) MSOAg_OPT_FW="${1#*=}" ;;
       --format)
         shift
-        MSOAg_OPT_FORMAT="${1:-auto}"
+        [ $# -gt 0 ] || msoa_die "--format needs a value (auto, app or dmg)"
+        MSOAg_OPT_FORMAT="$1"
         ;;
       --format=*) MSOAg_OPT_FORMAT="${1#*=}" ;;
       --optimize) MSOAg_OPT_OPTIMIZE=1 ;;
