@@ -30,5 +30,27 @@ check "$ok" "setup --prefix=/tmp still works (rc=$rc)"
 out=$(bash "$root/install.sh" --prefix= 2>&1); rc=$?
 case "$out" in *"needs a directory"*) ok=1 ;; *) ok=0 ;; esac
 check "$ok" "install --prefix= (empty) is refused (rc=$rc: $out)"
+# Every spelling that can become "/" or empty must be refused before any
+# rm: stripping one trailing slash turned "//" into "/", which passed the
+# old emptiness check, and the install then treated the filesystem root
+# (or ./share/msoa for the empty one) as the prefix.
+for bad in "/" "//" "///"; do
+  out=$(bash "$root/setup.sh" --prefix="$bad" --uninstall --force 2>&1); rc=$?
+  [ "$rc" != "0" ] && case "$out" in *"must not be the filesystem root"*) ok=1 ;; *) ok=0 ;; esac || ok=0
+  check "$ok" "setup --prefix=$bad is refused (rc=$rc: $out)"
+
+  out=$(bash "$root/uninstall.sh" --prefix="$bad" 2>&1); rc=$?
+  [ "$rc" != "0" ] && case "$out" in *"must not be the filesystem root"*) ok=1 ;; *) ok=0 ;; esac || ok=0
+  check "$ok" "uninstall --prefix=$bad is refused (rc=$rc: $out)"
+done
+
+# A prefix of only slashes via install.sh must die the same way, before it
+# copies anything: install.sh checks the OS first, so on this Linux host
+# it refuses for another reason; the source check pins that the guard
+# itself rejects any all-slash value.
+grep -q 'while \[ "$MSOA_PREFIX" != "${MSOA_PREFIX%/}" \]' "$root/install.sh" \
+  && ok=1 || ok=0
+check "$ok" "install strips all trailing slashes before the root check"
+
 [ "$fail" = "0" ] || exit 1
 printf 'setup-prefix: clean\n'

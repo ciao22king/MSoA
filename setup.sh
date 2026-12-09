@@ -89,7 +89,10 @@ if [ -z "$PREFIX" ]; then
     PREFIX="$HOME/.local"
   fi
 fi
-PREFIX="${PREFIX%/}"
+# Strip every trailing slash, not just one: "//" with only the last slash
+# removed stays "/", which passed the old emptiness check and let the
+# uninstall path become /share/msoa (and /./share/msoa in the message).
+while [ "$PREFIX" != "${PREFIX%/}" ]; do PREFIX="${PREFIX%/}"; done
 # A root prefix turns lib/link into /share/msoa and /bin/msoa, and the empty
 # prefix above meant the uninstall path could be ./share/msoa instead. Refuse
 # both here, for install and uninstall alike.

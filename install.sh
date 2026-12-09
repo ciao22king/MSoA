@@ -127,7 +127,8 @@ if [ -z "$MSOA_PREFIX" ]; then
 fi
 
 # Refuse a root prefix: lib would be /share/msoa and the link /bin/msoa.
-MSOA_PREFIX="${MSOA_PREFIX%/}"
+# Strip every trailing slash: "//" minus one slash is still "/".
+while [ "$MSOA_PREFIX" != "${MSOA_PREFIX%/}" ]; do MSOA_PREFIX="${MSOA_PREFIX%/}"; done
 [ -n "$MSOA_PREFIX" ] || die "--prefix must not be the filesystem root"
 
 lib="$MSOA_PREFIX/share/msoa"
