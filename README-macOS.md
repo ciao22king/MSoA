@@ -85,7 +85,7 @@ version while it runs — see [README-Windows.md](README-Windows.md).
 | `msoa detect` | Show this Mac's macOS version, codename, architecture, SIP, Rosetta |
 | `msoa hardware` | The detected machine and how translation is tuned for it |
 | `msoa doctor` | Check every tool MSoA needs (ditto, codesign, hdiutil, otool, PlistBuddy…) |
-| `msoa scan <input>` | Read-only compatibility report and a verdict |
+| `msoa scan <input>` | Read-only compatibility report and a verdict, including whether the app has the hardened runtime and library validation |
 | `msoa compat <input>` | What it would exactly take to run here — gate, absent frameworks, missing dylibs — plus the command that does it (`--json` for scripts) |
 | `msoa inspect <input>` | Full report: bundles, Mach-O payloads, min OS, SDK, dependencies |
 | `msoa translate <input>` | Produce a translated copy |
@@ -540,11 +540,21 @@ repository has no release yet it falls back to the `main` branch and says so.
    does not have are looked up in the framework packs, copied into
    `Contents/Frameworks`, and the load commands are rewritten with
    `install_name_tool` to point at the copy that travels with the app.
-7. **Re-sign, verify, clean up.** Every Mach-O payload, nested bundle and the
-   outer bundle are signed ad-hoc (`codesign --force --sign -`), because
-   modifying a bundle invalidates its signature. The quarantine flag is cleared,
-   `codesign --verify --deep --strict` confirms the result, and the app is
-   registered with LaunchServices.
+7. **Re-sign, verify, clean up.** Modifying a bundle invalidates its signature,
+   so every payload is signed ad-hoc again, from the inside out: the loose
+   Mach-O files, then the nested bundles (`*.framework`, `*.appex`, `*.xpc`,
+   `*.bundle`, helper `*.app`), then the outer bundle. A framework is signed
+   once, as a bundle; its `Versions/<x>` binary and the `Versions/Current`
+   symlink are covered by that signature, not by a second one. The entitlements
+   and the hardened runtime flag of the old signature are kept
+   (`--preserve-metadata`, `--entitlements`, `--options runtime`), because a
+   helper that loses them is killed at launch. The quarantine flag is cleared
+   and `codesign --verify --deep --strict` confirms the result. When it does not
+   verify the command fails: the copy that could not be signed is removed, a
+   copy that was already in place comes back, and the app in `/Applications` is
+   left as it was. A `codesign` that exits non-zero is reported with the payload
+   that failed; it is never dropped. Then the app is registered with
+   LaunchServices.
 8. **Packaging.** With `--format dmg` — the default when the input is a `.dmg` —
    the translated bundle is rebuilt as `<App>-macOS-<version>.dmg` with
    `hdiutil create -fs HFS+` (LZFSE `ULFO`, `UDZO` fallback), including the
@@ -554,6 +564,31 @@ repository has no release yet it falls back to the `main` branch and says so.
    new artifact exists and verifies, so exactly one artifact is left.
 
 The whole run is summarised in the terminal and in the report file.
+
+### A signature MSoA cannot re-make
+
+Ad-hoc signing is not the vendor's signature. These cases can still fail after a
+translation that reports success:
+
+- **Hardened runtime with library validation.** Library validation asks that
+  every library an app loads is signed by the same team as the app, and an
+  ad-hoc signature has no team. The kernel kills the process at launch, and
+  Launch Services only then answers
+  `LSOpenURLsWithRole() failed with error -10810`. The launch error arrives after
+  the real cause, so it looks like a launch bug and is not one.
+- **An entitlement the app needs.** MSoA keeps the entitlements it can read, but
+  an app that needs a capability its signature granted (a JIT, an extension) can
+  refuse to start when that capability is missing.
+- **An app that checks its own signature.** Some apps read their own signature
+  and quit when it is not the vendor's.
+
+`msoa scan` prints `hardened`: it says whether the app has the hardened runtime
+and library validation, before you translate it. When the signature does not
+verify, no translated copy is installed.
+
+`msoa revert` restores the plists and the Mach-O minos and signs the result ad
+hoc, but it cannot restore the vendor's certificate. When an app still does not
+launch after a revert, reinstall it from the vendor.
 
 ## Hardware awareness
 
@@ -831,6 +866,7 @@ macOS lacks. `revert-shim` removes both manifests and the stub dylibs.
 | `missing dependencies` warning | Add the libraries to `~/.msoa/frameworks` and retranslate with `--force` |
 | "app is damaged" from Gatekeeper | `xattr -dr com.apple.quarantine /path/to/App.app`, or right-click → Open |
 | Nothing happens on `open` | Check `msoa history`, read the newest report; try launching from Terminal to see stderr |
+| `LSOpenURLsWithRole() failed with error -10810`, or `zsh: killed` on the binary | The signature does not verify: run `codesign -v --verbose=4 /path/App.app`. A translated copy is never installed in this state; for an app that is already in place, `msoa revert "$APP"` then reinstall it from the vendor if it still refuses |
 | hdiutil cannot mount the image | Open the `.dmg` in Finder once, or drag the app out and pass the `.app` instead |
 | An update or `sysupdate` says it could not download | `msoa online`: it shows which endpoint failed, whether a mirror answered, and whether GitHub is rate limiting you (`MSOA_GITHUB_TOKEN` lifts that) |
 

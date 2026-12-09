@@ -260,7 +260,10 @@ The workflows in `.github/workflows/` are:
 - MSoA cannot add an API your OS never had. The app may still crash.
 - Kernel extensions, System Extensions, DriverKit and virtualisation apps cannot
   be translated.
-- Signing is ad hoc, not notarised. Gatekeeper and SmartScreen ask once.
+- Signing is ad hoc, not notarised. Gatekeeper and SmartScreen ask once. An
+  app with the hardened runtime and library validation can still refuse to
+  launch after a translation: an ad-hoc signature has no team to validate
+  against. `msoa scan` says so before you translate.
 - An arm64-only app cannot run on an Intel Mac, and the reverse needs Rosetta 2.
 - `.pkg` installers are only expanded to extract the `.app` payload. MSoA does
   not run installer scripts.
