@@ -1,3 +1,5 @@
+STILL IN BETA WHOEVER WANNA CONTRIBUTE OR TEST IT CAN 
+
 # MSoA — More Support of Apps
 
 MSoA runs an app that asks for a newer macOS or a newer Windows on the machine
