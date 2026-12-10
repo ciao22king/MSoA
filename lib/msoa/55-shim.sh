@@ -77,7 +77,12 @@ msoa_shim_source_files() {
   for name in $1; do
     files=$(awk -F'\t' -v want="$name" '$1 == "@source" && $2 == want { print $3 }' "$reg")
     [ -n "$files" ] || continue
-    for files in $(printf '%s' "$files" | tr ',' ' '); do
+    local IFS=','
+    # shellcheck disable=SC2206
+    for files in $files; do
+      files="${files# }"
+      files="${files% }"
+      [ -n "$files" ] || continue
       out="$out $(msoa_shim_compat_dir)/$files"
     done
   done

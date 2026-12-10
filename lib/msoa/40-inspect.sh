@@ -158,6 +158,7 @@ msoa_analyze() {
     tmpd=$(msoa_tmpdir)
     msoa_macho_list "$app" >"$tmpd/machos"
     AN_MACHO_COUNT=$(wc -l <"$tmpd/machos" | tr -d ' ')
+    case "$AN_MACHO_COUNT" in '' | *[!0-9]*) AN_MACHO_COUNT=0 ;; esac
     while IFS= read -r macho; do
       while IFS= read -r dep; do
         [ -n "$dep" ] || continue

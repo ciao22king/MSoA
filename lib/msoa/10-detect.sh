@@ -10,7 +10,13 @@ msoa_os_version() {
     printf '%s\n' "$MSOA_OS_VERSION"
     return 0
   fi
-  sw_vers -productVersion 2>/dev/null
+  local v
+  v=$(sw_vers -productVersion 2>/dev/null) || v=""
+  if [ -z "$v" ]; then
+    v="${MSOA_OS_VERSION_FALLBACK:-0}"
+  fi
+  printf '%s\n' "$v"
+  [ -n "$v" ]
 }
 
 msoa_os_build() {
@@ -18,7 +24,9 @@ msoa_os_build() {
     printf '%s\n' "$MSOA_OS_BUILD"
     return 0
   fi
-  sw_vers -buildVersion 2>/dev/null
+  local v
+  v=$(sw_vers -buildVersion 2>/dev/null) || v=""
+  printf '%s\n' "${v:-}"
 }
 
 msoa_os_name() {
@@ -28,11 +36,18 @@ msoa_os_name() {
 }
 
 msoa_host_arch() {
+  local a
   if [ -n "${MSOA_ARCH:-}" ]; then
-    printf '%s\n' "$MSOA_ARCH"
-    return 0
+    a="$MSOA_ARCH"
+  else
+    a=$(uname -m 2>/dev/null) || a=""
   fi
-  uname -m
+  case "$a" in
+    aarch64 | arm64e) a="arm64" ;;
+    x86_64 | amd64) a="x86_64" ;;
+    i386 | i686) a="x86_64" ;;
+  esac
+  printf '%s\n' "${a:-unknown}"
 }
 
 msoa_codename() {
