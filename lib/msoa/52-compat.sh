@@ -205,7 +205,7 @@ EOF
 # catalogue profile of the app ("profile"), null when the app is not listed.
 msoa_compat_json() {
   local name lib minv state sep p_class p_blockers p_strategy p_note
-  IFS="$(printf '\t')" read -r p_class p_blockers p_strategy p_note <<EOF
+  IFS='|' read -r p_class p_blockers p_strategy p_note <<EOF
 $(msoa_profile_fields "$AN_ID")
 EOF
   printf '{\n'
@@ -328,7 +328,7 @@ msoa_cmd_compat() {
   [ -n "$AN_VERSION" ] && msoa_field "version" "$AN_VERSION"
   # Catalogue profile, same fields as the JSON block.
   p_fields=$(msoa_profile_fields "$AN_ID")
-  IFS="$(printf '\t')" read -r p_class p_blockers p_strategy p_note <<EOF
+  IFS='|' read -r p_class p_blockers p_strategy p_note <<EOF
 $p_fields
 EOF
   if [ -n "$p_class" ]; then

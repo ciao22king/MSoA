@@ -201,7 +201,7 @@ export function normaliseCompat(value: unknown, raw: string): CompatReport | nul
 export function readCompat(text: string): { report: CompatReport | null; error: string | null } {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return { report: null, error: null };
+  if (start < 0 || end <= start) return { report: null, error: 'no JSON object in the output' };
   const slice = text.slice(start, end + 1);
   try {
     const report = normaliseCompat(JSON.parse(slice), slice);

@@ -805,10 +805,10 @@ PLIST
 msoa_write_translation_report() { # <app> <target>
   local app="${1%/}" target="$2" n bid p_class p_blockers p_strategy p_note
   local date resdir outfile
-  n=$( { msoa_sign_payloads "$app"; msoa_sign_nested "$app"; } | grep -c . )
+  n=$( { msoa_sign_payloads "$app"; msoa_sign_nested "$app"; } | grep -c . || true )
   bid=$(msoa_plist_get "$(msoa_app_plist "$app")" CFBundleIdentifier)
   # shellcheck disable=SC2034 # fields printed below by name
-  IFS="$(printf '\t')" read -r p_class p_blockers p_strategy p_note <<EOF
+  IFS='|' read -r p_class p_blockers p_strategy p_note <<EOF
 $(msoa_profile_fields "$bid")
 EOF
   date=$(date -u '+%Y-%m-%dT%H:%M:%SZ')

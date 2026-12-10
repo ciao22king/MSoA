@@ -16,7 +16,7 @@ msoa_profile_row() { # <bundle-id>
   file=$(msoa_profile_path)
   [ -f "$file" ] || return 1
   [ -n "$1" ] || return 1
-  row=$(awk -F'\t' -v id="$1" 'NR>1 && $1==id { print; exit }' "$file")
+  row=$(awk -F'\t' -v id="$1" 'NR>1 && $1 != "" && $1 !~ /^#/ && $1==id { print; exit }' "$file")
   [ -n "$row" ] || return 1
   printf '%s\n' "$row"
 }
@@ -37,14 +37,14 @@ msoa_profile_fields() { # <bundle-id>
   local row class blockers strategy note
   row=$(msoa_profile_row "$1") || row=""
   if [ -z "$row" ]; then
-    printf '\t\t\t\n'
+    printf '|||\n'
     return 0
   fi
   # shellcheck disable=SC2034 # fields 1 and 2 are not needed here
-  IFS="$(printf '\t')" read -r _id _name class blockers strategy note <<EOF
-$row
+  IFS='|' read -r _id _name class blockers strategy note <<EOF
+$(printf '%s' "$row" | tr '\t' '|')
 EOF
-  printf '%s\t%s\t%s\t%s\n' "$class" "$blockers" "$strategy" "$note"
+  printf '%s|%s|%s|%s\n' "$class" "$blockers" "$strategy" "$note"
   return 0
 }
 
@@ -57,8 +57,8 @@ msoa_profile_summary() { # <app>
     return 0
   fi
   # shellcheck disable=SC2034 # fields 1, 2 and 6 are not needed here
-  IFS="$(printf '\t')" read -r _id _name class blockers strategy _note <<EOF
-$row
+  IFS='|' read -r _id _name class blockers strategy _note <<EOF
+$(printf '%s' "$row" | tr '\t' '|')
 EOF
   msoa_note "profile: $class"
   msoa_note "blockers: $blockers"
