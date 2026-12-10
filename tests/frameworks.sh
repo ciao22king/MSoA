@@ -60,3 +60,23 @@ fi
 
 [ "$fail" = "0" ] || exit 1
 printf 'frameworks: clean\n'
+# --- msoa_frameworks_json --------------------------------------------------
+
+empty2="$work/Empty2.app"
+mkdir -p "$empty2/Contents"
+json_empty=$(msoa_frameworks_json "$empty2")
+if [ "$json_empty" = "[]" ]; then
+  good "frameworks_json on empty prints []"
+else
+  bad "frameworks_json on empty printed: $json_empty"
+fi
+
+qtapp="$work/Qt.app"
+mkdir -p "$qtapp/Contents/Frameworks/QtCore.framework"
+printf 'y\n' > "$qtapp/Contents/Frameworks/QtCore.framework/y"
+json_qt=$(msoa_frameworks_json "$qtapp")
+if [ "$json_qt" = '["qt-framework"]' ]; then
+  good "frameworks_json prints [\"qt-framework\"]"
+else
+  bad "frameworks_json printed: $json_qt"
+fi

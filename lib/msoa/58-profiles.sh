@@ -113,3 +113,32 @@ msoa_frameworks_report() { # <app>
   fi
   return 0
 }
+
+# msoa_frameworks_csv <app> — comma-separated tokens (no spaces), or empty line.
+msoa_frameworks_csv() { # <app>
+  local app="${1%/}"
+  [ -d "$app" ] || { printf '\n'; return 0; }
+  msoa_detect_frameworks "$app" 2>/dev/null | cut -f1 | sort -u | paste -sd, -
+  return 0
+}
+
+# msoa_frameworks_json <app> — JSON array of tokens, escaped.
+msoa_frameworks_json() { # <app>
+  local app="${1%/}" t first=1
+  if [ ! -d "$app" ]; then
+    printf '[]'
+    return 0
+  fi
+  printf '['
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    if [ "$first" = "1" ]; then
+      first=0
+    else
+      printf ','
+    fi
+    printf '"%s"' "$(msoa_json_escape "$t")"
+  done < <(msoa_detect_frameworks "$app" 2>/dev/null | cut -f1 | sort -u)
+  printf ']'
+  return 0
+}

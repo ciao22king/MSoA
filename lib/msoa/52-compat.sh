@@ -221,6 +221,7 @@ EOF
       "$(msoa_json_escape "$p_class")" "$(msoa_json_escape "$p_blockers")" \
       "$(msoa_json_escape "$p_strategy")" "$(msoa_json_escape "$p_note")"
   fi
+  printf '  "frameworks": %s,\n' "$(msoa_frameworks_json "$AN_APP")"
   printf '  "version": "%s",\n' "$(msoa_json_escape "$AN_VERSION")"
   printf '  "host": {"os": "%s", "arch": "%s"},\n' \
     "$(msoa_json_escape "$(msoa_os_version)")" "$(msoa_json_escape "$(msoa_host_arch)")"
@@ -337,6 +338,12 @@ EOF
     [ -n "$p_strategy" ] && msoa_field "strategy" "$p_strategy"
   else
     msoa_field "profile" "none"
+  fi
+  _fw_csv=$(msoa_frameworks_csv "$AN_APP")
+  if [ -n "$_fw_csv" ]; then
+    msoa_field "frameworks" "$_fw_csv"
+  else
+    msoa_field "frameworks" "none"
   fi
   msoa_compat_print
   return 0

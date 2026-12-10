@@ -832,6 +832,7 @@ EOF
     printf '  "bundleId": "%s",\n' "$(msoa_json_escape "$bid")"
     printf '  "target": "%s",\n' "$(msoa_json_escape "$target")"
     printf '  "date": "%s",\n' "$(msoa_json_escape "$date")"
+    printf '  "frameworks": %s,\n' "$(msoa_frameworks_json "$app")"
     if [ -z "$p_class$p_blockers$p_strategy$p_note" ]; then
       printf '  "profile": null,\n'
     else

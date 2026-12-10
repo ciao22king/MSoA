@@ -66,6 +66,7 @@ check_report() { # <app> <label>
   grep -q '"schema": 1' "$f" && good "$label: schema 1" || bad "$label: schema 1 missing"
   grep -q '"plists"' "$f" && good "$label: plists counter present" || bad "$label: plists counter missing"
   grep -q '"binaries"' "$f" && good "$label: binaries counter present" || bad "$label: binaries counter missing"
+  grep -q '"frameworks"' "$f" && good "$label: frameworks key present" || bad "$label: frameworks key missing"
 }
 
 # --- an id that is not in the catalogue -----------------------------------
