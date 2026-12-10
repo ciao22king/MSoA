@@ -80,3 +80,24 @@ if [ "$json_qt" = '["qt-framework"]' ]; then
 else
   bad "frameworks_json printed: $json_qt"
 fi
+
+# --- a second fake app carrying electron, flutter, moltenvk ---------------
+
+app2="$work/Fake2.app"
+mkdir -p "$app2/Contents/Frameworks/Electron Framework.framework"
+mkdir -p "$app2/Contents/Frameworks/FlutterMacOS.framework"
+mkdir -p "$app2/Contents/Frameworks/MoltenVK.framework"
+printf 'x\n' > "$app2/Contents/Frameworks/Electron Framework.framework/x"
+printf 'y\n' > "$app2/Contents/Frameworks/FlutterMacOS.framework/y"
+printf 'z\n' > "$app2/Contents/Frameworks/MoltenVK.framework/z"
+
+out2=$(msoa_detect_frameworks "$app2")
+tokens2=$(printf '%s\n' "$out2" | cut -f1 | sort -u)
+expected2="electron
+flutter
+moltenvk"
+if [ "$tokens2" = "$expected2" ]; then
+  good "detects exactly electron, flutter, moltenvk"
+else
+  bad "unexpected tokens: $(printf '%s' "$tokens2" | tr '\n' ' ')"
+fi

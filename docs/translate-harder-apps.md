@@ -154,3 +154,24 @@ Unreal player shipped inside the app. A re-sign can break the nested bundle sign
 
 ### rosetta-required
 The binary is x86_64 only on an Apple silicon Mac. Rosetta 2 must be installed; MSoA cannot add an arm64 slice, so the app will not run without Rosetta.
+
+### electron
+Electron runtime shipped inside the app. A re-sign can break the nested helper signatures and V8 JIT; MSoA re-signs them and keeps JIT, but Electron may still need newer macOS APIs.
+
+### tauri
+Tauri runtime shipped inside the app, using WebKit. A re-sign can break the nested bundle signatures; MSoA re-signs them, but Tauri may still need newer macOS APIs.
+
+### flutter
+Flutter engine shipped inside the app. A re-sign can break the nested framework signatures; MSoA re-signs them, but Flutter may still need newer macOS APIs.
+
+### python-embedded
+A Python runtime shipped inside the app. A re-sign can break the nested framework signatures; MSoA re-signs them, but Python may still need newer macOS APIs.
+
+### adobe-cep
+Adobe CEP/CSXS extension runtime shipped inside the app. A re-sign can break the nested extension signatures; MSoA re-signs them, but CEP may still need newer macOS APIs.
+
+### moltenvk
+MoltenVK (Vulkan on Metal) shipped inside the app. A re-sign can break the nested library signatures; MSoA re-signs them, but MoltenVK may still need newer graphics APIs.
+
+### webkit-embedded
+WebKit.framework shipped inside the app under Contents/Frameworks. A re-sign can break the nested framework signatures; MSoA re-signs them, but WebKit may still need newer macOS APIs.

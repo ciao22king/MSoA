@@ -70,7 +70,7 @@ EOF
         ;;
     esac
   done
-  for framework in cef-bundle qt-framework gtk-framework java-runtime dotnet-runtime unity-engine unreal-engine rosetta-required; do
+  for framework in cef-bundle qt-framework gtk-framework java-runtime dotnet-runtime unity-engine unreal-engine rosetta-required electron tauri flutter python-embedded adobe-cep moltenvk webkit-embedded; do
     case ",$blockers," in
       *",$framework,"*)
         msoa_note "framework: $framework"
@@ -96,6 +96,13 @@ msoa_detect_frameworks() { # <app>
     find "$root" -maxdepth 6 \( -type d -name 'MonoBundle' -o -type f -name 'libmonosgen*' \) 2>/dev/null | while IFS= read -r p; do printf 'dotnet-runtime\t%s\n' "$p"; done
     find "$root" -maxdepth 6 \( -type f -name 'UnityPlayer.dylib' -o -type d -name 'UnityFramework' \) 2>/dev/null | while IFS= read -r p; do printf 'unity-engine\t%s\n' "$p"; done
     find "$root" -maxdepth 6 \( -type f -name 'UE4Game*' -o -path '*UnrealEngine*' \) 2>/dev/null | while IFS= read -r p; do printf 'unreal-engine\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 -path '*Electron Framework*' 2>/dev/null | while IFS= read -r p; do printf 'electron\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -type f -name 'libwebkit2gtk*' -o -path '*Tauri*' \) 2>/dev/null | while IFS= read -r p; do printf 'tauri\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -type d -name 'FlutterMacOS*' -o -type f -name 'FlutterMacOS*' -o -path '*App.framework/App*' \) 2>/dev/null | while IFS= read -r p; do printf 'flutter\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -path '*Python.framework*' -o -name 'libpython3*' \) 2>/dev/null | while IFS= read -r p; do printf 'python-embedded\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -path '*CEP*' -o -path '*CSXS*' \) 2>/dev/null | while IFS= read -r p; do printf 'adobe-cep\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 -path '*MoltenVK*' 2>/dev/null | while IFS= read -r p; do printf 'moltenvk\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 -path '*WebKit.framework*' -path '*Contents/Frameworks*' 2>/dev/null | while IFS= read -r p; do printf 'webkit-embedded\t%s\n' "$p"; done
   } | sort -u -k1,1
   return 0
 }

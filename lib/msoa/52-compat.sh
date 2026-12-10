@@ -234,7 +234,7 @@ EOF
     "$([ "$CP_GATE_NEEDED" = "1" ] && printf true || printf false)" \
     "$(msoa_json_escape "$AN_REQUIRED")" "$(msoa_json_escape "$(msoa_os_version)")"
 
-  printf '  "frameworks": ['
+  printf '  "dependencyFrameworks": ['
   sep=""
   while IFS=$'\t' read -r name lib minv state; do
     [ -n "$name" ] || continue
