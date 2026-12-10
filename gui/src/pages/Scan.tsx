@@ -32,6 +32,16 @@ const DEPENDENCY_COLUMNS: Array<Column<DependencyRow>> = [
   },
 ];
 
+const FRAMEWORK_LABELS: Record<string, string> = {
+  'cef-bundle': 'Chromium Embedded',
+  'qt-framework': 'Qt',
+  'gtk-framework': 'GTK',
+  'java-runtime': 'Java',
+  'dotnet-runtime': '.NET / Mono',
+  'unity-engine': 'Unity',
+  'unreal-engine': 'Unreal',
+};
+
 export function Scan() {
   const navigate = useNavigate();
   const slot = useTopBarSlot();
@@ -236,6 +246,18 @@ export function Scan() {
               </Card>
             ) : null}
 
+            {report.frameworks.length > 0 ? (
+              <Card title="Frameworks">
+                <div className={styles.frameworks}>
+                  {report.frameworks.map((token) => (
+                    <span key={token} className={styles.frameworkTag}>
+                      {FRAMEWORK_LABELS[token] ?? token}
+                    </span>
+                  ))}
+                </div>
+              </Card>
+            ) : null}
+
             <Card title="Verdict" actions={<Chip state={report.verdict.chip} />}>
               {report.verdict.raw ? (
                 <p className={styles.note}>{report.verdict.raw}</p>
@@ -266,7 +288,7 @@ export function Scan() {
             <Table<DependencyRow>
               label="Frameworks"
               columns={DEPENDENCY_COLUMNS}
-              rows={report.frameworks}
+              rows={report.dependencyFrameworks}
               rowKey={(row) => row.key}
               empty="The report lists no frameworks."
             />

@@ -699,7 +699,7 @@ plan = json.load(sys.stdin)
 assert plan["schema"] == 1, plan
 assert plan["verdict"] == "translatable-with-shim", plan["verdict"]
 assert plan["gate"]["needsPatch"] is True, plan["gate"]
-assert any(f["name"] == "Charts" and f["shim"] is True for f in plan["frameworks"]), plan
+assert any(f["name"] == "Charts" and f["shim"] is True for f in plan["dependencyFrameworks"]), plan
 assert "shim" in plan["plan"] and "--shim" in plan["command"], plan
 ' 2>/dev/null && cp5=1 || cp5=0
 check "$cp5" "compat --json emits a valid schema-1 plan"

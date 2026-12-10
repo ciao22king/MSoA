@@ -23,8 +23,9 @@ export type CompatReport = {
   identity: ReportRow[];
   gate: ReportRow[];
   profile: { class: string; blockers: string | null; strategy: string | null; note: string | null } | null;
+  frameworks: string[];
+  dependencyFrameworks: DependencyRow[];
   dependencies: DependencyRow[];
-  frameworks: DependencyRow[];
   verdict: { raw: string; chip: ChipState };
   reasons: string[];
   plan: string[];
@@ -187,8 +188,9 @@ export function normaliseCompat(value: unknown, raw: string): CompatReport | nul
       : identity,
     gate: gateRows,
     profile,
+    frameworks: list(report.frameworks).map((entry) => text(entry)).filter((entry): entry is string => entry !== null),
+    dependencyFrameworks: frameworkRows(report.dependencyFrameworks),
     dependencies: libraryRows(report.libraries),
-    frameworks: frameworkRows(report.frameworks),
     verdict: { raw: verdict, chip: VERDICT_CHIP[verdict] ?? 'idle' },
     reasons,
     plan: list(report.plan).map((step) => text(step) ?? JSON.stringify(step)),
@@ -209,4 +211,12 @@ export function readCompat(text: string): { report: CompatReport | null; error: 
   } catch (reason: unknown) {
     return { report: null, error: String(reason) };
   }
+}
+
+/** Extracts the `frameworks` array from a compat report (or any JSON), defaulting to []. */
+export function parseFrameworks(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return [];
+  const frameworks = (value as Record<string, unknown>).frameworks;
+  if (!Array.isArray(frameworks)) return [];
+  return frameworks.filter((entry): entry is string => typeof entry === 'string');
 }

@@ -136,3 +136,21 @@
   color: var(--text-2);
   white-space: pre;
 }
+
+.frameworks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.frameworkTag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+  background: #FBF7F2;
+  color: #241C16;
+  border: 1px solid #D3913C;
+}
