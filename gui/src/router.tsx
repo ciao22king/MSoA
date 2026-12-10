@@ -5,6 +5,7 @@ import { Scan } from './pages/Scan';
 import { Translate } from './pages/Translate';
 import { Run } from './pages/Run';
 import { Libraries } from './pages/Libraries';
+import { Catalogue } from './pages/Catalogue';
 import { Plugins } from './pages/Plugins';
 import { Ai } from './pages/Ai';
 import { Updates } from './pages/Updates';
@@ -21,6 +22,7 @@ export const router = createHashRouter([
       { path: 'translate', element: <Translate /> },
       { path: 'run', element: <Run /> },
       { path: 'libraries', element: <Libraries /> },
+      { path: 'catalogue', element: <Catalogue /> },
       { path: 'plugins', element: <Plugins /> },
       { path: 'ai', element: <Ai /> },
       { path: 'updates', element: <Updates /> },
