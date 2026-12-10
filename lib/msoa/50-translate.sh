@@ -68,19 +68,19 @@ msoa_parse_translate_opts() {
         [ $# -gt 0 ] || msoa_die "--target needs a version (e.g. --target 10.15.7)"
         MSOAg_OPT_TARGET="$1"
         ;;
-      --target=*) MSOAg_OPT_TARGET="${1#*=}" ;;
+      --target=*) MSOAg_OPT_TARGET="${1#*=}"; [ -n "$MSOAg_OPT_TARGET" ] || msoa_die "--target needs a version (e.g. --target 10.15.7)" ;;
       --output | -o)
         shift
         [ $# -gt 0 ] || msoa_die "--output needs a directory"
         MSOAg_OPT_OUTPUT="$1"
         ;;
-      --output=*) MSOAg_OPT_OUTPUT="${1#*=}" ;;
+      --output=*) MSOAg_OPT_OUTPUT="${1#*=}"; [ -n "$MSOAg_OPT_OUTPUT" ] || msoa_die "--output needs a directory" ;;
       --frameworks)
         shift
         [ $# -gt 0 ] || msoa_die "--frameworks needs a directory"
         MSOAg_OPT_FW="$1"
         ;;
-      --frameworks=*) MSOAg_OPT_FW="${1#*=}" ;;
+      --frameworks=*) MSOAg_OPT_FW="${1#*=}"; [ -n "$MSOAg_OPT_FW" ] || msoa_die "--frameworks needs a directory" ;;
       --format)
         shift
         [ $# -gt 0 ] || msoa_die "--format needs a value (auto, app or dmg)"
@@ -97,7 +97,7 @@ msoa_parse_translate_opts() {
         [ $# -gt 0 ] || msoa_die "--jobs needs a number"
         MSOAg_OPT_JOBS="$1"
         ;;
-      --jobs=*) MSOAg_OPT_JOBS="${1#*=}" ;;
+      --jobs=*) MSOAg_OPT_JOBS="${1#*=}"; [ -n "$MSOAg_OPT_JOBS" ] || msoa_die "--jobs needs a number" ;;
       --shim) MSOAg_OPT_SHIM=1 ;;
       --no-shim) MSOAg_OPT_SHIM=0 ;;
       --replace) MSOAg_OPT_REPLACE=1 ;;
@@ -114,6 +114,15 @@ msoa_parse_translate_opts() {
       --no-sign) MSOAg_OPT_SIGN=0 ;;
       --keep-quarantine) MSOAg_OPT_KEEPQ=1 ;;
       --strict) MSOAg_OPT_STRICT=1 ;;
+      --)
+        shift
+        while [ $# -gt 0 ]; do
+          [ -z "$MSOAg_INPUT" ] || msoa_die "translate takes one input at a time"
+          MSOAg_INPUT="$1"
+          shift
+        done
+        break
+        ;;
       -*) msoa_die "unknown option: $1 (see: msoa help translate)" ;;
       *)
         [ -z "$MSOAg_INPUT" ] || msoa_die "translate takes one input at a time"
@@ -1466,8 +1475,21 @@ msoa_cmd_revert() {
   local app="" plist orig restored=0 manifest kind rel old store backup
   while [ $# -gt 0 ]; do
     case "$1" in
-      -*) msoa_die "unknown option: $1" ;;
-      *) app="$1" ;;
+      --)
+        shift
+        while [ $# -gt 0 ]; do
+          [ -z "$app" ] || msoa_die "revert takes one app at a time"
+          app="$1"
+          shift
+        done
+        break
+        ;;
+      -*)
+        msoa_die "unknown option: $1" ;;
+      *)
+        [ -z "$app" ] || msoa_die "revert takes one app at a time"
+        app="$1"
+        ;;
     esac
     shift
   done
@@ -1526,8 +1548,17 @@ msoa_cmd_revert() {
   if [ -f "$app/Contents/Resources/.msoa-shim" ] ||
      [ -f "$app/Contents/.msoa-shim" ]; then
     msoa_step "removing the compatibility shim"
-    msoa_cmd_revert_shim "$app" >/dev/null 2>&1 || msoa_warn "could not remove the shim (try: msoa revert-shim \"$app\")"
-    restored=$((restored + 1))
+    _shim_marker="$(msoa_shim_record_path "$app")"
+    if [ -f "$_shim_marker" ] && grep -q '^library' "$_shim_marker" 2>/dev/null; then
+      if msoa_cmd_revert_shim "$app" >/dev/null 2>&1; then
+        restored=$((restored + 1))
+      else
+        msoa_warn "could not remove the shim (try: msoa revert-shim \"$app\")"
+      fi
+    else
+      msoa_cmd_revert_shim "$app" >/dev/null 2>&1 || true
+      msoa_note "no shim load commands to restore"
+    fi
   fi
 
   if [ "$restored" -gt 0 ]; then

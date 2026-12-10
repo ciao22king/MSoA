@@ -407,11 +407,12 @@ jobs:
         run: |
           set -e
           export PATH="$HOME/.local/bin:$PATH"
-          msoa history || true
+          msoa history
           msoa frameworks
 
       - name: shim --dry-run reports the plan
         run: |
+          set -e
           export PATH="$HOME/.local/bin:$PATH"
           msoa shim /tmp/FutureApp.app --dry-run | tee /tmp/shimdry.log
           echo "--- shim dry-run output ---"
