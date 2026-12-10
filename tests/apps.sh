@@ -27,6 +27,13 @@ if printf '%s\n' "$json" | python3 -m json.tool >/dev/null 2>&1; then good "json
 cnt=$(printf '%s\n' "$json" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")
 if [ "$cnt" = "$want" ]; then good "json has $want elements"; else bad "json has $cnt elements"; fi
 
+# every element has a string note
+if printf '%s\n' "$json" | python3 -c "import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if all(isinstance(a.get('note'), str) for a in d) else 1)" >/dev/null 2>&1; then
+  good "all elements have a string note"
+else
+  bad "some element lacks a string note"
+fi
+
 # header row must not appear
 if printf '%s\n' "$json" | python3 -c "import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if not any(a.get('bundleId')=='bundle_id' for a in d) else 1)" >/dev/null 2>&1; then
   good "no header row in json"

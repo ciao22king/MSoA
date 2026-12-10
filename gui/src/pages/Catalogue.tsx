@@ -178,6 +178,12 @@ export function Catalogue() {
                   <dt className={styles.key}>Strategy</dt>
                   <dd className={styles.value}>{current.strategy}</dd>
                 </div>
+                {current.note ? (
+                  <div className={styles.row}>
+                    <dt className={styles.key}>Note</dt>
+                    <dd className={styles.value}>{current.note}</dd>
+                  </div>
+                ) : null}
               </dl>
             </Card>
           ) : (

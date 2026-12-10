@@ -209,7 +209,7 @@ msoa_cmd_apps() { # [--json] [--query <text>]
           printf '"%s"' "$(msoa_json_escape "$t")"
         done
       fi
-      printf '],"strategy":"%s"}' "$(msoa_json_escape "$strategy")"
+      printf '],"strategy":"%s","note":"%s"}' "$(msoa_json_escape "$strategy")" "$(msoa_json_escape "$note")"
       n=$((n + 1))
     done < <(if [ "$_skip" = "1" ]; then tail -n +2 "$file"; else cat "$file"; fi)
     printf ']\n'

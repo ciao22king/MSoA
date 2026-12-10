@@ -4,6 +4,7 @@ export type CatalogueApp = {
   class: string;
   blockers: string[];
   strategy: string;
+  note: string;
 };
 
 export function readCatalogue(text: string): CatalogueApp[] {
@@ -31,6 +32,7 @@ export function readCatalogue(text: string): CatalogueApp[] {
           ? blockers.filter((b): b is string => typeof b === 'string')
           : [],
         strategy: typeof strategy === 'string' ? strategy : '',
+        note: typeof (item as { note?: unknown }).note === 'string' ? (item as { note: string }).note : '',
       });
     }
     return out;
