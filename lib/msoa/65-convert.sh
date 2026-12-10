@@ -443,6 +443,7 @@ msoa_cmd_convert() {
       fi
       ;;
     app)
+      rm -rf "$tmp/unzip"
       mkdir -p "$tmp/unzip" || msoa_die "cannot stage the payload"
       ditto -x -k "$MSOAg_CONV_PAYLOAD" "$tmp/unzip" 2>/dev/null \
         || msoa_die "could not unzip the payload"

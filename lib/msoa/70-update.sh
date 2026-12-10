@@ -179,7 +179,8 @@ msoa_appcast_best() {
         continue
       fi
     fi
-    if [ -z "$bestver" ] || [ "$(msoa_vercmp "${ver:-0}" "$bestver")" = "1" ]; then
+    if [ -z "$bestver" ] || [ "$(msoa_vercmp "${ver:-0}" "$bestver")" = "1" ] || \
+      { [ "$(msoa_vercmp "${ver:-0}" "$bestver")" = "0" ] && [ -n "$build" ] && [ -n "$bestbuild" ] && [ "$(msoa_vercmp "$build" "$bestbuild")" = "1" ]; }; then
       bestver="${ver:-0}"
       bestbuild="$build"
       bestminos="$minos"

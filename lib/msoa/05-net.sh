@@ -166,14 +166,47 @@ msoa_net_request() {
   MSOAg_NET_TIME=""
   MSOAg_NET_ERROR=""
 
-  code=$(msoa_net_curl "${extra[@]}" -o "$out" \
+  # Download to a temporary file first, so a failed or truncated transfer never
+  # clobbers an existing file and never leaves a half-written one behind.
+  local tmpout="${out}.msoa-partial"
+  rm -f "$tmpout" 2>/dev/null || true
+  code=$(msoa_net_curl "${extra[@]}" -o "$tmpout" \
     -w '%{http_code} %{time_total}' "$@" "$url" 2>/dev/null) || {
+    rm -f "$tmpout" 2>/dev/null || true
     MSOAg_NET_ERROR="could not reach $url"
     return 1
   }
   MSOAg_NET_STATUS="${code%% *}"
   MSOAg_NET_TIME="${code#* }"
   [ "$MSOAg_NET_TIME" = "$code" ] && MSOAg_NET_TIME=""
+
+  # A 304 has no body: that is expected, not a truncated download.
+  if [ "$MSOAg_NET_STATUS" != "304" ]; then
+    # A truncated or empty body is not a complete download.
+    if [ ! -s "$tmpout" ]; then
+      rm -f "$tmpout" 2>/dev/null || true
+      MSOAg_NET_ERROR="empty response from $url"
+      return 1
+    fi
+    # Honour Content-Length when the server provides one.
+    if [ -n "$hdr" ]; then
+      cl=$(msoa_net_header "$hdr" content-length)
+      if [ -n "$cl" ]; then
+        sz=$(wc -c < "$tmpout" 2>/dev/null | tr -d ' ')
+        case "$cl" in *[!0-9]*) cl="" ;; esac
+        if [ -n "$cl" ] && [ "$sz" != "$cl" ]; then
+          rm -f "$tmpout" 2>/dev/null || true
+          MSOAg_NET_ERROR="truncated response from $url ($sz of $cl bytes)"
+          return 1
+        fi
+      fi
+    fi
+  fi
+  if [ "$MSOAg_NET_STATUS" = "304" ]; then
+    rm -f "$tmpout" 2>/dev/null || true
+  else
+    mv "$tmpout" "$out" 2>/dev/null || { rm -f "$tmpout"; return 1; }
+  fi
 
   case "$MSOAg_NET_STATUS" in
     '' | 2*) return 0 ;;
