@@ -229,6 +229,9 @@ msoa_net_request() {
 # msoa_net_get <url> <out> [headers-file] — the URL, then its mirrors.
 msoa_net_get() {
   local url="$1" out="$2" hdr="${3:-}" cand
+  local tries=0 max_tries
+  max_tries=$(( $(msoa_net_retries) + 1 ))
+  [ "$max_tries" -ge 1 ] || max_tries=1
   MSOAg_NET_VIA=""
   MSOAg_NET_MIRRORED=0
   if msoa_net_offline; then
@@ -239,16 +242,26 @@ msoa_net_get() {
     MSOAg_NET_ERROR="curl is missing"
     return 1
   }
-  while IFS= read -r cand; do
-    [ -n "$cand" ] || continue
-    if msoa_net_request "$cand" "$out" "$hdr"; then
-      MSOAg_NET_VIA="$cand"
-      [ "$cand" = "$url" ] || MSOAg_NET_MIRRORED=1
-      return 0
-    fi
-  done <<EOF
+  while [ "$tries" -lt "$max_tries" ]; do
+    tries=$((tries + 1))
+    MSOAg_NET_VIA=""
+    MSOAg_NET_MIRRORED=0
+    while IFS= read -r cand; do
+      [ -n "$cand" ] || continue
+      if msoa_net_request "$cand" "$out" "$hdr"; then
+        MSOAg_NET_VIA="$cand"
+        [ "$cand" = "$url" ] || MSOAg_NET_MIRRORED=1
+        return 0
+      fi
+    done <<EOF
 $(msoa_net_candidates "$url")
 EOF
+    # Retry only on transient failures: connection errors or 5xx.
+    case "${MSOAg_NET_STATUS:-}" in
+      '' | 5*) ;;
+      *) return 1 ;;
+    esac
+  done
   return 1
 }
 
@@ -257,8 +270,9 @@ EOF
 # sending the body again.
 msoa_net_get_match() {
   local url="$1" out="$2" etag="$3" hdr="${4:-}" cand
-  MSOAg_NET_VIA=""
-  MSOAg_NET_MIRRORED=0
+  local tries=0 max_tries
+  max_tries=$(( $(msoa_net_retries) + 1 ))
+  [ "$max_tries" -ge 1 ] || max_tries=1
   if msoa_net_offline; then
     MSOAg_NET_ERROR="offline mode (MSOA_OFFLINE=1)"
     return 1
@@ -267,16 +281,25 @@ msoa_net_get_match() {
     MSOAg_NET_ERROR="curl is missing"
     return 1
   }
-  while IFS= read -r cand; do
-    [ -n "$cand" ] || continue
-    if msoa_net_request "$cand" "$out" "$hdr" -H "If-None-Match: $etag"; then
-      MSOAg_NET_VIA="$cand"
-      [ "$cand" = "$url" ] || MSOAg_NET_MIRRORED=1
-      return 0
-    fi
-  done <<EOF
+  while [ "$tries" -lt "$max_tries" ]; do
+    tries=$((tries + 1))
+    MSOAg_NET_VIA=""
+    MSOAg_NET_MIRRORED=0
+    while IFS= read -r cand; do
+      [ -n "$cand" ] || continue
+      if msoa_net_request "$cand" "$out" "$hdr" -H "If-None-Match: $etag"; then
+        MSOAg_NET_VIA="$cand"
+        [ "$cand" = "$url" ] || MSOAg_NET_MIRRORED=1
+        return 0
+      fi
+    done <<EOF
 $(msoa_net_candidates "$url")
 EOF
+    case "${MSOAg_NET_STATUS:-}" in
+      '' | 5*) ;;
+      *) return 1 ;;
+    esac
+  done
   return 1
 }
 

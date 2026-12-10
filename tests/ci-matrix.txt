@@ -43,3 +43,5 @@ setup-ps1.sh	linux,macos	setup.ps1 does not swallow install.ps1 exit code
 bench-util.sh	linux,macos	bench utility edge cases
 ai-json.sh	linux,macos	ai json validity
 cli-opts.sh	linux,macos	cli option parsing
+net-retry.sh	linux,macos	net retry on 503
+plugins-load.sh	linux,macos	plugin loading

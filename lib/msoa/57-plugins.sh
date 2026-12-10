@@ -90,13 +90,18 @@ msoa_plugins_run_one() {
 # order the file lists them. Never exits non-zero itself: a broken plugin is a
 # warning on a translation that has already succeeded.
 msoa_plugins_run() {
-  local stage="$1" app="$2" input="$3" file name cmd tab count rc
+  local stage="$1" app="$2" input="$3" file name cmd tab count rc seen
   file=$(msoa_plugins_file)
-  [ -f "$file" ] || return 0
+  [ -f "$file" ] && [ -r "$file" ] || return 0
   tab=$(printf '\t')
   count=0
+  seen=" "
   while IFS="$tab" read -r name cmd; do
     [ -n "$name" ] || continue
+    case "$seen" in
+      *" $name "*) continue ;;
+    esac
+    seen="$seen$name "
     count=$((count + 1))
     msoa_note "plugin $name ($stage)"
     msoa_plugins_run_one "$name" "$stage" "$cmd" "$app" "$input"

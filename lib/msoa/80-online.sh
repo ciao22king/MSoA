@@ -15,7 +15,11 @@ msoa_online_probe() { # <label> <url> <body-file> <headers-file> <results>
   rm -f "$hdr" 2>/dev/null || true
   MSOAg_NET_VIA=""
   if msoa_net_get "$url" "$body" "$hdr"; then
-    ok=1
+    if [ -s "$body" ] || [ "${MSOAg_NET_STATUS:-}" = "304" ]; then
+      ok=1
+    else
+      MSOAg_NET_ERROR="empty response from $url"
+    fi
   fi
   err=$(printf '%s' "${MSOAg_NET_ERROR:-}" | tr '\t' ' ')
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
