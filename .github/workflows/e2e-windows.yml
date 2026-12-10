@@ -6,10 +6,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   smoke:
     name: Windows Port Tests (Linux, PowerShell 7)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout MSoA
         uses: actions/checkout@v4

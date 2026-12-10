@@ -10,7 +10,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: msoa-bot-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

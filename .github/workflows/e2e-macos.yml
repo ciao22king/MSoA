@@ -6,10 +6,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   smoke:
     name: Unit Smoke Tests (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout MSoA
         uses: actions/checkout@v4
@@ -39,6 +47,7 @@ jobs:
       matrix:
         os: [ macos-15, macos-15-intel ]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
 
     steps:
       - name: Checkout MSoA
