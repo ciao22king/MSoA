@@ -70,5 +70,12 @@ EOF
         ;;
     esac
   done
+  for framework in cef-bundle qt-framework gtk-framework java-runtime dotnet-runtime unity-engine unreal-engine rosetta-required; do
+    case ",$blockers," in
+      *",$framework,"*)
+        msoa_note "framework: $framework"
+        ;;
+    esac
+  done
   return 0
 }

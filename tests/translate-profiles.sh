@@ -25,7 +25,7 @@ if [ "$rows" -lt 55 ]; then
 fi
 
 allowed_classes=" electron catalyst native-appkit native-swiftui adobe office game-launcher driver-or-kext developer media-pro utility "
-allowed_blockers=" hardened-runtime library-validation nested-xpc nested-helper-app app-extension swift-runtime swiftui-weak-link arm64-only x86-only metal-required gamecenter-sip kext-required vm-framework sparkle-updater notarized-strict code-resources-hash jit "
+allowed_blockers=" hardened-runtime library-validation nested-xpc nested-helper-app app-extension swift-runtime swiftui-weak-link arm64-only x86-only metal-required gamecenter-sip kext-required vm-framework sparkle-updater notarized-strict code-resources-hash jit cef-bundle qt-framework gtk-framework java-runtime dotnet-runtime unity-engine unreal-engine rosetta-required "
 
 lineno=1
 while IFS="$tab" read -r bundle_id name class blockers strategy note extra; do

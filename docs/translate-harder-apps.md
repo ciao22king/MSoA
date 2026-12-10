@@ -128,3 +128,29 @@ a syscall, or a GPU feature that the old macOS lacks, the copy
 crashes. Lowering the version number in the plist does not add the
 API. The honest result for such an app is a clear failure message,
 not a broken launch.
+
+## Bundled frameworks
+
+### cef-bundle
+Chromium Embedded Framework shipped inside the app. A re-sign can break the nested bundle signatures and CEF's own code resources; MSoA re-signs the helpers inside-out, but CEF may still need newer macOS APIs.
+
+### qt-framework
+Qt framework shipped inside the app. A re-sign can break the nested Qt bundle signatures; MSoA re-signs them, but Qt may still use macOS APIs newer than the target.
+
+### gtk-framework
+GTK framework shipped inside the app. A re-sign can break the nested bundle signatures; MSoA re-signs them, but GTK may still use macOS APIs newer than the target.
+
+### java-runtime
+A JVM shipped inside the app. The VM needs executable permissions and may use JIT; MSoA keeps the JIT entitlement, but the JVM may still need newer macOS APIs.
+
+### dotnet-runtime
+Mono or .NET shipped inside the app. The runtime needs executable permissions and may use JIT; MSoA keeps the JIT entitlement, but the runtime may still need newer macOS APIs.
+
+### unity-engine
+Unity player shipped inside the app. A re-sign can break the nested bundle signatures and Metal requirements; MSoA re-signs them, but Unity may still need newer graphics APIs.
+
+### unreal-engine
+Unreal player shipped inside the app. A re-sign can break the nested bundle signatures and Metal requirements; MSoA re-signs them, but Unreal may still need newer graphics APIs.
+
+### rosetta-required
+The binary is x86_64 only on an Apple silicon Mac. Rosetta 2 must be installed; MSoA cannot add an arm64 slice, so the app will not run without Rosetta.

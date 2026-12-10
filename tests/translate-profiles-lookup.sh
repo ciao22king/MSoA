@@ -98,5 +98,27 @@ else
   esac
 fi
 
+# --- a bundled framework is reported, not warned about -------------------
+
+fw_dir=$(mktemp -d "${TMPDIR:-/tmp}/msoa-fw.XXXXXX") || exit 1
+printf 'bundle_id\tname\tclass\tblockers\tstrategy\tnote\n' > "$fw_dir/translate-profiles.tsv"
+printf 'com.example.frameworkapp\tFrameworkApp\tnative-appkit\tqt-framework\tre-sign helpers inside-out, drop runtime flag\tmay still crash: Qt uses newer APIs\n' >> "$fw_dir/translate-profiles.tsv"
+fw_app="$work/Framework.app"
+make_app "$fw_app" com.example.frameworkapp || exit 1
+out=$(
+  export MSOAg_ROOT="$root" MSOAg_LIB="$root/lib/msoa" MSOAg_DATA="$fw_dir"
+  export MSOAg_LANG=en MSOAg_CLEANUP_PATHS=""
+  if [ ! -x /usr/libexec/PlistBuddy ]; then
+    export MSOA_PLISTBUDDY="$root/tests/stubs/PlistBuddy"
+  fi
+  for lib in "$root"/lib/msoa/*.sh; do . "$lib"; done
+  msoa_profile_summary "$fw_app" 2>&1
+)
+rm -rf "$fw_dir"
+case "$out" in
+  *"framework: qt-framework"*) good "summary reports framework: qt-framework" ;;
+  *) bad "summary did not report the framework: $out" ;;
+esac
+
 [ "$fail" = "0" ] || exit 1
 printf 'translate-profiles-lookup: clean\n'
