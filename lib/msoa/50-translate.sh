@@ -1030,7 +1030,7 @@ msoa_replace_source() { # <input> <output>
     return 0
   fi
 
-  if [ -d "$abs_in" ]; then
+  if [ -d "$abs_in" ] && [ -n "$abs_in" ]; then
     if rm -rf "$abs_in"; then
       msoa_ok "deleted the original app: $abs_in"
       return 0
@@ -1201,7 +1201,7 @@ msoa_translate() {
   # does not hold, the old app comes back instead of a broken one.
   if [ -e "$dest_app" ]; then
     dest_backup="$dest_app.msoa-previous"
-    rm -rf "$dest_backup" 2>/dev/null || true
+    [ -n "$dest_backup" ] && rm -rf "$dest_backup" 2>/dev/null || true
     if ! mv "$dest_app" "$dest_backup" 2>/dev/null; then
       msoa_report_end "failed: output"
       msoa_die "could not move the copy in place aside: $dest_app"

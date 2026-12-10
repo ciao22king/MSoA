@@ -16,7 +16,7 @@ msoa_profile_row() { # <bundle-id>
   file=$(msoa_profile_path)
   [ -f "$file" ] || return 1
   [ -n "$1" ] || return 1
-  row=$(awk -F'\t' -v id="$1" 'NR>1 && $1 != "" && $1 !~ /^#/ && $1==id { print; exit }' "$file")
+  row=$(awk -F'\t' -v id="$1" 'NR>1 && NF>=6 && $1 != "" && $1 !~ /^#/ && $1==id { print; exit }' "$file")
   [ -n "$row" ] || return 1
   printf '%s\n' "$row"
 }

@@ -7,9 +7,13 @@
 msoa_plistbuddy() { printf '%s\n' "${MSOA_PLISTBUDDY:-/usr/libexec/PlistBuddy}"; }
 
 msoa_plist_get() { # <plist> <key>
-  local pb
+  local pb out rc
   pb=$(msoa_plistbuddy)
-  "$pb" -c "Print :$2" "$1" 2>/dev/null
+  out=$("$pb" -c "Print :$2" "$1" 2>/dev/null)
+  rc=$?
+  case "$out" in '(null)' | null) out="" ;; esac
+  printf '%s\n' "$out"
+  return $rc
 }
 
 msoa_plist_set() { # <plist> <key> <value>
