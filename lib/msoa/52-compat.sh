@@ -432,7 +432,7 @@ msoa_cmd_frameworks() {
     first="$arg"; break
   done
   if [ -z "$first" ]; then
-    msoa_cmd_frameworks_app "$@"
+    msoa_cmd_framework_packs "$@"
   elif [ -d "$first/Contents" ]; then
     msoa_cmd_frameworks_app "$@"
   else

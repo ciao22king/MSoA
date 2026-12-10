@@ -27,7 +27,11 @@ else
 fi
 
 # old backup preserved
-preserved=$(ls "$work" | grep -c 'msoa-previous\.' || true)
+preserved=0
+for f in "$work"/*msoa-previous.*; do
+  [ -e "$f" ] || continue
+  preserved=$((preserved + 1))
+done
 if [ "$preserved" -ge 1 ]; then good "previous backup preserved"; else bad "previous backup clobbered"; fi
 
 [ "$fail" = "0" ] || exit 1

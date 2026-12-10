@@ -130,14 +130,19 @@ else
   printf 'SKIP  python3 not found\n'
 fi
 
-# --- msoa frameworks (no args) returns 2 ------------------------------
+# --- msoa frameworks (no args) lists the packs -----------------------
 
-"$root/bin/msoa" frameworks >/dev/null 2>&1
+out=$("$root/bin/msoa" frameworks 2>&1)
 rc=$?
-if [ "$rc" -eq 2 ]; then
-  good "msoa frameworks with no args returns 2"
+if [ "$rc" -eq 0 ]; then
+  good "msoa frameworks with no args returns 0"
 else
   bad "msoa frameworks with no args returned $rc"
+fi
+if printf '%s\n' "$out" | grep -q 'framework packs'; then
+  good "msoa frameworks with no args prints framework packs"
+else
+  bad "msoa frameworks with no args missing framework packs"
 fi
 
 # --- scan shows the frameworks found in the app -----------------------------
