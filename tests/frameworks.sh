@@ -139,3 +139,21 @@ if [ "$rc" -eq 2 ]; then
 else
   bad "msoa frameworks with no args returned $rc"
 fi
+
+# --- scan shows the frameworks found in the app -----------------------------
+
+scanapp="$work/ScanQt.app"
+mkdir -p "$scanapp/Contents/MacOS" "$scanapp/Contents/Frameworks/QtCore.framework"
+printf 'y\n' > "$scanapp/Contents/Frameworks/QtCore.framework/y"
+cat >"$scanapp/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.qt</string><key>CFBundleExecutable</key><string>Fake</string><key>LSMinimumSystemVersion</key><string>12.0</string></dict></plist>
+PLIST
+printf 'fake\n' > "$scanapp/Contents/MacOS/Fake"
+
+MSOA_ALLOW_UNSUPPORTED=1 "$root/bin/msoa" scan "$scanapp" > "$work/scan.out" 2>&1
+if grep -q 'qt-framework' "$work/scan.out"; then
+  good "scan shows qt-framework"
+else
+  bad "scan missing qt-framework"
+  cat "$work/scan.out"
+fi

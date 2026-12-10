@@ -250,7 +250,7 @@ msoa_verdict() {
 # Called with an argument from 50-translate.sh (brief mode); shellcheck reads this file alone.
 # shellcheck disable=SC2120
 msoa_print_analysis() { # [brief]
-  local brief="${1:-0}" verdict
+  local brief="${1:-0}" verdict _fw_csv
   verdict=$(msoa_verdict)
 
   if [ "$brief" != "1" ]; then
@@ -279,6 +279,12 @@ msoa_print_analysis() { # [brief]
   msoa_field "mach-o files" "$AN_MACHO_COUNT"
   [ -n "$AN_SIGNED" ] && msoa_field "signature" "$AN_SIGNED"
   [ -n "$AN_HARDENING" ] && msoa_field "hardened" "$AN_HARDENING"
+  _fw_csv=$(msoa_frameworks_csv "$AN_APP")
+  if [ -n "$_fw_csv" ]; then
+    msoa_field "frameworks" "$_fw_csv"
+  else
+    msoa_field "frameworks" "-"
+  fi
   msoa_field "verdict" "$verdict"
 
   if [ "$AN_ARCH_OK" != "1" ]; then
