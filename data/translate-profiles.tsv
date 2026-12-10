@@ -121,3 +121,33 @@ com.expressvpn.ExpressVPN	ExpressVPN	utility	hardened-runtime,library-validation
 com.parallels.desktop	Parallels Desktop	native-appkit	hardened-runtime,library-validation,vm-framework	re-sign libraries inside-out, drop runtime flag	may still crash: virtualisation APIs newer than 10.15
 com.vmware.fusion	VMware Fusion	native-appkit	hardened-runtime,library-validation,vm-framework	re-sign libraries inside-out, drop runtime flag	may still crash: virtualisation APIs newer than 10.15
 com.tableau.Tableau	Tableau Desktop	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: analytics APIs newer than 10.15; bundle id unverified
+com.blizzard.battlenet	Battle.net	game-launcher	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: game launcher APIs newer than 10.15; bundle id unverified
+com.ea.EADesktop	EA App	game-launcher	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: launcher APIs newer than 10.15; bundle id unverified
+com.ubisoft.ubisoftconnect	Ubisoft Connect	game-launcher	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: launcher APIs newer than 10.15; bundle id unverified
+com.gog.Galaxy	GOG Galaxy	game-launcher	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: launcher APIs newer than 10.15; bundle id unverified
+io.itch.itch	itch.io	utility	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: runtime APIs newer than 10.15; bundle id unverified
+com.rockstargames.launcher	Rockstar Games Launcher	game-launcher	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: launcher APIs newer than 10.15; bundle id unverified
+com.roblox.RobloxPlayer	Roblox	game-launcher	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: runtime APIs newer than 10.15; bundle id unverified
+com.nvidia.geforcenow	GeForce NOW	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: streaming APIs newer than 10.15; bundle id unverified
+tv.parsec.Parsec	Parsec	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: streaming APIs newer than 10.15; bundle id unverified
+com.moonlight-stream.Moonlight	Moonlight	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: streaming APIs newer than 10.15; bundle id unverified
+com.anydesk.anydeskMac	AnyDesk	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: remote desktop APIs newer than 10.15; bundle id unverified
+com.teamviewer.TeamViewer	TeamViewer	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: remote desktop APIs newer than 10.15; bundle id unverified
+com.p5sys.jump.mac.viewer	Jump Desktop	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: remote desktop APIs newer than 10.15; bundle id unverified
+ch.sudo.cyberduck	Cyberduck	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15
+com.panic.Transmit	Transmit	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15
+org.filezilla-project.filezilla	FileZilla	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15
+com.binarynights.ForkLift	ForkLift	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: filesystem APIs newer than 10.15
+com.cocoatech.PathFinder	Path Finder	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: filesystem APIs newer than 10.15
+com.devon-technologies.think3	DEVONthink	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: data APIs newer than 10.15; bundle id unverified
+com.evernote.Evernote	Evernote	utility	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: sync APIs newer than 10.15
+com.lukilabs.lukiapp	Craft	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: editor APIs newer than 10.15; bundle id unverified
+com.logseq.Logseq	Logseq	utility	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: editor APIs newer than 10.15
+net.cozic.joplin-desktop	Joplin	utility	hardened-runtime,library-validation,electron	re-sign libraries inside-out, drop runtime flag	may still crash: editor APIs newer than 10.15
+com.flexibits.fantastical2.mac	Fantastical	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: calendar APIs newer than 10.15
+com.busymac.busycal	BusyCal	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: calendar APIs newer than 10.15
+com.microsoft.rdc.macos	Microsoft Remote Desktop	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: remote desktop APIs newer than 10.15
+com.citrix.receiver.icaviewer.mac	Citrix Workspace	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: virtual desktop APIs newer than 10.15; bundle id unverified
+com.cisco.anyconnect.macos	Cisco Secure Client	utility	hardened-runtime,library-validation,kext-required	re-sign libraries inside-out, drop runtime flag	may still crash: VPN kernel extension APIs newer than 10.15; bundle id unverified
+com.zerotier.ZeroTier	ZeroTier	utility	hardened-runtime,library-validation,kext-required	re-sign libraries inside-out, drop runtime flag	may still crash: VPN kernel extension APIs newer than 10.15
+org.openscad.OpenSCAD	OpenSCAD	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: rendering APIs newer than 10.15
