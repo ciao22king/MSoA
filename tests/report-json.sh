@@ -54,5 +54,39 @@ assert d["payloads"] is not None
 PY
 then good "report is valid JSON with escaped name"; else bad "invalid JSON or wrong name"; fi
 
+# --- app name with % and comma -------------------------------------------
+
+app2="$work/Weird%,Name.app"
+mkdir -p "$app2/Contents/MacOS" "$app2/Contents/Resources"
+cat > "$app2/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.weird2</string>
+<key>CFBundleExecutable</key><string>Fake</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+</dict></plist>
+PLIST
+printf 'fake\n' > "$app2/Contents/MacOS/Fake"
+
+stub2="$work/pb2"
+cat > "$stub2" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *"Print :CFBundleIdentifier"*) printf '%s\n' "com.example.weird2" ;;
+  *"Print :LSMinimumSystemVersion"*) printf '12.0\n' ;;
+  *) printf '12.0\n' ;;
+esac
+STUB
+chmod +x "$stub2"
+MSOA_PLISTBUDDY="$stub2" msoa_write_translation_report "$app2" "10.15" >/dev/null 2>&1
+f2="$app2/Contents/Resources/msoa-translation.json"
+if [ -f "$f2" ]; then good "report2 written"; else bad "no report2"; fi
+if python3 - "$f2" <<'PY' >/dev/null 2>&1
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["app"] == 'Weird%,Name.app', repr(d["app"])
+PY
+then good "report2 is valid JSON with % and comma in name"; else bad "report2 invalid JSON"; fi
+
 [ "$fail" = "0" ] || exit 1
 printf 'report-json: clean\n'

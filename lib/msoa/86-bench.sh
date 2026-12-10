@@ -145,6 +145,10 @@ msoa_bench_digest_file() {
 # msoa_bench_utility <payload> <bytes> <ms> <slowest-ms> <goal>
 msoa_bench_utility() {
   awk -v p="$1" -v b="$2" -v ms="$3" -v worst="$4" -v goal="$5" 'BEGIN {
+    p = p + 0
+    b = b + 0
+    ms = ms + 0
+    worst = worst + 0
     if (p < 1) p = 1
     if (b < 1) b = 1
     if (ms < 1) ms = 1
@@ -292,6 +296,7 @@ EOF
       exact=0
       [ "$best_plan" = "$chosen_level $chosen_method" ] && exact=1
       ratio="0.0000"
+      case "$best_bytes" in ''|*[!0-9]*) best_bytes=0 ;; esac
       if [ "$best_bytes" -gt 0 ] 2>/dev/null; then
         ratio=$(awk -v a="$chosen_bytes" -v b="$best_bytes" 'BEGIN { printf "%.4f\n", (a / b) - 1 }')
       fi

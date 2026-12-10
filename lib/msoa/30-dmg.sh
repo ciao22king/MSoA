@@ -137,6 +137,7 @@ msoa_stage_input() {
       msoa_dmg_attach "$input" "$tmp/mnt" || return 1
       if ! app=$(msoa_find_app_dir "$tmp/mnt"); then
         msoa_err "no .app bundle found inside $(basename "$input")"
+        msoa_dmg_detach
         return 1
       fi
       MSOAg_STAGE_APP="$app"
