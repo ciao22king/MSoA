@@ -91,3 +91,33 @@ com.epicgames.UnrealEngine	Unreal Engine	developer	hardened-runtime,library-vali
 org.godotengine.godot	Godot	developer	hardened-runtime,library-validation	re-sign helpers inside-out, drop runtime flag	may still crash: Godot uses newer rendering APIs
 com.culturedcode.ThingsMac	Things	utility	hardened-runtime,library-validation	re-sign helpers inside-out, drop runtime flag	may still crash: Things uses newer system APIs
 io.tailscale.ipn.macos	Tailscale	utility	hardened-runtime,library-validation,nested-xpc	re-sign helpers inside-out, drop runtime flag	may still crash: Tailscale network extension uses newer APIs; bundle id unverified
+com.miro.app	Miro	electron	hardened-runtime,library-validation,nested-helper-app,jit,electron	re-sign helpers inside-out, drop runtime flag, keep JIT entitlement	may still crash: Electron APIs missing in 10.15; bundle id unverified
+com.trello.desktop	Trello	electron	hardened-runtime,library-validation,nested-helper-app,jit,electron	re-sign helpers inside-out, drop runtime flag, keep JIT entitlement	may still crash: Electron APIs missing in 10.15; bundle id unverified
+com.asana.app	Asana	electron	hardened-runtime,library-validation,nested-helper-app,jit,electron	re-sign helpers inside-out, drop runtime flag, keep JIT entitlement	may still crash: Electron APIs missing in 10.15; bundle id unverified
+com.todoist.mac.Todoist	Todoist	electron	hardened-runtime,library-validation,nested-helper-app,jit,electron	re-sign helpers inside-out, drop runtime flag, keep JIT entitlement	may still crash: Electron APIs missing in 10.15; bundle id unverified
+net.shinyfrog.bear	Bear	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: AppKit APIs newer than 10.15
+com.omnigroup.OmniFocus4	OmniFocus	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: AppKit APIs newer than 10.15; bundle id unverified
+com.runningwithcrayons.Alfred	Alfred	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: Spotlight APIs newer than 10.15
+com.macpaw.CleanMyMacX	CleanMyMac	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: system APIs newer than 10.15; bundle id unverified
+at.obdev.LittleSnitch	Little Snitch	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network extension APIs missing in 10.15
+com.wireguard.macos	WireGuard	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15
+com.github.syncthing.macosx	Syncthing	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: sync APIs newer than 10.15; bundle id unverified
+com.colliderli.iina	IINA	media-pro	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: media APIs newer than 10.15
+io.mpv	MPV	media-pro	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: media APIs newer than 10.15; bundle id unverified
+net.kovidgoyal.calibre	Calibre	utility	hardened-runtime,library-validation,qt-framework,python-embedded	re-sign libraries inside-out, drop runtime flag	may still crash: Qt and Python APIs newer than 10.15
+org.zotero.zotero	Zotero	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: XUL runtime APIs newer than 10.15
+net.ankiweb.dtop	Anki	utility	hardened-runtime,library-validation,qt-framework,python-embedded	re-sign libraries inside-out, drop runtime flag	may still crash: Qt and Python APIs newer than 10.15; bundle id unverified
+com.literatureandlatte.scrivener3	Scrivener	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: text APIs newer than 10.15
+com.ulyssesapp.mac	Ulysses	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: text APIs newer than 10.15
+com.panic.Nova	Nova	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: editor APIs newer than 10.15
+com.sublimetext.4	Sublime Text	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: editor APIs newer than 10.15; bundle id unverified
+dev.zed.Zed	Zed	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: editor APIs newer than 10.15; bundle id unverified
+dev.warp.Warp-Stable	Warp	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: terminal APIs newer than 10.15; bundle id unverified
+org.alacritty	Alacritty	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: terminal APIs newer than 10.15; bundle id unverified
+net.kovidgoyal.kitty	Kitty	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: terminal APIs newer than 10.15
+net.openvpn.OpenVPN-Connect	OpenVPN Connect	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15; bundle id unverified
+com.tunnelbear.mac.TunnelBear	TunnelBear	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15; bundle id unverified
+com.expressvpn.ExpressVPN	ExpressVPN	utility	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: network APIs newer than 10.15; bundle id unverified
+com.parallels.desktop	Parallels Desktop	native-appkit	hardened-runtime,library-validation,vm-framework	re-sign libraries inside-out, drop runtime flag	may still crash: virtualisation APIs newer than 10.15
+com.vmware.fusion	VMware Fusion	native-appkit	hardened-runtime,library-validation,vm-framework	re-sign libraries inside-out, drop runtime flag	may still crash: virtualisation APIs newer than 10.15
+com.tableau.Tableau	Tableau Desktop	native-appkit	hardened-runtime,library-validation	re-sign libraries inside-out, drop runtime flag	may still crash: analytics APIs newer than 10.15; bundle id unverified
