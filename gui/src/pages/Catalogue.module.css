@@ -77,3 +77,37 @@
   font-size: var(--fs-12);
   color: var(--brick);
 }
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.pill {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+  padding: 4px 10px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.pill:hover {
+  color: var(--text);
+}
+
+.pillActive {
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-size: var(--fs-12);
+  padding: 4px 10px;
+  cursor: pointer;
+  line-height: 1;
+}

@@ -35,6 +35,7 @@ export function Catalogue() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [klass, setKlass] = useState<string>('');
   const started = useRef(false);
 
   useEffect(() => {
@@ -58,16 +59,27 @@ export function Catalogue() {
   }, [run]);
 
   const apps = useMemo(() => readCatalogue(stdoutText(run.lines)), [run.lines]);
+  const classes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const app of apps) {
+      counts.set(app.class, (counts.get(app.class) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  }, [apps]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (needle === '') return apps;
-    return apps.filter((app) =>
+    let out = apps;
+    if (klass !== '') out = out.filter((app) => app.class === klass);
+    if (needle === '') return out;
+    return out.filter((app) =>
       app.name.toLowerCase().includes(needle) ||
       app.bundleId.toLowerCase().includes(needle) ||
       app.class.toLowerCase().includes(needle) ||
       app.blockers.some((b) => b.toLowerCase().includes(needle)),
     );
-  }, [apps, query]);
+  }, [apps, klass, query]);
   const current = visible.find((app) => app.bundleId === selected) ?? null;
 
   const refresh = () => void run.start(['apps', '--json']);
@@ -108,7 +120,30 @@ export function Catalogue() {
       <div className={styles.split}>
         <div className={styles.main}>
           <Card title="Catalogue">
-            <p className={styles.mono}>{apps.length} apps</p>
+            <p className={styles.mono}>
+              {klass !== '' || query.trim() !== ''
+                ? `${visible.length} of ${apps.length} apps`
+                : `${apps.length} apps`}
+            </p>
+            <div className={styles.pillRow}>
+              <button
+                type="button"
+                className={klass === '' ? styles.pillActive : styles.pill}
+                onClick={() => setKlass('')}
+              >
+                All {apps.length}
+              </button>
+              {classes.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className={klass === c.value ? styles.pillActive : styles.pill}
+                  onClick={() => setKlass(klass === c.value ? '' : c.value)}
+                >
+                  {c.value} {c.count}
+                </button>
+              ))}
+            </div>
             <Field label="Search" htmlFor="catalogue-search">
               <Input
                 id="catalogue-search"
