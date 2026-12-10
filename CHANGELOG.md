@@ -22,6 +22,12 @@ same tag.
   array, and the GUI Scan screen shows the frameworks as small labels.
 - **61 more apps in the catalogue** (`a81b533`): `data/translate-profiles.tsv`
   grows from 62 to 123 apps.
+- **`msoa apps [--json] [--query <text>]`** (`7029f71`): lists the catalogue of
+  hard-to-translate apps, as five tab-separated columns or as a JSON array.
+  The JSON carries `note` too (`580ce0c`).
+- **A Catalogue screen in the desktop app** (`575fb51`, `d576f4f`): lists the
+  apps the command returns, with a text search, a filter per class and the
+  blockers, strategy and note of the selected app.
 
 ### Changed
 
@@ -53,6 +59,10 @@ same tag.
   increments when the shim really restores a load command.
 - **CI hid errors** (`8ffa967`): the shim dry-run step uses `set -e` and the
   history step no longer has `|| true`.
+
+- **The catalogue header row counted as an app** (`f01467a`): `msoa apps`
+  printed the first line of `translate-profiles.tsv` as an app and counted 153
+  instead of 152.
 
 ## [0.1.5] — 2026-12-09
 

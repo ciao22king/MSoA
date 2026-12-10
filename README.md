@@ -109,6 +109,11 @@ msoa compat ~/Downloads/SomeApp.dmg
 # Bundled frameworks found inside an app
 msoa frameworks ~/Downloads/SomeApp.app
 
+# Browse the catalogue of hard-to-translate apps
+msoa apps
+msoa apps --query chrome
+msoa apps --json
+
 # Make a copy that launches on this machine
 msoa translate ~/Downloads/SomeApp.dmg
 
@@ -121,6 +126,8 @@ msoa run ~/Downloads/SomeApp.dmg
 # Undo a translation
 msoa revert ~/Applications/MSoA/SomeApp.app
 ```
+
+`msoa apps` lists the apps in `data/translate-profiles.tsv`. Each line gives the bundle id, the name, the class, the blockers and the strategy. `--query` keeps the apps whose name or bundle id contains the text. `--json` prints an array with `bundleId`, `name`, `class`, `blockers`, `strategy` and `note`.
 
 `translate` writes to `~/Applications/MSoA` by default. Use `--output DIR` to
 choose another folder.
@@ -143,7 +150,7 @@ On Windows the same flow is `msoa scan`, `msoa compat`, `msoa install` and
 
 `gui/` holds the desktop app: Tauri 2, React 19, TypeScript and Vite. It is a
 window over the `msoa` command line. Each screen runs the CLI and shows what
-came back. The app does not include the CLI, so install `msoa` first; if it is
+came back. The Catalogue screen lists the apps in the catalogue. Search by name, bundle id, class or blocker, filter by class, and pick an app to read its blockers, strategy and note. The app does not include the CLI, so install `msoa` first; if it is
 in a different place, set the path in Settings.
 
 You need Node 20 or newer, the Rust toolchain and the Tauri system dependencies
