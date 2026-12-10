@@ -482,6 +482,7 @@ msoa_cmd_ai() {
     case "$1" in
       --goal)
         [ $# -ge 2 ] || msoa_die "ai: --goal needs a value (size, speed or balanced)"
+        case "$2" in -*) msoa_die "ai: --goal needs a value, not an option" ;; esac
         goal="$2"; shift 2
         ;;
       --goal=*) goal="${1#*=}"; shift ;;
@@ -492,6 +493,7 @@ msoa_cmd_ai() {
       --pull) do_pull=1; shift ;;
       --learn | --research)
         [ $# -ge 2 ] || msoa_die "ai: --learn needs a question"
+        case "$2" in -*) msoa_die "ai: --learn needs a value, not an option" ;; esac
         learn="$2"; shift 2
         ;;
       --learn=* | --research=*) learn="${1#*=}"; shift ;;
@@ -500,6 +502,7 @@ msoa_cmd_ai() {
       --strip-junk) strip=1; shift ;;
       -o | --output)
         [ $# -ge 2 ] || msoa_die "ai: --output needs a directory"
+        case "$2" in -*) msoa_die "ai: --output needs a value, not an option" ;; esac
         out="$2"; shift 2
         ;;
       -o?*) out="${1#-o}"; shift ;;
@@ -628,9 +631,9 @@ EOF
     msoa_ai_web_note "$web" "$kind" "$goal" "$target"
     if [ "$as_json" = "1" ]; then
       printf '{\n  "model": "msoa-0.5b",\n  "target": "%s",\n  "kind": "%s",\n' \
-        "$(msoa_json_escape "$target")" "$kind"
+        "$(msoa_json_escape "$target")" "$kind" >&3
       printf '  "goal": "%s",\n  "plan": {"level": %s, "method": "%s"},\n' \
-        "$goal" "$best_level" "$best_method"
+        "$(msoa_json_escape "$goal")" "$best_level" "$best_method" >&3
       printf '  "bytes_before": %s,\n  "dry_run": true\n}\n' "$bytes_before" >&3
     fi
     return 0
@@ -721,8 +724,8 @@ msoa_ai_save_plan() {
     printf '{\n'
     printf '  "model": "msoa-0.5b",\n'
     printf '  "target": "%s",\n' "$(msoa_json_escape "$target")"
-    printf '  "kind": "%s",\n' "$kind"
-    printf '  "goal": "%s",\n' "$goal"
+    printf '  "kind": "%s",\n' "$(msoa_json_escape "$kind")"
+    printf '  "goal": "%s",\n' "$(msoa_json_escape "$goal")"
     printf '  "plan": {"level": %s, "method": "%s"},\n' "$level" "$method"
     printf '  "bytes_before": %s,\n' "$before"
     printf '  "bytes_after": %s,\n' "$after"

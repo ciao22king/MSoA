@@ -66,24 +66,28 @@ msoa_parse_translate_opts() {
       --target)
         shift
         [ $# -gt 0 ] || msoa_die "--target needs a version (e.g. --target 10.15.7)"
+        case "$1" in -*) msoa_die "value must not start with -" ;; esac
         MSOAg_OPT_TARGET="$1"
         ;;
       --target=*) MSOAg_OPT_TARGET="${1#*=}"; [ -n "$MSOAg_OPT_TARGET" ] || msoa_die "--target needs a version (e.g. --target 10.15.7)" ;;
       --output | -o)
         shift
         [ $# -gt 0 ] || msoa_die "--output needs a directory"
+        case "$1" in -*) msoa_die "value must not start with -" ;; esac
         MSOAg_OPT_OUTPUT="$1"
         ;;
       --output=*) MSOAg_OPT_OUTPUT="${1#*=}"; [ -n "$MSOAg_OPT_OUTPUT" ] || msoa_die "--output needs a directory" ;;
       --frameworks)
         shift
         [ $# -gt 0 ] || msoa_die "--frameworks needs a directory"
+        case "$1" in -*) msoa_die "value must not start with -" ;; esac
         MSOAg_OPT_FW="$1"
         ;;
       --frameworks=*) MSOAg_OPT_FW="${1#*=}"; [ -n "$MSOAg_OPT_FW" ] || msoa_die "--frameworks needs a directory" ;;
       --format)
         shift
         [ $# -gt 0 ] || msoa_die "--format needs a value (auto, app or dmg)"
+        case "$1" in -*) msoa_die "value must not start with -" ;; esac
         MSOAg_OPT_FORMAT="$1"
         ;;
       --format=*) MSOAg_OPT_FORMAT="${1#*=}" ;;
@@ -95,6 +99,7 @@ msoa_parse_translate_opts() {
       --jobs)
         shift
         [ $# -gt 0 ] || msoa_die "--jobs needs a number"
+        case "$1" in -*) msoa_die "value must not start with -" ;; esac
         MSOAg_OPT_JOBS="$1"
         ;;
       --jobs=*) MSOAg_OPT_JOBS="${1#*=}"; [ -n "$MSOAg_OPT_JOBS" ] || msoa_die "--jobs needs a number" ;;

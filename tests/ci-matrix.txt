@@ -41,3 +41,5 @@ json-escape.sh	linux,macos	msoa_json_escape escapes control chars
 backup-guard.sh	linux,macos	patch_min_os keeps a backup or skips the plist
 setup-ps1.sh	linux,macos	setup.ps1 does not swallow install.ps1 exit code
 bench-util.sh	linux,macos	bench utility edge cases
+ai-json.sh	linux,macos	ai json validity
+cli-opts.sh	linux,macos	cli option parsing

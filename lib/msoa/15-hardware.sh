@@ -65,6 +65,15 @@ msoa_hw_load() {
   elif msoa_have sysctl; then
     HW_RAM_BYTES=$(sysctl -n hw.memsize 2>/dev/null)
   fi
+  # Accept "8 GB", "8192 MB", "8589934592" or any leading number; coerce
+  # floats to integer bytes so the arithmetic below never trips on syntax.
+  HW_RAM_BYTES=$(printf '%s' "$HW_RAM_BYTES" | awk '
+    { n=$1+0; u=$2
+      if (u=="GB"||u=="GiB"||u=="G") print n*1073741824
+      else if (u=="MB"||u=="MiB"||u=="M") print n*1048576
+      else if (u=="KB"||u=="KiB"||u=="K") print n*1024
+      else print int(n) }
+  ')
   case "$HW_RAM_BYTES" in '' | *[!0-9]*) HW_RAM_BYTES=0 ;; esac
   HW_RAM_GB=$((HW_RAM_BYTES / 1073741824))
 
@@ -92,6 +101,13 @@ msoa_hw_load() {
   else
     HW_DISK_FREE_KB=$(df -k "${TMPDIR:-/tmp}" 2>/dev/null | awk 'NR==2 {print $4}')
   fi
+  HW_DISK_FREE_KB=$(printf '%s' "$HW_DISK_FREE_KB" | awk '
+    { n=$1+0; u=$2
+      if (u=="GB"||u=="GiB"||u=="G") print int(n*1048576)
+      else if (u=="MB"||u=="MiB"||u=="M") print int(n*1024)
+      else if (u=="KB"||u=="KiB"||u=="K") print int(n)
+      else print int(n) }
+  ')
   case "$HW_DISK_FREE_KB" in '' | *[!0-9]*) HW_DISK_FREE_KB=0 ;; esac
 
   HW_LOADED=1

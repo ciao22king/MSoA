@@ -699,6 +699,12 @@ msoa_cmd_uninstall() {
 
 msoa_main() {
   local cmd="${1:-help}" _msoa_arg
+  # --help / --version as the first token must never fall through to the
+  # "unknown command" branch or the --update probe.
+  case "${1:-}" in
+    --help | -h | help) msoa_cmd_help "${@:2}"; return $? ;;
+    --version | -V | version) msoa_cmd_version "${@:2}"; return $? ;;
+  esac
   [ $# -gt 0 ] && shift
 
   trap 'msoa_cleanup_run' EXIT INT TERM

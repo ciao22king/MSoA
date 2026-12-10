@@ -167,7 +167,7 @@ msoa_cmd_bench() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) as_json=1; shift ;;
-      --keep) [ $# -ge 2 ] || msoa_die "bench: --keep needs a directory"; keep="$2"; shift 2 ;;
+      --keep) [ $# -ge 2 ] || msoa_die "bench: --keep needs a directory"; case "$2" in -*) msoa_die "bench: --keep needs a value, not an option" ;; esac; keep="$2"; shift 2 ;;
       --keep=*) keep="${1#*=}"; shift ;;
       -h | --help) msoa_cmd_help bench; return 0 ;;
       --) shift ;;

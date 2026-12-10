@@ -77,6 +77,7 @@ msoa_cmd_online() {
       --strict) strict=1 ;;
       --timeout)
         [ $# -ge 2 ] || msoa_die "online: --timeout needs a value (seconds)"
+        case "$2" in -*) msoa_die "online: --timeout needs a value, not an option" ;; esac
         MSOA_NET_TIMEOUT="$2"
         export MSOA_NET_TIMEOUT
         shift
