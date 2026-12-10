@@ -6,6 +6,54 @@ All notable changes to MSoA are written here. The format is
 macOS source archive and the two desktop installers of one release share the
 same tag.
 
+## [Unreleased]
+
+### Added
+
+- **A bundled-frameworks detector** (`b4ff7b5`): `msoa_detect_frameworks` recognises
+  15 frameworks shipped inside an app (CEF, Qt, GTK, Java, .NET/Mono, Unity,
+  Unreal, Rosetta, Electron, Tauri, Flutter, embedded Python, Adobe CEP, MoltenVK,
+  embedded WebKit) and the catalogue carries them as blockers.
+- **`msoa frameworks <app> [--json]`** (`9496324`): prints the bundled frameworks
+  found inside an app, as text or as a JSON object with `app`, `bundleId`,
+  `profile`, `blockers` and `frameworks`.
+- **`frameworks` in `msoa compat` and in the report** (`9bf41ab`): the JSON of
+  `msoa compat --json` and of `msoa-translation.json` now carry a `frameworks`
+  array, and the GUI Scan screen shows the frameworks as small labels.
+- **61 more apps in the catalogue** (`a81b533`): `data/translate-profiles.tsv`
+  grows from 62 to 123 apps.
+
+### Changed
+
+- **`msoa compat` and the Scan screen show the frameworks** (`9bf41ab`): the text
+  output, the JSON and the Scan screen now list the frameworks found inside the
+  app.
+
+### Fixed
+
+- **Temporary folders not cleaned up** (`3e26a59`): `msoa_tmpdir` now registers its
+  path in a shared file so the cleanup trap sees it.
+- **The wrong app picked from a dmg** (`3e26a59`): `msoa_find_app_dir` sorts by
+  path depth instead of string length.
+- **Invalid JSON with control characters** (`3e26a59`): `msoa_json_escape` now
+  escapes `\n`, `\r`, `\t` and drops C0 control bytes.
+- **The plist backup lost** (`57cb7df`): the backup guard now keeps the original
+  plist.
+- **Windows setup exit code** (`57cb7df`): `setup.ps1` redirects to `$null`
+  instead of `Out-Null`.
+- **Catalogue parsing** (`1e571a1`): blank and comment lines are skipped, empty
+  fields stay aligned, and the field separator is `|`.
+- **`null` counts in the report** (`1e571a1`): empty counts are no longer printed
+  as `null`.
+- **The GUI stayed silent on errors** (`1e571a1`): `readCompat` returns the error
+  instead of `null`.
+- **CLI options without a value** (`8ffa967`): `msoa_parse_translate_opts` handles
+  `--`, empty values and several positional arguments.
+- **Revert counted a restore that never happened** (`8ffa967`): `restored` only
+  increments when the shim really restores a load command.
+- **CI hid errors** (`8ffa967`): the shim dry-run step uses `set -e` and the
+  history step no longer has `|| true`.
+
 ## [0.1.5] — 2026-12-09
 
 This release makes MSoA translate much more than an Info.plist.

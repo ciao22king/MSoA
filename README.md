@@ -106,6 +106,9 @@ msoa inspect ~/Downloads/SomeApp.dmg
 # What it would take to run here, and the command to do it
 msoa compat ~/Downloads/SomeApp.dmg
 
+# Bundled frameworks found inside an app
+msoa frameworks ~/Downloads/SomeApp.app
+
 # Make a copy that launches on this machine
 msoa translate ~/Downloads/SomeApp.dmg
 
