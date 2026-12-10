@@ -77,5 +77,39 @@ EOF
         ;;
     esac
   done
+  msoa_frameworks_report "$app"
+  return 0
+}
+
+# msoa_detect_frameworks <app> — print one "token<TAB>path" line per framework
+# found inside <app>/Contents. Returns 1 when <app> is not a directory.
+msoa_detect_frameworks() { # <app>
+  local app="${1%/}"
+  [ -d "$app" ] || return 1
+  local root="$app/Contents"
+  [ -d "$root" ] || root="$app"
+  {
+    find "$root" -maxdepth 6 -type f -path '*Chromium Embedded Framework*' 2>/dev/null | while IFS= read -r p; do printf 'cef-bundle\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -type f -o -type d \) \( -name 'QtCore*' -o -name 'libQt*' \) 2>/dev/null | while IFS= read -r p; do printf 'qt-framework\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 -type f -name 'libgtk-*' 2>/dev/null | while IFS= read -r p; do printf 'gtk-framework\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 -type f -name 'libjvm.dylib' 2>/dev/null | while IFS= read -r p; do printf 'java-runtime\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -type d -name 'MonoBundle' -o -type f -name 'libmonosgen*' \) 2>/dev/null | while IFS= read -r p; do printf 'dotnet-runtime\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -type f -name 'UnityPlayer.dylib' -o -type d -name 'UnityFramework' \) 2>/dev/null | while IFS= read -r p; do printf 'unity-engine\t%s\n' "$p"; done
+    find "$root" -maxdepth 6 \( -type f -name 'UE4Game*' -o -path '*UnrealEngine*' \) 2>/dev/null | while IFS= read -r p; do printf 'unreal-engine\t%s\n' "$p"; done
+  } | sort -u -k1,1
+  return 0
+}
+
+# msoa_frameworks_report <app> — note each framework found inside <app>.
+msoa_frameworks_report() { # <app>
+  local app="${1%/}" line token path found=0
+  while IFS="$(printf '\t')" read -r token path; do
+    [ -n "$token" ] || continue
+    msoa_note "framework found: $token ($path)"
+    found=1
+  done < <(msoa_detect_frameworks "$app" 2>/dev/null)
+  if [ "$found" = "0" ]; then
+    msoa_note "frameworks: none detected"
+  fi
   return 0
 }

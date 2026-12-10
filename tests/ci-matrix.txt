@@ -31,6 +31,7 @@ revert-noop.sh	linux,macos	revert does not over-report success
 translate-report.sh	linux,macos	fake app plus a PlistBuddy stub; python3 check is SKIP without python3
 translate-profiles.sh	linux,macos	pure text checks on data/translate-profiles.tsv
 translate-profiles-lookup.sh	linux,macos	profile lookup with the PlistBuddy stub; real PlistBuddy on macOS
+frameworks.sh	linux,macos	detects bundled frameworks inside a fake app
 profiles-parse.sh	linux,macos	parsing skips blanks/comments and keeps empty fields aligned
 report-json.sh	linux,macos	report stays valid JSON with escaped app names
 run-all.sh	linux,macos	the runner itself; excluded from its own glob

@@ -1,0 +1,62 @@
+#!/bin/bash
+# msoa_detect_frameworks must find bundled frameworks inside an app and print
+# one token per framework, and report none on an empty tree.
+#   ./tests/frameworks.sh
+set -o pipefail
+root=$(cd -P "$(dirname "$0")/.." && pwd) || exit 1
+work=$(mktemp -d "${TMPDIR:-/tmp}/msoa-frameworks.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+
+fail=0
+bad() { printf 'FAIL  %s\n' "$*"; fail=1; }
+good() { printf 'PASS  %s\n' "$*"; }
+
+export MSOAg_ROOT="$root" MSOAg_LIB="$root/lib/msoa" MSOAg_DATA="$root/data"
+export MSOAg_LANG=en MSOAg_CLEANUP_PATHS=""
+for lib in "$root"/lib/msoa/*.sh; do . "$lib"; done
+
+# --- a fake app carrying four frameworks -------------------------------
+
+app="$work/Fake.app"
+mkdir -p "$app/Contents/Frameworks/Chromium Embedded Framework.framework"
+mkdir -p "$app/Contents/Frameworks/QtCore.framework"
+mkdir -p "$app/Contents/Frameworks/MonoBundle"
+mkdir -p "$app/Contents/Frameworks"
+printf 'x\n' > "$app/Contents/Frameworks/Chromium Embedded Framework.framework/x"
+printf 'y\n' > "$app/Contents/Frameworks/QtCore.framework/y"
+printf 'z\n' > "$app/Contents/Frameworks/MonoBundle/z"
+printf 'u\n' > "$app/Contents/Frameworks/UnityPlayer.dylib"
+
+out=$(msoa_detect_frameworks "$app")
+tokens=$(printf '%s\n' "$out" | cut -f1 | sort -u)
+expected="cef-bundle
+dotnet-runtime
+qt-framework
+unity-engine"
+if [ "$tokens" = "$expected" ]; then
+  good "detects exactly cef-bundle, qt-framework, dotnet-runtime, unity-engine"
+else
+  bad "unexpected tokens: $(printf '%s' "$tokens" | tr '\n' ' ')"
+fi
+
+# --- an empty tree prints nothing --------------------------------------
+
+empty="$work/Empty.app"
+mkdir -p "$empty/Contents"
+out2=$(msoa_detect_frameworks "$empty")
+if [ -z "$out2" ]; then
+  good "empty tree prints nothing"
+else
+  bad "empty tree printed: $out2"
+fi
+
+# --- a missing path returns 1 ------------------------------------------
+
+if msoa_detect_frameworks "$work/does-not-exist" >/dev/null 2>&1; then
+  bad "missing path did not return 1"
+else
+  good "missing path returns 1"
+fi
+
+[ "$fail" = "0" ] || exit 1
+printf 'frameworks: clean\n'
