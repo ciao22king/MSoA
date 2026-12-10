@@ -10,6 +10,14 @@ same tag.
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.1.6] — 2026-12-10
+
+### Added
+
 - **A bundled-frameworks detector** (`b4ff7b5`): `msoa_detect_frameworks` recognises
   15 frameworks shipped inside an app (CEF, Qt, GTK, Java, .NET/Mono, Unity,
   Unreal, Rosetta, Electron, Tauri, Flutter, embedded Python, Adobe CEP, MoltenVK,
