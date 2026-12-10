@@ -14,6 +14,7 @@ MSOAg_REPORT=""
 MSOAg_LAST_REPORT=""
 MSOAg_MOUNTED=""
 MSOAg_CLEANUP_PATHS=""
+MSOAg_TMPLIST="${MSOAg_TMPLIST:-${TMPDIR:-/tmp}/msoa-cleanup.$$}"
 
 # ---------------------------------------------------------------------------
 # output
@@ -133,7 +134,10 @@ msoa_json_escape() {
   local s="$1"
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
+  s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
   s=${s//$'\t'/\\t}
+  s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
   printf '%s' "$s"
 }
 
@@ -266,8 +270,7 @@ msoa_relpath() {
 msoa_tmpdir() {
   local d
   d=$(mktemp -d "${TMPDIR:-/tmp}/msoa.XXXXXX") || msoa_die "cannot create a temporary directory"
-  MSOAg_CLEANUP_PATHS="$MSOAg_CLEANUP_PATHS$d
-"
+  printf '%s\n' "$d" >>"$MSOAg_TMPLIST" 2>/dev/null || true
   printf '%s\n' "$d"
 }
 
@@ -275,6 +278,14 @@ msoa_cleanup_run() {
   local p
   # shellcheck source=/dev/null
   type msoa_dmg_detach >/dev/null 2>&1 && msoa_dmg_detach
+  if [ -f "$MSOAg_TMPLIST" ]; then
+    while IFS= read -r p; do
+      if [ -n "$p" ] && [ -d "$p" ]; then
+        rm -rf "$p" 2>/dev/null || true
+      fi
+    done <"$MSOAg_TMPLIST"
+    rm -f "$MSOAg_TMPLIST" 2>/dev/null || true
+  fi
   if [ -n "$MSOAg_CLEANUP_PATHS" ]; then
     printf '%s' "$MSOAg_CLEANUP_PATHS" | while IFS= read -r p; do
       if [ -n "$p" ] && [ -d "$p" ]; then

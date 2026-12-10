@@ -107,7 +107,7 @@ msoa_stage_pkg_scripts() {
 msoa_find_app_dir() {
   local root="${1%/}" best
   best=$(find "$root" -maxdepth 5 -type d -name '*.app' 2>/dev/null |
-    awk '{ print length, $0 }' | sort -n | cut -d' ' -f2- | head -n 1)
+    awk -F/ '{ print NF "\t" $0 }' | sort -n -k1,1 | cut -f2- | head -n 1)
   [ -n "$best" ] || return 1
   printf '%s\n' "$best"
 }

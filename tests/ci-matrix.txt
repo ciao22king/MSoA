@@ -30,3 +30,6 @@ translate-report.sh	linux,macos	fake app plus a PlistBuddy stub; python3 check i
 translate-profiles.sh	linux,macos	pure text checks on data/translate-profiles.tsv
 translate-profiles-lookup.sh	linux,macos	profile lookup with the PlistBuddy stub; real PlistBuddy on macOS
 run-all.sh	linux,macos	the runner itself; excluded from its own glob
+tmp-cleanup.sh	linux,macos	msoa_tmpdir registration survives subshells
+find-app-dir.sh	linux,macos	msoa_find_app_dir picks shallowest bundle
+json-escape.sh	linux,macos	msoa_json_escape escapes control chars
