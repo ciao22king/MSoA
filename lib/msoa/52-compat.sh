@@ -348,3 +348,94 @@ EOF
   msoa_compat_print
   return 0
 }
+
+
+msoa_cmd_frameworks_app() {
+  local app="" json=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      -*) msoa_err "unknown option: $1 (see: msoa help frameworks)"; return 1 ;;
+      *)
+        [ -z "$app" ] || { msoa_err "frameworks takes one app at a time"; return 1; }
+        app="$1"
+        ;;
+    esac
+    shift
+  done
+  if [ -z "$app" ]; then
+    msoa_err "usage: msoa frameworks <app> [--json]"
+    return 2
+  fi
+  if [ ! -d "$app" ]; then
+    msoa_err "not a readable app bundle: $app"
+    return 1
+  fi
+  app="${app%/}"
+  local bid class blockers strategy note p_fields
+  bid=$(msoa_plist_get "$(msoa_app_plist "$app")" CFBundleIdentifier)
+  p_fields=$(msoa_profile_fields "$bid")
+  IFS='|' read -r class blockers strategy note <<INNER
+$p_fields
+INNER
+  [ -n "$class" ] || class=""
+  [ -n "$blockers" ] || blockers=""
+  local frameworks
+  frameworks=$(msoa_detect_frameworks "$app" 2>/dev/null)
+
+  if [ "$json" = "1" ]; then
+    local out="" sep="" token path
+    while IFS=$'	' read -r token path; do
+      [ -n "$token" ] || continue
+      if [ -n "$sep" ]; then out="$out,"; fi
+      sep=1
+      out="$out{\"token\": \"$(msoa_json_escape "$token")\", \"path\": \"$(msoa_json_escape "$path")\"}"
+    done <<INNER
+$frameworks
+INNER
+    printf '{\"app\": \"%s\", \"bundleId\": \"%s\", \"profile\": %s, \"blockers\": \"%s\", \"frameworks\": [%s]}\n' \
+      "$(msoa_json_escape "${app##*/}")" \
+      "$(msoa_json_escape "$bid")" \
+      "$([ -n "$class" ] && printf '{\"class\": \"%s\", \"blockers\": \"%s\"}' "$(msoa_json_escape "$class")" "$(msoa_json_escape "$blockers")" || printf 'null')" \
+      "$(msoa_json_escape "$blockers")" \
+      "$out"
+    return 0
+  fi
+
+  msoa_heading "MSoA frameworks"
+  msoa_field "app" "${app##*/}"
+  [ -n "$bid" ] && msoa_field "bundle id" "$bid"
+  if [ -n "$class" ]; then
+    msoa_field "profile" "$class"
+    [ -n "$blockers" ] && msoa_field "blockers" "$blockers"
+  else
+    msoa_field "profile" "none"
+    msoa_field "blockers" "none"
+  fi
+  if [ -z "$frameworks" ]; then
+    msoa_note "no bundled frameworks detected"
+  else
+    while IFS=$'	' read -r token path; do
+      [ -n "$token" ] || continue
+      msoa_field "framework" "$token $path"
+    done <<INNER
+$frameworks
+INNER
+  fi
+  return 0
+}
+
+msoa_cmd_frameworks() {
+  local first="" arg
+  for arg in "$@"; do
+    case "$arg" in -*) continue ;; esac
+    first="$arg"; break
+  done
+  if [ -z "$first" ]; then
+    msoa_cmd_frameworks_app "$@"
+  elif [ -d "$first/Contents" ]; then
+    msoa_cmd_frameworks_app "$@"
+  else
+    msoa_cmd_framework_packs "$@"
+  fi
+}

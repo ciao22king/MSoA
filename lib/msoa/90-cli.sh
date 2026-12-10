@@ -348,6 +348,8 @@ Commands:
   inspect <app|dmg|zip|pkg>  Full report: versions, architectures, dependencies
   compat <app|dmg|zip|pkg>   What it would take to run here, and the command
                              that does it (--json for scripts)
+  frameworks <app>           Bundled frameworks found inside the app
+                             (--json for scripts)
   translate <input>          Produce a copy that can launch on this macOS
   install <input>            One command: translate, fetch missing frameworks,
                              optimise for this Mac, install into /Applications,
@@ -560,7 +562,7 @@ msoa_cmd_doctor() {
   return 0
 }
 
-msoa_cmd_frameworks() {
+msoa_cmd_framework_packs() {
   local dir n
   msoa_heading "MSoA framework packs"
   msoa_say "  Some apps link libraries Apple never shipped with your macOS."

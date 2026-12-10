@@ -101,3 +101,41 @@ if [ "$tokens2" = "$expected2" ]; then
 else
   bad "unexpected tokens: $(printf '%s' "$tokens2" | tr '\n' ' ')"
 fi
+
+# --- msoa frameworks <app> --json --------------------------------------
+
+fq="$work/FakeQt.app"
+mkdir -p "$fq/Contents/Frameworks/QtCore.framework"
+printf 'y\n' > "$fq/Contents/Frameworks/QtCore.framework/y"
+
+"$root/bin/msoa" frameworks "$fq" --json > "$work/out.json" 2>"$work/err.txt"
+rc=$?
+if [ "$rc" -eq 0 ]; then
+  good "msoa frameworks --json returns 0"
+else
+  bad "msoa frameworks --json returned $rc"
+fi
+if grep -q '"qt-framework"' "$work/out.json"; then
+  good "msoa frameworks --json contains qt-framework"
+else
+  bad "msoa frameworks --json missing qt-framework"
+fi
+if command -v python3 >/dev/null 2>&1; then
+  if python3 -m json.tool "$work/out.json" >/dev/null 2>&1; then
+    good "msoa frameworks --json is valid JSON"
+  else
+    bad "msoa frameworks --json is not valid JSON"
+  fi
+else
+  printf 'SKIP  python3 not found\n'
+fi
+
+# --- msoa frameworks (no args) returns 2 ------------------------------
+
+"$root/bin/msoa" frameworks >/dev/null 2>&1
+rc=$?
+if [ "$rc" -eq 2 ]; then
+  good "msoa frameworks with no args returns 2"
+else
+  bad "msoa frameworks with no args returned $rc"
+fi
