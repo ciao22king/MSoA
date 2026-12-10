@@ -47,3 +47,4 @@ net-retry.sh	linux,macos	net retry on 503
 plugins-load.sh	linux,macos	plugin loading
 shim-revert.sh	linux,macos	shim revert missing lib
 update-backup.sh	linux,macos	update backup preserve
+apps.sh	linux,macos	catalogue listing

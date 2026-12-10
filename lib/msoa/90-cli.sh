@@ -350,6 +350,8 @@ Commands:
                              that does it (--json for scripts)
   frameworks <app>           Bundled frameworks found inside the app
                              (--json for scripts)
+  apps                       List the catalogue of hard-to-translate apps
+                             (--json, --query <text>)
   translate <input>          Produce a copy that can launch on this macOS
   install <input>            One command: translate, fetch missing frameworks,
                              optimise for this Mac, install into /Applications,
@@ -713,7 +715,7 @@ msoa_main() {
   case "$cmd" in
     -* | help | version | info | detect | hardware | hw | doctor | \
       scan | inspect | compat | translate | patch | convert | install | run | revert | \
-      history | frameworks | self-update | update | online | net | plugins | \
+      history | frameworks | apps | self-update | update | online | net | plugins | \
       shim | revert-shim | uninstall | ai | optimize | optimise | ottimizza | opt | bench) ;;
     *)
       for _msoa_arg in "$@"; do
@@ -747,6 +749,7 @@ msoa_main() {
     revert) msoa_cmd_revert "$@" ;;
     history) msoa_cmd_history "$@" ;;
     frameworks) msoa_cmd_frameworks "$@" ;;
+    apps) msoa_cmd_apps "$@" ;;
     plugins) msoa_cmd_plugins "$@" ;;
     ai | optimize | optimise | ottimizza | opt) msoa_cmd_ai "$@" ;;
     bench) msoa_cmd_bench "$@" ;;

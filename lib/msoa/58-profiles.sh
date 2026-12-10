@@ -149,3 +149,83 @@ msoa_frameworks_json() { # <app>
   printf ']'
   return 0
 }
+
+# msoa_cmd_apps [--json] [--query <text>] — list the catalogue.
+msoa_cmd_apps() { # [--json] [--query <text>]
+  local json=0 query=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1; shift ;;
+      --query)
+        if [ $# -lt 2 ]; then
+          msoa_err "msoa apps: --query requires a value"
+          return 2
+        fi
+        query="$2"; shift 2 ;;
+      --help|-h|help)
+        msoa_say "usage: msoa apps [--json] [--query <text>]"
+        return 0 ;;
+      *)
+        msoa_err "msoa apps: unknown option: $1"
+        return 2 ;;
+    esac
+  done
+
+  local file
+  file=$(msoa_profile_path)
+  [ -f "$file" ] || { msoa_err "msoa apps: catalogue not found: $file"; return 1; }
+
+  local n=0 first=1
+  local lq=""
+  if [ -n "$query" ]; then
+    lq=$(printf '%s' "$query" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+  fi
+
+  if [ "$json" = "1" ]; then
+    printf '['
+    while IFS=$'\t' read -r bid name class blockers strategy note; do
+      [ -n "$bid" ] || continue
+      case "$bid" in \#*) continue ;; esac
+      if [ -n "$lq" ]; then
+        local ln li
+        ln=$(printf '%s' "$name" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+        li=$(printf '%s' "$bid" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+        case "$ln$li" in *"$lq"*) ;; *) continue ;; esac
+      fi
+      if [ "$first" = "1" ]; then first=0; else printf ','; fi
+      # blockers array
+      printf '{"bundleId":"%s","name":"%s","class":"%s","blockers":[' \
+        "$(msoa_json_escape "$bid")" "$(msoa_json_escape "$name")" "$(msoa_json_escape "$class")"
+      local b firstb=1 t
+      if [ -n "$blockers" ]; then
+        local IFS=','
+        for t in $blockers; do
+          [ -n "$t" ] || continue
+          if [ "$firstb" = "1" ]; then firstb=0; else printf ','; fi
+          printf '"%s"' "$(msoa_json_escape "$t")"
+        done
+      fi
+      printf '],"strategy":"%s"}' "$(msoa_json_escape "$strategy")"
+      n=$((n + 1))
+    done < "$file"
+    printf ']\n'
+  else
+    while IFS=$'\t' read -r bid name class blockers strategy note; do
+      [ -n "$bid" ] || continue
+      case "$bid" in \#*) continue ;; esac
+      if [ -n "$lq" ]; then
+        local ln li
+        ln=$(printf '%s' "$name" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+        li=$(printf '%s' "$bid" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+        case "$ln$li" in *"$lq"*) ;; *) continue ;; esac
+      fi
+      local bdisp="$blockers"
+      [ -n "$bdisp" ] || bdisp="-"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$bid" "$name" "$class" "$bdisp" "$strategy"
+      n=$((n + 1))
+    done < "$file"
+  fi
+
+  printf 'apps: %d\n' "$n" >&2
+  return 0
+}
