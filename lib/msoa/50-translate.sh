@@ -161,6 +161,10 @@ msoa_patch_min_os() { # <app> <target>
         cp -p "$plist" "$backup" 2>/dev/null || true
       fi
     fi
+    if [ ! -f "$backup" ]; then
+      msoa_warn "could not back up $plist; leaving it untouched"
+      continue
+    fi
     # A translation made before this moved left a loose backup in Contents/,
     # which is what codesign refuses to sign.
     rm -f "$plist.msoa-orig" 2>/dev/null || true

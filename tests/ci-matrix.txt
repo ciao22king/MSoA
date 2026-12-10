@@ -33,3 +33,5 @@ run-all.sh	linux,macos	the runner itself; excluded from its own glob
 tmp-cleanup.sh	linux,macos	msoa_tmpdir registration survives subshells
 find-app-dir.sh	linux,macos	msoa_find_app_dir picks shallowest bundle
 json-escape.sh	linux,macos	msoa_json_escape escapes control chars
+backup-guard.sh	linux,macos	patch_min_os keeps a backup or skips the plist
+setup-ps1.sh	linux,macos	setup.ps1 does not swallow install.ps1 exit code

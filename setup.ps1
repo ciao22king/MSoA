@@ -170,7 +170,7 @@ if ($Force) { $arguments['Force'] = $true }
 Write-SetupLine ('MSoA setup - {0}' -f $Prefix)
 $setupFailed = $false
 try {
-  if ($Silent) { & $installer @arguments 2>&1 | Out-Null }
+  if ($Silent) { & $installer @arguments > $null 2>&1 }
   else { & $installer @arguments }
 }
 catch {

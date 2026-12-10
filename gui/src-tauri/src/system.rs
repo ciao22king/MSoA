@@ -27,7 +27,7 @@ pub struct SystemInfo {
 /// Everything here is read from the machine or from the CLI itself: the window
 /// shows no number it did not receive.
 #[tauri::command]
-pub async fn system_info(app: tauri::AppHandle) -> SystemInfo {
+pub fn system_info(app: tauri::AppHandle) -> SystemInfo {
     let cli = crate::cli::resolve(&app, None);
     let version = cli.as_deref().and_then(version_of);
     let data_dir = cli.as_deref().and_then(data_dir_of);
