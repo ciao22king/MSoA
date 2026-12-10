@@ -181,6 +181,10 @@ msoa_cmd_apps() { # [--json] [--query <text>]
     lq=$(printf '%s' "$query" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
   fi
 
+  local _hdr="" _skip=0
+  IFS= read -r _hdr < "$file" || true
+  case "$_hdr" in bundle_id*) _skip=1 ;; esac
+
   if [ "$json" = "1" ]; then
     printf '['
     while IFS=$'\t' read -r bid name class blockers strategy note; do
@@ -207,7 +211,7 @@ msoa_cmd_apps() { # [--json] [--query <text>]
       fi
       printf '],"strategy":"%s"}' "$(msoa_json_escape "$strategy")"
       n=$((n + 1))
-    done < "$file"
+    done < <(if [ "$_skip" = "1" ]; then tail -n +2 "$file"; else cat "$file"; fi)
     printf ']\n'
   else
     while IFS=$'\t' read -r bid name class blockers strategy note; do
@@ -223,7 +227,7 @@ msoa_cmd_apps() { # [--json] [--query <text>]
       [ -n "$bdisp" ] || bdisp="-"
       printf '%s\t%s\t%s\t%s\t%s\n' "$bid" "$name" "$class" "$bdisp" "$strategy"
       n=$((n + 1))
-    done < "$file"
+    done < <(if [ "$_skip" = "1" ]; then tail -n +2 "$file"; else cat "$file"; fi)
   fi
 
   printf 'apps: %d\n' "$n" >&2

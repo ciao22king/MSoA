@@ -13,7 +13,7 @@ import { Table } from '../components/Table';
 import type { Column } from '../components/Table';
 import { systemInfo } from '../lib/api';
 import type { SystemInfo } from '../lib/api';
-import { allText } from '../lib/cliOutput';
+import { stdoutText } from '../lib/cliOutput';
 import { readCatalogue } from '../lib/catalogue';
 import type { CatalogueApp } from '../lib/catalogue';
 import { useRun } from '../lib/run';
@@ -57,7 +57,7 @@ export function Catalogue() {
     void run.start(['apps', '--json']);
   }, [run]);
 
-  const apps = useMemo(() => readCatalogue(allText(run.lines)), [run.lines]);
+  const apps = useMemo(() => readCatalogue(stdoutText(run.lines)), [run.lines]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (needle === '') return apps;
