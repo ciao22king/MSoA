@@ -110,7 +110,7 @@ msoa_desktop_link() {
     msoa_note "desktop icon kept as it is (something else is already there): $link"
     return 0
   fi
-  rm -f "$link" 2>/dev/null || true
+  rm -rf "$link" 2>/dev/null || true
   if ln -s "$app" "$link" 2>/dev/null; then
     msoa_ok "desktop icon: $link"
     return 0

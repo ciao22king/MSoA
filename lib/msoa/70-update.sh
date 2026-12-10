@@ -316,7 +316,9 @@ msoa_update_app() {
   fi
 
   backup="$app.msoa-previous"
-  rm -rf "$backup" 2>/dev/null || true
+  if [ -e "$backup" ]; then
+    mv "$backup" "$backup.$(date +%s)" 2>/dev/null || rm -rf "$backup" 2>/dev/null || true
+  fi
   if ! mv "$app" "$backup" 2>/dev/null; then
     msoa_warn "could not move the installed app aside; nothing was changed"
     return 1

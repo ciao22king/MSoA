@@ -130,6 +130,7 @@ msoa_shim_library_names() { # <library>
 # answer falls back to the file test.
 msoa_shim_library_present() { # <path>
   local dep="$1"
+  [ -n "$dep" ] || return 1
   [ -e "$dep" ] && return 0
   case "$dep" in
     /usr/lib/* | /System/Library/* | /System/iOSSupport/*) ;;
