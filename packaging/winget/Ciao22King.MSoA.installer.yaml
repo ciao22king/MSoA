@@ -5,21 +5,21 @@
 # the command. A .cmd would not do, because winget installs a portable package
 # by pointing at an executable.
 PackageIdentifier: Ciao22King.MSoA
-PackageVersion: 0.1.5
+PackageVersion: 0.1.6
 Platform:
   - Windows.Desktop
 MinimumOSVersion: 6.1.7600.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
-  - RelativeFilePath: MSoA-0.1.5\win\bin\msoa.exe
+  - RelativeFilePath: MSoA-0.1.6\win\bin\msoa.exe
     PortableCommandAlias: msoa
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ciao22king/MSoA/releases/download/v0.1.5/msoa-0.1.5.zip
-    # sha256 of the msoa-0.1.5.zip attached to the v0.1.5 release.
-    InstallerSha256: 1F1171031AC873A6400E69B96997DACC45171D622CD7D4D769A91BDC22B7D11A
-    ReleaseDate: 2026-12-09
+    InstallerUrl: https://github.com/ciao22king/MSoA/releases/download/v0.1.6/msoa-0.1.6.zip
+    # sha256 of the msoa-0.1.6.zip attached to the v0.1.6 release.
+    InstallerSha256: 7DD17B445DA6A1DD63FAAB2F0A2E93F3F55CBED18E20A01319E94C7BE91ABAA3
+    ReleaseDate: 2026-12-10
 ManifestType: installer
 ManifestVersion: 1.6.0

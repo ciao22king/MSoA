@@ -3,7 +3,7 @@
 PortSystem          1.0
 PortGroup           github 1.0
 
-github.setup        ciao22king MSoA 0.1.5 v
+github.setup        ciao22king MSoA 0.1.6 v
 name                msoa
 revision            0
 
@@ -25,8 +25,8 @@ long_description    MSoA lowers the version gate of an app or installer built \
 
 homepage            https://github.com/ciao22king/MSoA
 
-checksums           rmd160  b37c12629836600742155cb2f9e7360b0b41e4c2 \
-                    sha256  e9b9d05511464df29e6bca7bb5ffd41637c72be0af6612d22fa4b87037d38564 \
+checksums           rmd160  f5d0f0576d5527185b4ffa139e0627fc2040233f \
+                    sha256  5f6941c4b2fec828456228228b3270bac2234ad9d3c2ba142e042701b332183b \
                     size    977169
 
 use_configure       no

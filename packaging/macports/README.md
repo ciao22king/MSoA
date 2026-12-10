@@ -16,7 +16,7 @@ msoa version
 
 Then submit it from a fork of [macports-ports](https://github.com/macports/macports-ports)
 as `sysutils/msoa/Portfile`, with a commit message like
-`msoa: new port, run newer-macOS apps on older systems, 0.1.5`.
+`msoa: new port, run newer-macOS apps on older systems, 0.1.6`.
 
 A new version means: `github.setup` above, plus the three checksums, taken from
 `https://github.com/ciao22king/MSoA/archive/refs/tags/<tag>.tar.gz`:
