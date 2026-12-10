@@ -40,6 +40,13 @@ const FRAMEWORK_LABELS: Record<string, string> = {
   'dotnet-runtime': '.NET / Mono',
   'unity-engine': 'Unity',
   'unreal-engine': 'Unreal',
+  'electron': 'Electron',
+  'tauri': 'Tauri',
+  'flutter': 'Flutter',
+  'python-embedded': 'Python',
+  'adobe-cep': 'Adobe CEP',
+  'moltenvk': 'MoltenVK',
+  'webkit-embedded': 'WebKit',
 };
 
 export function Scan() {
